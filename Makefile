@@ -256,7 +256,7 @@ lint:
 	@echo "→ go vet..."
 	@PKGS=$$(bash scripts/web-packages.sh); go vet $$PKGS
 	@echo "→ golangci-lint (full, no --fast)..."
-	@if which golangci-lint >/dev/null 2>&1; then PKGS=$$(bash scripts/web-packages.sh); golangci-lint run $$PKGS; else echo "  ❌ golangci-lint not installed (brew install golangci-lint)"; exit 1; fi
+	@if which golangci-lint >/dev/null 2>&1; then bash scripts/golangci.sh; else echo "  ❌ golangci-lint not installed (brew install golangci-lint)"; exit 1; fi
 
 # lint-safe is the host-aware lint. It measures the machine at run time (free
 # RAM + cores) and sizes the run to what that evidence supports: full repo only
@@ -301,7 +301,7 @@ check-site-deployed:
 # milliseconds — and CI runs both in the `checks` job. Wired here too so a
 # wrong verdict is caught before a push rather than in the run it wasted.
 check-ci-scripts:
-	@echo "→ check-ci-scripts (changeset classifier + shard split + release-deploy + workflow-shell + browser-suite + toolchain + cache-budget contracts)..."
+	@echo "→ check-ci-scripts (changeset classifier + shard split + release-deploy + workflow-shell + browser-suite + toolchain + cache-budget + golangci-scope contracts)..."
 	@bash scripts/ci-changes-classifier.test.sh > /dev/null
 	@bash scripts/ci-shard-packages.test.sh > /dev/null
 	@bash bin/install-browser_test.sh > /dev/null
@@ -311,6 +311,7 @@ check-ci-scripts:
 	@bash bin/check-workflow-shell_test.sh > /dev/null
 	@bash scripts/check-run-browser-suite.test.sh > /dev/null
 	@bash bin/check-operator-look_test.sh > /dev/null
+	@bash scripts/golangci.test.sh > /dev/null
 	@node --test scripts/lib/features.test.mjs > /dev/null
 	@echo "✅ CI script contracts hold"
 
@@ -655,7 +656,7 @@ check-recipes:
 
 ci-local: check-host-capacity reap-stale check-browser-cleanup check-generated check-shape check-recipes check-sizes datastar-lint css-check check-no-jsx check-ci-scripts check-classes daisyui-lint check-flatdeps check-product-boundary check-typed-states check-surface check-surface-methods check-domains check-secrets-env check-dagnats-pin check-skill-frontmatter install-sh-guard release-build-guard check-prompts
 	@echo "→ lint (golangci-lint, same as CI)"
-	@if which golangci-lint >/dev/null 2>&1; then PKGS=$$(bash scripts/web-packages.sh); golangci-lint run $$PKGS; else echo "  ❌ golangci-lint not installed (brew install golangci-lint)"; exit 1; fi
+	@if which golangci-lint >/dev/null 2>&1; then bash scripts/golangci.sh; else echo "  ❌ golangci-lint not installed (brew install golangci-lint)"; exit 1; fi
 	@echo "→ build (single build, reused by the smoke tests)"
 	@go build $(LDFLAGS) -o $(SMOKE_BIN) ./cmd/web/
 	@echo "→ binary boot smoke test (cheap gate: fail here, not after minutes)"
