@@ -105,20 +105,25 @@ func TestGovulncheckRefusalNamesTheOverride(t *testing.T) {
 }
 
 // TestGovulncheckForceOverridesTheRefusal pins that the override actually
-// overrides — and that forcing with no room still does not pretend success.
-// The forced path is allowed to fail the scan itself (it needs 4.7 GB), so the
-// assertion is only that it gets PAST the capacity refusal.
+// overrides. It uses the dry run: the point is the DECISION, and letting the
+// real scan run here would spend 4.7 GB and ~100s of a CI shard to learn
+// nothing further — the earlier version did exactly that and failed on a
+// message, not on behaviour.
 func TestGovulncheckForceOverridesTheRefusal(t *testing.T) {
-	if testing.Short() {
-		t.Skip("forced path runs the real scanner")
-	}
-	out, _ := runGovulncheck(t,
-		"GOVULNCHECK_MIN_RAM_MB=999999",
+	out, code := runGovulncheck(t,
+		"GOVULNCHECK_HOST_AVAIL_MB=64",
 		"GOVULNCHECK_FORCE=1",
 		"GOVULNCHECK_NO_CGROUP=1",
+		"GOVULNCHECK_DRY_RUN=1",
 	)
+	if code != 0 {
+		t.Fatalf("FORCE=1 with DRY_RUN must exit 0, got %d:\n%s", code, out)
+	}
 	if contains(out, "cannot carry the scan") {
-		t.Errorf("FORCE=1 must bypass the capacity refusal, got:\n%s", out)
+		t.Errorf("FORCE=1 must not print a refusal while it runs anyway, got:\n%s", out)
+	}
+	if !contains(out, "forcing past capacity") {
+		t.Errorf("FORCE=1 must say it is forcing, got:\n%s", out)
 	}
 }
 

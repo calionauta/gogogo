@@ -120,13 +120,22 @@ fi
 # A security gate fails CLOSED: it never reports "no vulnerabilities" for a scan
 # it did not run. Refusing here is loud and reversible (free memory, or FORCE),
 # which is the opposite of the silent pass a skip would produce.
+#
+# FORCE must read as FORCE, not as a refusal. Printing "this box cannot carry the
+# scan" and then running anyway tells the reader two opposite things about the
+# same run, and CI caught exactly that.
 if [ "$effective_mb" -gt 0 ] && [ "$effective_mb" -lt "$GOVULNCHECK_MIN_RAM_MB" ]; then
-  echo "  ✗ this box cannot carry the scan right now: ${effective_mb}MB usable"
-  echo "    (needs ${GOVULNCHECK_MIN_RAM_MB}MB — host ${host_avail_mb}MB, cgroup ${cg_headroom_mb}MB,"
-  echo "     $( [ "$scope_ok" = 1 ] && echo 'isolated: the host binds' || { [ "$cg_headroom_mb" -gt 0 ] && echo 'in-place: the cgroup binds' || echo 'in-place: no cgroup limit found'; } ))"
-  echo "    The scan peaks at ~${GOVULNCHECK_PEAK_MB}MB. Free memory, or set"
-  echo "    GOVULNCHECK_FORCE=1 to run it anyway and let the OOM killer decide."
-  [ "${GOVULNCHECK_FORCE:-0}" = "1" ] || exit 1
+  if [ "${GOVULNCHECK_FORCE:-0}" = "1" ]; then
+    echo "  ⚠️ forcing past capacity: ${effective_mb}MB usable, the scan peaks at"
+    echo "     ~${GOVULNCHECK_PEAK_MB}MB — the OOM killer decides whether it finishes."
+  else
+    echo "  ✗ this box cannot carry the scan right now: ${effective_mb}MB usable"
+    echo "    (needs ${GOVULNCHECK_MIN_RAM_MB}MB — host ${host_avail_mb}MB, cgroup ${cg_headroom_mb}MB,"
+    echo "     $( [ "$scope_ok" = 1 ] && echo 'isolated: the host binds' || { [ "$cg_headroom_mb" -gt 0 ] && echo 'in-place: the cgroup binds' || echo 'in-place: no cgroup limit found'; } ))"
+    echo "    The scan peaks at ~${GOVULNCHECK_PEAK_MB}MB. Free memory, or set"
+    echo "    GOVULNCHECK_FORCE=1 to run it anyway and let the OOM killer decide."
+    exit 1
+  fi
 fi
 
 export GOMAXPROCS="${GOMAXPROCS:-2}"
@@ -144,12 +153,20 @@ fi
 # read every line after the first as its own COMMAND (measured:
 # ".../internal/rbac: Is a directory"). `set --` with globbing off builds a real
 # argument vector in POSIX sh and bash alike, so nothing can be re-split.
+# Everything above is a decision; everything below spends the 4.7 GB. The list
+# is built before the dry-run exit on purpose: building it IS the part that broke
+# under sh, so a test that skips it would bless a gate that cannot push.
 set -f
 set -- $(bash scripts/web-packages.sh)
 set +f
 if [ "$#" -eq 0 ]; then
   echo "  ✗ web-packages.sh listed no packages — refusing to report a scan as clean"
   exit 1
+fi
+
+if [ "${GOVULNCHECK_DRY_RUN:-0}" = "1" ]; then
+  echo "  ✓ would scan $# package(s) — dry run, nothing executed"
+  exit 0
 fi
 
 printf '  (peak ~%sMB | host %s, cgroup %s usable | %s)\n' \
