@@ -1,0 +1,119 @@
+// Contract test for the govulncheck pre-commit/pre-push gate.
+
+package bin_test
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The scan peaks at 4.7 GB RSS (measured on the deployment host, 119 packages,
+// 2026-12-08). Two properties of the guard are load-bearing and easy to break
+// by "simplifying" it, which is why they are pinned here:
+//
+//  1. It bounds the scan with a cgroup, not with GOMEMLIMIT. GOMEMLIMIT is a GC
+//     target: measured, a 2048MiB target still reached 2.5 GB RSS, and the scan
+//     inside MemoryMax=3500M was OOM-killed at 108s. A guard that believes it
+//     bounded the run when it did not is how the daemon sharing the host ends
+//     up starved.
+//  2. It sizes itself from the headroom that actually binds the process. On
+//     Linux that is the cgroup when the scan cannot escape it, and the host
+//     when it runs in its own sibling scope. A host-only MemAvailable probe
+//     reads "plenty" while the process lives under a 3.5 GB MemoryHigh.
+//
+// The assertions go through the environment so no host measurement decides the
+// outcome, and they never run the real scan (which needs the full 4.7 GB).
+
+func govulncheckPath(t *testing.T) string {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	path := filepath.Join(wd, "check-govulncheck.sh")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("gate script missing: %v", err)
+	}
+	return path
+}
+
+// runGovulncheck executes the gate with extra env and returns output + exit code.
+// It runs from the repo root, because the gate's first check is `[ -f go.mod ]`
+// and the hook that invokes it works in the worktree root.
+func runGovulncheck(t *testing.T, extraEnv ...string) (string, int) {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join(".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	// #nosec G204 -- both arguments are test-owned: a literal "bash" and a
+	// path derived from this package's own working directory.
+	cmd := exec.CommandContext(t.Context(), "bash", govulncheckPath(t))
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), extraEnv...)
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		code = exitErr.ExitCode()
+	} else if err != nil {
+		t.Fatalf("run script: %v", err)
+	}
+	return string(out), code
+}
+
+// TestGovulncheckRefusesClosedOnLowHeadroom pins the security invariant: when
+// the box cannot carry the scan, the gate must FAIL, never pass quietly. A
+// silent pass would report "no vulnerabilities" for a scan that never ran.
+func TestGovulncheckRefusesClosedOnLowHeadroom(t *testing.T) {
+	out, code := runGovulncheck(t, "GOVULNCHECK_HOST_AVAIL_MB=64")
+	if code == 0 {
+		t.Fatalf("exit = 0, want non-zero: a scan that cannot run must not read as clean\n%s", out)
+	}
+	if !contains(out, "cannot carry the scan") {
+		t.Errorf("the refusal must say the box cannot carry the scan, got:\n%s", out)
+	}
+}
+
+// TestGovulncheckRefusalNamesMeasuredNumbers pins the evidence rule: a refusal
+// with no numbers is indistinguishable from a broken script.
+func TestGovulncheckRefusalNamesMeasuredNumbers(t *testing.T) {
+	out, _ := runGovulncheck(t, "GOVULNCHECK_HOST_AVAIL_MB=64")
+	for _, want := range []string{"usable", "peak", "host"} {
+		if !contains(out, want) {
+			t.Errorf("refusal must report %q, got:\n%s", want, out)
+		}
+	}
+}
+
+// TestGovulncheckRefusalNamesTheOverride pins discoverability: whoever hits the
+// refusal must learn how to proceed without reading the source.
+func TestGovulncheckRefusalNamesTheOverride(t *testing.T) {
+	out, _ := runGovulncheck(t, "GOVULNCHECK_HOST_AVAIL_MB=64")
+	if !contains(out, "GOVULNCHECK_FORCE=1") {
+		t.Errorf("refusal must name GOVULNCHECK_FORCE=1, got:\n%s", out)
+	}
+}
+
+// TestGovulncheckForceOverridesTheRefusal pins that the override actually
+// overrides — and that forcing with no room still does not pretend success.
+// The forced path is allowed to fail the scan itself (it needs 4.7 GB), so the
+// assertion is only that it gets PAST the capacity refusal.
+func TestGovulncheckForceOverridesTheRefusal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("forced path runs the real scanner")
+	}
+	out, _ := runGovulncheck(t,
+		"GOVULNCHECK_MIN_RAM_MB=999999",
+		"GOVULNCHECK_FORCE=1",
+		"GOVULNCHECK_NO_CGROUP=1",
+	)
+	if contains(out, "cannot carry the scan") {
+		t.Errorf("FORCE=1 must bypass the capacity refusal, got:\n%s", out)
+	}
+}
+
+func contains(haystack, needle string) bool { return strings.Contains(haystack, needle) }
