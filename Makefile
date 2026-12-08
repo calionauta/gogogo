@@ -971,6 +971,26 @@ run-mygo: mygo-build
 mygo-smoke:
 	@./scripts/mygo-smoke.sh
 
+# mygo-mobile builds the shell for a phone. A phone's webview cannot load the
+# loopback origin (Android refuses cleartext to 127.0.0.1 unless the generated
+# manifest names the host, and MyGo's generated manifest has no field for it),
+# so cmd/mygo defaults to the scheme transport there: the webview asks this
+# process for gogogo://localhost/, with no port and no cleartext hop.
+#
+# PLATFORM=android (default) or ios. Needs the mygo CLI plus the platform's
+# toolchain (Android SDK+NDK+Gradle+JDK 17, or Xcode) — no CI runner has them,
+# and CGO needs the NDK's clang for android, so this is an operator gate:
+# `mygo doctor` names what is missing. Grants the phones path without a TCP
+# listener anywhere.
+mygo-mobile:
+	@command -v mygo >/dev/null 2>&1 || { \
+		echo "mygo-mobile: the mygo CLI is not on PATH."; \
+		echo "  install it once:  go install github.com/egoist/mygo/cmd/mygo@$$(grep -oE 'egoist/mygo v[^ ]+' go.mod | cut -d' ' -f2)"; \
+		exit 1; }
+	@mygo doctor || true
+	@echo "→ Building the shell for $(or $(PLATFORM),android)..."
+	@mygo build -platform $(or $(PLATFORM),android) cmd/mygo
+
 # --- Docs site (GitHub Pages) ----------------------------------------------
 # site/index.html + descent.css + official.css + assets/ are hand-written sources; everything
 # under site/docs/ plus llms*.txt and sitemap.xml is generated from docs/*.md.

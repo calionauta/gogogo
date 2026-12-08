@@ -599,17 +599,21 @@ webview E2E (`ENVIRONMENT=dev` + isolated DB → cookie persists,
 driver matrix (tursogo `CGO=1` loopback vs `ncruces` `CGO=0` native):
 [MyGo: the spike and the shell](research/mygo-2026-11.md).
 
-Phones are **not** wired, and the reason is architectural rather than a
-missing configuration knob: this shell's UI arrives over cleartext
-`http://127.0.0.1:<port>`, and Android (API 28+) blocks cleartext for the
-WebView unless the app's network-security config names the host. MyGo
-generates `AndroidManifest.xml` from `mygo.json` with no escape hatch for
-that (`cmd/mygo/android.go: androidManifest` emits permissions and URL
-schemes only), so an Android build of `cmd/mygo` would open a blank window.
-Wails has the same hole: its one `networkSecurityConfig` is written to
-`app/src/debug/`, so a **release** APK cannot reach loopback either. Until
-MyGo exposes a network-security entry, the mobile path is the native
-`ui.View` shell (no HTTP at all), not this one.
+Phones use the **scheme transport**, because a loopback origin cannot work
+there: Android (API 28+) blocks cleartext for the WebView unless the app's
+network-security config names the host, and MyGo generates `AndroidManifest.xml`
+from `mygo.json` with no field for one (`cmd/mygo/android.go: androidManifest`
+emits permissions and URL schemes only). On `android`/`ios` the shell therefore
+registers `gogogo://localhost/` on `mygo.Protocol` and hands the webview the
+stack's own mux (`internal/server`'s `Handler`): no port opens, no cleartext hop
+exists, and every route, guard and SSE stream is the one `cmd/web` serves. The
+session cookie is carried in process by `desktopboot.SchemeCookieJar`, since
+WebKit does not persist cookies set on a custom scheme — the same reason the
+desktop path keeps its loopback origin, where a real origin keeps cookies,
+SameSite, CSP nonces and the service worker. `make mygo-mobile PLATFORM=android`
+builds it; that gate is the operator's, since it needs the NDK or Xcode.
+Wails has the weaker story on the same axis: its one `networkSecurityConfig` is
+written to `app/src/debug/`, so a **release** APK cannot reach loopback at all.
 
 ```bash
 make mygo-smoke # proves the window loaded the app (webview + signup + single-instance)

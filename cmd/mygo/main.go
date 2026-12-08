@@ -1,26 +1,37 @@
 // Command mygo is the MyGo peer shell over the exact same flat stack the
-// web app uses. It boots the stack via internal/server.StartChi, serves it
-// on an ephemeral loopback port, and opens a MyGo webview window on it —
-// the MyGo counterpart of cmd/desktop (Wails).
+// web app uses. It boots the stack via internal/server, then opens a MyGo
+// webview window on it — the MyGo counterpart of cmd/desktop (Wails).
 //
-// Why a loopback URL and not a Wails asset handler: WebKit does not persist
-// cookies set on a custom scheme, so the session cookie never came back.
-// A real loopback origin keeps cookies, SameSite=Lax, CSP nonces,
-// the service worker and SSE behaving exactly as they do in the browser.
-// The spike proof (docs/research/mygo-2026-11.md) closed the one gap that
-// blocked this: with ENVIRONMENT=dev (SecureCookies=false) and an
-// isolated TURSO_DB_PATH the webview persists gogogo_auth, GET
-// /api/todos 200, POST returns the SSE datastar-patch.
+// Two transports, by MYGO_TRANSPORT:
+//
+//   - "loopback" (default): the stack listens on an ephemeral loopback port
+//     and the window loads http://127.0.0.1:<port>. A real origin keeps
+//     cookies, SameSite=Lax, CSP nonces and the service worker behaving
+//     exactly as in the browser. This is the proven desktop path.
+//   - "scheme": the webview asks this process for gogogo://localhost/, served
+//     by internal/server's Handler through mygo.Protocol — no port opens and
+//     no cleartext hop exists. That is the only transport a phone can use:
+//     Android refuses cleartext to 127.0.0.1 unless the app's manifest names
+//     the host, and MyGo generates that manifest with no field for it. The
+//     session cookie is carried by desktopboot.SchemeCookieJar because WebKit
+//     does not persist cookies set on a custom scheme.
+//
+// Both boot the same cfg by the same BootChi path, so the shell is identical
+// either way; only how its bytes reach the webview differs.
 //
 // This is a separate build target, not part of the default web build/test
 // loop, and no CI job compiles it (like cmd/desktop and cmd/gui).
-// make mygo is the gate; scripts/web-packages.sh excludes it.
+// make mygo is the gate; make mygo-mobile builds for a phone.
+// scripts/web-packages.sh excludes it.
 package main
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 	"net"
 	"os"
+	"runtime"
 	"strconv"
 
 	natsio "github.com/nats-io/nats.go"
@@ -52,17 +63,23 @@ func main() {
 
 	nat, js := startTransport(cfg)
 
-	portArg := "0"
-	if os.Getenv("PORT") != "" {
-		portArg = strconv.Itoa(cfg.Port)
-	}
-	cfg.ChiAddr = net.JoinHostPort(cfg.Host, portArg)
-
 	var nc *natsio.Conn
 	if nat != nil {
 		nc = nat.Conn
 	}
-	stopChi, addr, err := server.StartChi(cfg, nc, js)
+
+	var (
+		stopChi func()
+		viewURL string
+		err     error
+	)
+	if schemeTransport() {
+		// Phones: the webview asks this process for gogogo://, so no port opens
+		// and there is no cleartext hop for Android to refuse.
+		stopChi, viewURL, err = startInProcess(cfg, nc, js)
+	} else {
+		stopChi, viewURL, err = startLoopback(cfg, nc, js)
+	}
 	if err != nil {
 		slog.Error("boot failed", "error", err)
 		os.Exit(1)
@@ -72,14 +89,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer stopChi()
-	port, perr := desktopboot.PortOf(addr)
-	if perr != nil {
-		slog.Error("boot failed: unparsable listener address", "addr", addr, "error", perr)
-		os.Exit(1)
-	}
-
-	viewURL := desktopboot.WebviewURL(cfg.Host, port)
-	slog.Info("mygo: window on flat stack", "addr", addr, "url", viewURL)
+	slog.Info("mygo: window on flat stack", "transport", transportName(), "url", viewURL)
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:  "Gogogo Template",
@@ -93,6 +103,84 @@ func main() {
 		slog.Error("mygo run", "error", runErr)
 		os.Exit(1)
 	}
+}
+
+// startLoopback serves the stack on an ephemeral loopback port — the proven
+// desktop transport — and reports the origin the window loads.
+func startLoopback(cfg *config.Config, nc *natsio.Conn, js nats.JetStreamLike,
+) (stop func(), viewURL string, err error) {
+	portArg := "0"
+	if os.Getenv("PORT") != "" {
+		portArg = strconv.Itoa(cfg.Port)
+	}
+	cfg.ChiAddr = net.JoinHostPort(cfg.Host, portArg)
+	stop, addr, err := server.StartChi(cfg, nc, js)
+	if err != nil || stop == nil {
+		return stop, "", err
+	}
+	port, perr := desktopboot.PortOf(addr)
+	if perr != nil {
+		stop()
+		return nil, "", fmt.Errorf("boot failed: unparsable listener address %s: %w", addr, perr)
+	}
+	return stop, desktopboot.WebviewURL(cfg.Host, port), nil
+}
+
+// shellScheme is the custom scheme the scheme transport serves the app on. It
+// must not be http, https or file (MyGo reserves those), and it is what the
+// window loads as gogogo://localhost/ — WebView2 maps it to
+// http://gogogo.localhost, Android to https://gogogo.localhost, the other
+// webviews to the scheme itself.
+const shellScheme = "gogogo"
+
+// startInProcess mounts the same flat stack the loopback transport serves on a
+// MyGo scheme instead of a listener. The handler is the stack's own mux, so
+// every route, guard, RBAC check and SSE stream is the one cmd/web serves; only
+// the socket in front of it is gone. The cookie jar replaces the webview's
+// cookie store, which cannot hold a custom scheme's cookies.
+func startInProcess(cfg *config.Config, nc *natsio.Conn, js nats.JetStreamLike,
+) (stop func(), viewURL string, err error) {
+	stack, err := server.BootChi(cfg)
+	if err != nil {
+		return nil, "", err
+	}
+	stack.AttachJetStream(context.Background(), nc, js, cfg.NATS.LeafNodeURL != "")
+	if aerr := stack.AttachEphemeral(nc); aerr != nil {
+		slog.Warn("server: ephemeral bridge not attached", "error", aerr)
+	}
+	if derr := stack.AttachDocBridge(nc); derr != nil {
+		slog.Warn("server: doc bridge not attached", "error", derr)
+	}
+	h, stopStack := stack.Handler()
+	if herr := mygo.Protocol.Handle(shellScheme,
+		desktopboot.NewSchemeCookieJar().Wrap(h)); herr != nil {
+		stopStack()
+		return nil, "", herr
+	}
+	return stopStack, shellScheme + "://localhost/", nil
+}
+
+// schemeTransport reports whether the window loads gogogo:// instead of a
+// loopback port. A phone always does: Android refuses cleartext to 127.0.0.1
+// unless the app's manifest names the host, and MyGo generates that manifest
+// with no field for it, so a loopback URL would open a blank window. Desktops
+// keep the proven loopback origin. MYGO_TRANSPORT overrides either way.
+func schemeTransport() bool {
+	switch os.Getenv("MYGO_TRANSPORT") {
+	case "scheme":
+		return true
+	case "loopback":
+		return false
+	}
+	return runtime.GOOS == "android" || runtime.GOOS == "ios"
+}
+
+// transportName reports which transport the window loads, for the boot log.
+func transportName() string {
+	if schemeTransport() {
+		return "scheme"
+	}
+	return "loopback"
 }
 
 // mygoConfig loads config and applies the shell's overrides. The shell has
