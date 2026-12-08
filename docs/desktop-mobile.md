@@ -224,7 +224,8 @@ Loopback HTTP, not a Wails asset handler (`wails://`): WebKit does not persist
 cookies set on a custom scheme, so the session cookie never came back and every
 page rendered logged out. A real loopback origin keeps cookies, `SameSite=Lax`,
 CSP nonces, the service worker and SSE behaving exactly as they do in the
-browser.
+browser. The phone shell has no loopback to fall back on and answers the same
+cookie problem with `SchemeCookieJar` instead — see the MyGo section.
 
 Four consequences follow, all handled in `cmd/desktop`:
 
@@ -611,7 +612,10 @@ session cookie is carried in process by `desktopboot.SchemeCookieJar`, since
 WebKit does not persist cookies set on a custom scheme — the same reason the
 desktop path keeps its loopback origin, where a real origin keeps cookies,
 SameSite, CSP nonces and the service worker. `make mygo-mobile PLATFORM=android`
-builds it; that gate is the operator's, since it needs the NDK or Xcode.
+builds it; that gate is the operator's, since it needs the NDK or Xcode. To
+exercise the phone transport without a device, force it on a desktop:
+`MYGO_TRANSPORT=scheme go run ./cmd/mygo` (`MYGO_TRANSPORT=loopback` goes the
+other way).
 Wails has the weaker story on the same axis: its one `networkSecurityConfig` is
 written to `app/src/debug/`, so a **release** APK cannot reach loopback at all.
 
