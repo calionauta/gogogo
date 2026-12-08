@@ -24,7 +24,7 @@ files:
     features/kiosk/service/orders.go: 64162efa3be3ad4dc451d1168b05005d952d8272b3ac139560e9f650b39942b1
     features/kiosk/service/orders_test.go: 217b781e1157dadceebfdd8db4304fd47467fea7e4ea3702b4dbf80c9cb9387b
     internal/db/queries/kiosk.sql: 57393587a037f32068ed6512ae85097b22596bfd553032cce1afbe0df9e87a87
-    features/kiosk/classifier.go: 69fbf6cb2215384b20b3214ea17ce1210f0243d112a0faf11357c4903526fb89
+    features/kiosk/classifier.go: 42152257be12358df2996063d0c762c5eccdbbaf9913565ba90516fa43e7470f
     features/kiosk/classifier_test.go: 63318ec2622d59120be786a762e0cdf991837ed642006033a4f1982cc663d38e
     features/kiosk/components/catalogue.go: a9cee9d59c474bfb710d7ee6238387f93069662be3244947d4442066ad8a7d0d
     features/kiosk/components/catalogue.templ: c676073a0548417762436abead78641d3026050ee98a625894e6ef726fef8d7e

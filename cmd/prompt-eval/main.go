@@ -146,6 +146,13 @@ func evaluate(dir string) (report, error) {
 			rep.Changed++
 		case statusAdded:
 			rep.Added++
+		case statusRemoved:
+			// Counted in the second pass below, over the library prompts the tree
+			// did not contain. A walk row can never be "removed".
+		case statusUnchanged, statusInvalid:
+			// Unchanged is the ordinary case and Invalid is already counted through
+			// rep.Invalid; neither adds to a bucket here. Naming them keeps the
+			// bucket set complete, so a new status shows up as a compile-time gap.
 		}
 		return nil
 	})

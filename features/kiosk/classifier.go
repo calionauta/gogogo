@@ -163,6 +163,8 @@ func (c *Classifier) applyMilk(ctx context.Context, resp *jev.Response, order Or
 			order.Milk = id
 			return order, true
 		}
+	case milkUnsaid:
+		// Nothing usable was said, so the draft keeps whatever milk it had.
 	}
 	return order, false
 }
@@ -182,6 +184,8 @@ func (c *Classifier) applyExtras(ctx context.Context, resp *jev.Response, order 
 				order.Extras = removeExtra(order.Extras, extra.ID)
 				decided = append(decided, extra.ID+"-")
 			}
+		case extraNone:
+			// The model did not decide this extra either way; leave the draft alone.
 		}
 	}
 	return order, decided
