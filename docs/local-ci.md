@@ -431,11 +431,36 @@ it. The contract, in one place:
 | Gate | Probe | Bound | Fallback | Tells you |
 |---|---|---|---|---|
 | pre-commit (lint) | free RAM + cores (`lint-safe.sh`) | GOMEMLIMIT/GOMAXPROCS/nice/cgroup cap | changed packages only | evidence line on every run |
+| pre-commit/pre-push (`govulncheck`) | host headroom + own cgroup (`check-govulncheck.sh`) | transient scope, `MemoryMax` = measured peak | refuse loudly (fail closed) | evidence line on every run |
 | `ci-local-fast` | `--fast` pre-flight (3 GB / 2 cores / load 1.5 / 1 GB) | serial `-p 1` past 8 pkgs | single-pkg runs + PR CI | refuse message + override |
 | `ci-local`, `test-web.sh` | full pre-flight (6 GB / 4 cores / 0.75 / 2 GB) | refuses first | fast + PR CI | refuse message + override |
 | heavy Go tests | `hostgate` (RAM/load/disk, tunable) | skip, never force | CI never skips | `Skipf` reason + fan-out summary |
 | CI jobs | none needed — isolated GitHub-hosted runners | browser serial in-job, race never retried | per-job retry | — |
 | homolog-light | none needed — heaviest step is one binary build | — | localhost URL without Tailscale | — |
+
+The `govulncheck` gate is **scoped to its own cgroup** and sized from measured
+cost: the scan peaks at **4.7 GB RSS** (119 packages, 90–165 s). It runs inside
+a transient `systemd-run --user --scope` whose `MemoryMax` is that peak, so an
+overshoot dies in its own cgroup instead of spending the budget of whatever
+daemon shares the host. Two measured findings shaped this:
+
+- **`GOMEMLIMIT` cannot bound the scan.** It is a GC target, not a ceiling:
+  `2048MiB` alone still reached 2.5 GB RSS, and inside `MemoryMax=3500M` the
+  scan was OOM-killed at 108 s with the cgroup pinned at exactly 3500 MB. A
+  heap setting does not make it "slower", it makes it **fail**.
+- **`MemAvailable` is the wrong signal inside a cgroup.** A host-only probe can
+  report ~5 GB free while the process lives in a 3.5 GB `MemoryHigh`; launching
+  the scan there makes the kernel sleep every allocation the co-tenant daemon
+  makes — it stops answering while still accepting TCP, which reads as "the
+  daemon is hung at 99% CPU" while it is computing nothing.
+
+Cheaper levels are not an escape hatch: `-scan=module` (0.4 s) and
+`-scan=package` (3.4 s) both reported "No vulnerabilities found" on a tree where
+the symbol scan reported `GO-2026-7029`, because neither loads the call graph
+that decides reachability. The gate therefore refuses **closed** (exit 1, with
+the measured numbers and the override) when the box cannot carry the scan, and
+`GOVULNCHECK_FORCE=1` / `GOVULNCHECK_MIN_RAM_MB` / `GOVULNCHECK_NO_CGROUP=1`
+move the behaviour. Same evidence-over-labels contract as `lint-safe.sh`.
 
 No global pre-commit guard by choice: refusing hooks would skip
 `secrets-scan`, which must see every commit — the heavy job (lint) is capped
