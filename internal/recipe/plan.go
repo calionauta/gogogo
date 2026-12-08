@@ -58,8 +58,11 @@ type PlanResult struct {
 // Blocked reports whether the plan cannot be applied without human resolution.
 func (p PlanResult) Blocked() bool { return len(p.Conflicts) > 0 }
 
-// Counts summarises the plan.
-func (p PlanResult) Counts() (write, ff, keep, obsolete int) {
+// Counts summarises the plan: one bucket per OpKind, so the buckets always sum to
+// len(Ops) and a report can never lose a file. OpConflict is counted separately
+// from the required conflicts slice — the slice names the paths, the count is what
+// makes the arithmetic close.
+func (p PlanResult) Counts() (write, ff, keep, obsolete, conflicts, gone int) {
 	for _, op := range p.Ops {
 		switch op.Kind {
 		case OpWrite:
@@ -70,9 +73,13 @@ func (p PlanResult) Counts() (write, ff, keep, obsolete int) {
 			keep++
 		case OpObsolete:
 			obsolete++
+		case OpConflict:
+			conflicts++
+		case OpGone:
+			gone++
 		}
 	}
-	return write, ff, keep, obsolete
+	return write, ff, keep, obsolete, conflicts, gone
 }
 
 // Plan decides what to do for every file.
@@ -177,9 +184,9 @@ func decideInstalled(path, cur, up, pristineHash string, inUpstream bool) (op Op
 
 // Render writes the human plan.
 func (p PlanResult) Render(w *strings.Builder) {
-	write, ff, keep, obsolete := p.Counts()
-	fmt.Fprintf(w, "plan: %d write, %d fast-forward, %d keep, %d obsolete, %d conflict\n",
-		write, ff, keep, obsolete, len(p.Conflicts))
+	write, ff, keep, obsolete, conflicts, gone := p.Counts()
+	fmt.Fprintf(w, "plan: %d write, %d fast-forward, %d keep, %d obsolete, %d gone, %d conflict\n",
+		write, ff, keep, obsolete, gone, conflicts)
 	for _, op := range p.Ops {
 		switch op.Kind {
 		case OpWrite:
@@ -194,6 +201,8 @@ func (p PlanResult) Render(w *strings.Builder) {
 			fmt.Fprintf(w, "  - %s (no longer upstream, untouched)\n", op.Path)
 		case OpConflict:
 			fmt.Fprintf(w, "  ! %s (yours AND upstream — needs a merge)\n", op.Path)
+		case OpGone:
+			fmt.Fprintf(w, "  x %s (you deleted it; upstream still has one — reinstall to take theirs)\n", op.Path)
 		}
 	}
 	if p.Blocked() {

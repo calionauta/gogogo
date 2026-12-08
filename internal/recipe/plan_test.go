@@ -41,7 +41,7 @@ func TestPlanFreshInstallIsAllWrites(t *testing.T) {
 	if p.Blocked() {
 		t.Fatal("a fresh install cannot conflict with itself")
 	}
-	write, _, _, _ := p.Counts()
+	write, _, _, _, _, _ := p.Counts()
 	if write != 2 {
 		t.Fatalf("expected 2 writes for a fresh install, got %d", write)
 	}
@@ -171,5 +171,51 @@ func TestPlanRenderNamesOwnership(t *testing.T) {
 	out := b.String()
 	if !strings.Contains(out, "(yours)") {
 		t.Fatalf("a kept user file must be labelled as theirs, got:\n%s", out)
+	}
+}
+
+// TestPlanCountsAccountForEveryOp is the wire contract: the JSON report an agent
+// reads carries one bucket per OpKind, so the buckets must sum to the plan. A
+// kind with no bucket is a file that silently disappears from the report — the
+// first version of Counts dropped OpGone and OpConflict, and an operator
+// reconciling `write+fastForward+keep+obsolete` against the plan came up short
+// with nothing to point at.
+func TestPlanCountsAccountForEveryOp(t *testing.T) {
+	const (
+		added = "features/timer/added.go" // upstream added, not installed -> write
+		moved = "features/timer/moved.go" // pristine, upstream moved      -> fast-forward
+		mine  = "features/timer/mine.go"  // edited, upstream moved        -> conflict
+		kept  = "features/timer/kept.go"  // edited, upstream still        -> keep
+		gone  = "features/timer/gone.go"  // installed, user deleted it    -> gone
+		stale = "features/timer/stale.go" // pristine, upstream dropped    -> obsolete
+	)
+	up := map[string]string{
+		added: v2, moved: v2, mine: v2, kept: v1,
+	}
+	r := Receipt{Files: map[string]string{
+		moved: Hash([]byte(v1)), mine: Hash([]byte(v1)),
+		kept: Hash([]byte(v1)), gone: Hash([]byte(v1)), stale: Hash([]byte(v1)),
+	}}
+	edited := "package timer\n\nfunc Timer() { /* mine */ }\n"
+	cur := tree(map[string]string{moved: v1, mine: edited, kept: edited, stale: v1})
+
+	p := Plan(r, up, cur)
+	write, ff, keep, obsolete, conflicts, goneCount := p.Counts()
+
+	if len(p.Ops) != 6 {
+		t.Fatalf("expected 6 ops, got %d: %+v", len(p.Ops), p.Ops)
+	}
+	if write != 1 || ff != 1 || keep != 1 || obsolete != 1 || conflicts != 1 || goneCount != 1 {
+		t.Fatalf("one op per bucket expected, got write=%d ff=%d keep=%d obsolete=%d conflicts=%d gone=%d",
+			write, ff, keep, obsolete, conflicts, goneCount)
+	}
+	if sum := write + ff + keep + obsolete + conflicts + goneCount; sum != len(p.Ops) {
+		t.Fatalf("buckets sum to %d but the plan holds %d ops: a kind has no bucket", sum, len(p.Ops))
+	}
+
+	var b strings.Builder
+	p.Render(&b)
+	if !strings.Contains(b.String(), "gone") {
+		t.Fatalf("the report must name a deleted file, got:\n%s", b.String())
 	}
 }

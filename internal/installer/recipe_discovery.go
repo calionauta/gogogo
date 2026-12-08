@@ -125,6 +125,10 @@ func listStateColumn(state RecipeState) string {
 	switch state {
 	case StateInstalledRecipe, StateBuiltinRecipe, StateUnknownRecipe:
 		return ""
+	case StateRemovedRecipe:
+		// Falls through to the generic form below: `removed` is exactly the state
+		// worth a column, and naming it explicitly keeps that a decision rather
+		// than the shape of a missing case.
 	}
 	return "\t" + string(state)
 }

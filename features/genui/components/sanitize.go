@@ -64,6 +64,9 @@ func SanitizeHTML(raw string) (string, error) {
 			b.WriteString(html.EscapeString(n.Data))
 		case html.ElementNode:
 			renderNode(&b, n, walk)
+		default:
+			// Comments, doctypes, raws and parse errors are dropped on purpose:
+			// this is a sanitizer, and anything not proven safe is not emitted.
 		}
 	}
 	// Render the fragment, not the implied document: Parse wraps bare

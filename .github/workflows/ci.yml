@@ -588,12 +588,22 @@ jobs:
         with:
           version: v2.14.0
           skip-cache: true
-          # cmd/desktop pulls in wails v3, which needs webview CGO headers
-          # unavailable on the ubuntu runner. No CI job builds it — it is a
-          # local target (`make desktop`) — so lint the web-facing packages
-          # (same set as scripts/web-packages.sh; router/ left with
-          # the PB removal and must not come back here).
-          args: ./cmd/web/ ./config/ ./features/... ./internal/... ./web/...
+          # Install only; the run is the next step, because the package list is
+          # not expressible here. This action accepts no shell expansion in
+          # `args` (it splits on whitespace and passes the tokens through), and
+          # ./... is a trap rather than a shortcut: cmd/desktop's Wails build
+          # needs webview CGO headers the runner lacks, so ./... dies with one
+          # `typecheck` issue and DROPS every other finding — measured, ./...
+          # reported 0 exhaustive findings where web-packages.sh reported 9.
+          # Silent under-reporting in a lint gate is the worst failure mode it
+          # has, so the run below goes through scripts/golangci.sh.
+          install-only: true
+      - name: Lint (scripts/golangci.sh — the same package set as local)
+        # scripts/golangci.sh is the single definition of the linted set:
+        # scripts/web-packages.sh plus a refusal to run bare. Before this, the
+        # list was written by hand here AND in three other places, so a package
+        # outside the glob could leave the gate without anyone noticing.
+        run: bash scripts/golangci.sh
       - name: Check formatting
         # gofumpt and goimports are declared as FORMATTERS in .golangci.yml,
         # and `golangci-lint fmt` is the pinned way to run them: the version
