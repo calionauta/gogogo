@@ -180,6 +180,7 @@ var baseUnits = []Capability{
 			// engine owns, so they go with it or the tree fails vet after removal.
 			"cmd/web/dagnats_reminder_test.go",
 			"cmd/web/start_nats_test.go",
+			"cmd/web/notify_integration_test.go",
 		},
 		Warns: []string{
 			"Runtime alternative (no deletion): DAGNATS_ENABLED=false.",
@@ -198,12 +199,13 @@ var baseUnits = []Capability{
 		DependsOn:  []string{"dagnats"},
 		Files: []string{
 			// notify runs as a dagnats PROGRAM, so it leaves with the engine
-			// above; these three files are the whole wiring.
+			// above; these three files are the whole wiring, and the test that
+			// boots the engine leaves with them.
 			"cmd/web/notify.go",
 			"internal/server/notify.go",
 			"config/notify_env.go",
 		},
-		Reason: "Removal is manual and small: delete the row and the three files, " +
+		Reason: "Removal is manual and small: delete the row and those files, " +
 			"drop the mountNotify/notifyMount pair in internal/server/chi.go, the " +
 			"startNotify/stopNotify calls in cmd/web/main.go and the Notify field in " +
 			"config/types.go. All notify state lives under $DATA_DIR/notify, so the " +

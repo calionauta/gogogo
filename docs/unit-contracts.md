@@ -205,7 +205,7 @@ AI credits + BYOK ledger (ai-credits)
 
 durable workflows (DagNats over JetStream) + onboarding worker
 
-- **Owned:** `internal/dagnats`, `features/onboarding`, `internal/nats/single_nats_test.go`, `cmd/web/dagnats.go`, `internal/server/onboarding.go`, `internal/server/mount_graph.go`, `cmd/web/dagnats_reminder_test.go`, `cmd/web/start_nats_test.go`
+- **Owned:** `internal/dagnats`, `features/onboarding`, `internal/nats/single_nats_test.go`, `cmd/web/dagnats.go`, `internal/server/onboarding.go`, `internal/server/mount_graph.go`, `cmd/web/dagnats_reminder_test.go`, `cmd/web/start_nats_test.go`, `cmd/web/notify_integration_test.go`
 - **Routes:** `/api/onboarding/start`
 - **Runtime off:** `DAGNATS_ENABLED=false`
 - **UI signal:** `todo.Signals.DagNatsEnabled`
@@ -319,7 +319,7 @@ delivery engine: workflows of email/push/chat/sms/delay/digest steps, subscriber
 - **Owned:** `cmd/web/notify.go`, `internal/server/notify.go`, `config/notify_env.go`
 - **Runtime off:** `NOTIFY_ENABLED=false`
 - **Depends on:** dagnats
-- **Why that class:** Removal is manual and small: delete the row and the three files, drop the mountNotify/notifyMount pair in internal/server/chi.go, the startNotify/stopNotify calls in cmd/web/main.go and the Notify field in config/types.go. All notify state lives under $DATA_DIR/notify, so the integration leaves no migration behind.
+- **Why that class:** Removal is manual and small: delete the row and those files, drop the mountNotify/notifyMount pair in internal/server/chi.go, the startNotify/stopNotify calls in cmd/web/main.go and the Notify field in config/types.go. All notify state lives under $DATA_DIR/notify, so the integration leaves no migration behind.
 - **Note:** It is an engine, not an inbox: in_app is written by the notifications feature, and outbound delivery stays behind the delivery seam, so turning notify off still leaves a working app. /notify/console/ is fenced like the engine console; /notify/v1/ authenticates with notify's own API keys.
 
 ## `offline-sync` — servant
