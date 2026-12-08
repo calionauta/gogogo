@@ -1,0 +1,89 @@
+// The lookup-before-add order for an EXISTING stream (red-proof).
+//
+// THE BUG THIS PINS. EnsureStreamOn used to call AddStream first and let
+// reconcileExisting absorb "already in use". That works while gogogo owns the
+// whole JetStream. It broke the moment a second program reserved storage on
+// the same server (an embedded DagNats program's grant): nats-server checks the
+// storage reservation on AddStream BEFORE it notices the stream exists, so the
+// re-add counts MaxBytes a second time and fails with
+// "insufficient storage resources". reconcileExisting only absorbs
+// ErrStreamNameAlreadyInUse, so the error propagated out of boot and the CRUD
+// publisher silently stayed off — every boot after the first.
+//
+// A fake is the only deterministic way to exercise it: reproducing the real
+// reservation needs a store filled to its cap.
+package nats_test
+
+import (
+	"errors"
+	"testing"
+
+	natsio "github.com/nats-io/nats.go"
+
+	"github.com/calionauta/gogogo/internal/nats"
+)
+
+type streamFake struct {
+	exists  bool
+	addErr  error
+	added   int
+	updated int
+}
+
+func (f *streamFake) StreamInfo(name string, _ ...natsio.JSOpt) (*natsio.StreamInfo, error) {
+	if !f.exists {
+		return nil, natsio.ErrStreamNotFound
+	}
+	return &natsio.StreamInfo{Config: natsio.StreamConfig{Name: name}}, nil
+}
+
+func (f *streamFake) AddStream(cfg *natsio.StreamConfig, _ ...natsio.JSOpt) (*natsio.StreamInfo, error) {
+	f.added++
+	if f.addErr != nil {
+		return nil, f.addErr
+	}
+	return &natsio.StreamInfo{Config: *cfg}, nil
+}
+
+func (f *streamFake) UpdateStream(cfg *natsio.StreamConfig, _ ...natsio.JSOpt) (*natsio.StreamInfo, error) {
+	f.updated++
+	return &natsio.StreamInfo{Config: *cfg}, nil
+}
+
+// An existing stream is updated, never re-added: the AddStream path is what
+// fails once the store is shared.
+func TestEnsureStreamOnUpdatesAnExistingStream(t *testing.T) {
+	t.Parallel()
+	f := &streamFake{exists: true, addErr: errors.New("insufficient storage resources")}
+	cfg := &natsio.StreamConfig{Name: "APP_CRUD", MaxBytes: 512 << 20}
+
+	if err := nats.EnsureStreamOn(f, cfg); err != nil {
+		t.Fatalf("existing stream must reconcile, not fail the boot: %v", err)
+	}
+	if f.added != 0 {
+		t.Errorf("AddStream called %d time(s) on an existing stream; "+
+			"the reservation is charged before the existence check", f.added)
+	}
+	if f.updated != 1 {
+		t.Errorf("UpdateStream called %d time(s), want 1", f.updated)
+	}
+}
+
+// A stream that does not exist is still added, and a genuine add failure is
+// still returned — the order must not swallow either.
+func TestEnsureStreamOnAddsAMissingStream(t *testing.T) {
+	t.Parallel()
+	f := &streamFake{}
+	if err := nats.EnsureStreamOn(f, &natsio.StreamConfig{Name: "NEW"}); err != nil {
+		t.Fatalf("missing stream: %v", err)
+	}
+	if f.added != 1 || f.updated != 0 {
+		t.Errorf("added=%d updated=%d, want 1/0", f.added, f.updated)
+	}
+
+	boom := errors.New("insufficient storage resources")
+	f = &streamFake{addErr: boom}
+	if err := nats.EnsureStreamOn(f, &natsio.StreamConfig{Name: "NEW"}); !errors.Is(err, boom) {
+		t.Fatalf("add failure = %v, want it surfaced", err)
+	}
+}

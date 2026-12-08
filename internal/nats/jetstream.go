@@ -25,15 +25,7 @@ func EnsureStream(name string, subjects []string, maxAge ...time.Duration) error
 	if len(maxAge) > 0 {
 		cfg.MaxAge = maxAge[0]
 	}
-	_, err := js.AddStream(cfg)
-	if err == nil {
-		return nil
-	}
-	// The old comment here said "stream already exists is not an error" and
-	// then returned the error anyway — so the ONE case it claimed to tolerate
-	// was the one that failed. The comment is gone and the behaviour is now
-	// what the comment promised.
-	return reconcileExisting(js, cfg, err)
+	return EnsureStreamOn(js, cfg)
 }
 
 // EnsureStreamOn adds a stream on an EXPLICIT JetStream context, reconciling
@@ -61,21 +53,50 @@ func EnsureStream(name string, subjects []string, maxAge ...time.Duration) error
 //
 // UpdateStream reconciles the existing stream onto the requested config, so a
 // changed bound takes effect instead of being ignored or fatal.
-func EnsureStreamOn(js nats.JetStreamContext, cfg *nats.StreamConfig) error {
+//
+// The stream is LOOKED UP FIRST, and only a stream that does not exist is
+// added. Re-adding an existing bounded stream is not free once anything else
+// reserves storage on the same JetStream (an embedded program's grant, say):
+// the server checks the storage reservation on AddStream BEFORE it notices the
+// stream already exists, so the re-add counts MaxBytes twice and fails with
+// "insufficient storage resources". reconcileExisting only absorbs
+// ErrStreamNameAlreadyInUse, so that error propagated and the CRUD publisher
+// silently turned off on every boot after the first.
+func EnsureStreamOn(js StreamEnsurer, cfg *nats.StreamConfig) error {
+	switch _, err := js.StreamInfo(cfg.Name); {
+	case err == nil:
+		return updateStream(js, cfg)
+	case !errors.Is(err, nats.ErrStreamNotFound):
+		return fmt.Errorf("nats: stream info %s: %w", cfg.Name, err)
+	}
 	if _, err := js.AddStream(cfg); err != nil {
 		return reconcileExisting(js, cfg, err)
 	}
 	return nil
 }
 
+// StreamEnsurer is the slice of nats.JetStreamContext the stream helpers use.
+// Narrow on purpose: the lookup-then-add order above is the fix for a boot bug
+// that only a fake can exercise deterministically (the real trigger is an
+// exhausted storage reservation).
+type StreamEnsurer interface {
+	StreamInfo(string, ...nats.JSOpt) (*nats.StreamInfo, error)
+	AddStream(*nats.StreamConfig, ...nats.JSOpt) (*nats.StreamInfo, error)
+	UpdateStream(*nats.StreamConfig, ...nats.JSOpt) (*nats.StreamInfo, error)
+}
+
 // reconcileExisting turns an "already in use" error into an UpdateStream, and
 // passes every other error through untouched.
-func reconcileExisting(js nats.JetStreamContext, cfg *nats.StreamConfig, addErr error) error {
+func reconcileExisting(js StreamEnsurer, cfg *nats.StreamConfig, addErr error) error {
 	if !errors.Is(addErr, nats.ErrStreamNameAlreadyInUse) {
 		return addErr
 	}
-	if _, uerr := js.UpdateStream(cfg); uerr != nil {
-		return fmt.Errorf("nats: update stream %s: %w", cfg.Name, uerr)
+	return updateStream(js, cfg)
+}
+
+func updateStream(js StreamEnsurer, cfg *nats.StreamConfig) error {
+	if _, err := js.UpdateStream(cfg); err != nil {
+		return fmt.Errorf("nats: update stream %s: %w", cfg.Name, err)
 	}
 	return nil
 }
