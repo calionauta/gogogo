@@ -52,7 +52,7 @@ func govulncheckPath(t *testing.T) string {
 // and the hook that invokes it works in the worktree root.
 func runGovulncheck(t *testing.T, extraEnv ...string) (string, int) {
 	t.Helper()
-	root, err := filepath.Abs(filepath.Join(".."))
+	root, err := filepath.Abs("..")
 	if err != nil {
 		t.Fatalf("resolve repo root: %v", err)
 	}
@@ -134,18 +134,16 @@ func contains(haystack, needle string) bool { return strings.Contains(haystack, 
 // actually uses. Bash-only syntax parses fine under `bash -n` and then fails at
 // push time, which is how a broken gate reaches the remote.
 func TestGovulncheckRunsUnderPlainSh(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("no sh on this host")
-	}
 	shPath, err := exec.LookPath("sh")
 	if err != nil {
-		t.Fatalf("lookpath sh: %v", err)
+		t.Skip("no sh on this host")
 	}
-	if out, err := exec.CommandContext(t.Context(), shPath, "-n", govulncheckPath(t)).CombinedOutput(); err != nil {
-		t.Fatalf("gate does not parse under sh: %v\n%s", err, out)
+	cmd := exec.CommandContext(t.Context(), shPath, "-n", govulncheckPath(t))
+	if out, parseErr := cmd.CombinedOutput(); parseErr != nil {
+		t.Fatalf("gate does not parse under sh: %v\n%s", parseErr, out)
 	}
 
-	root, err := filepath.Abs(filepath.Join(".."))
+	root, err := filepath.Abs("..")
 	if err != nil {
 		t.Fatalf("resolve repo root: %v", err)
 	}
@@ -154,10 +152,10 @@ func TestGovulncheckRunsUnderPlainSh(t *testing.T) {
 	// produced ("govulncheck: no package patterns provided").
 	// #nosec G204 -- test-owned arguments: a literal interpreter path and a
 	// path derived from this package's own working directory.
-	cmd := exec.CommandContext(t.Context(), shPath, govulncheckPath(t))
-	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GOVULNCHECK_HOST_AVAIL_MB=64")
-	out, _ := cmd.CombinedOutput()
+	run := exec.CommandContext(t.Context(), shPath, govulncheckPath(t))
+	run.Dir = root
+	run.Env = append(os.Environ(), "GOVULNCHECK_HOST_AVAIL_MB=64")
+	out, _ := run.CombinedOutput()
 	body := string(out)
 	if contains(body, "no package patterns") || contains(body, "mapfile") {
 		t.Fatalf("gate lost its package list under sh:\n%s", body)
