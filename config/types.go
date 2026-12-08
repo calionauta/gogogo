@@ -121,6 +121,11 @@ type Config struct {
 		Enabled bool
 	}
 
+	// Notify holds the embedded notify delivery engine's settings. It is
+	// always compiled and on by default; set NOTIFY_ENABLED=false to no-op
+	// it at runtime. It runs as a dagnats program on the engine above.
+	Notify NotifyConfig
+
 	// OfflineSync controls the hybrid offline-sync-online strategy.
 	// When enabled (default), the system works offline and syncs when
 	// online via Service Worker (web) + NATS CRUD proxy (desktop/edge).

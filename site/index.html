@@ -151,7 +151,7 @@
           </a>
           <a class="band band-servants" href="#layer-servants" data-layer="servants" style="--w:93%">
             <span class="band-line"><span class="band-num">03</span><span class="band-name">Servants</span></span>
-            <span class="band-chips"><span>nats</span><span>dagnats</span><span>goakt</span><span class="band-more" title="24 total">+21</span></span>
+            <span class="band-chips"><span>nats</span><span>dagnats</span><span>goakt</span><span class="band-more" title="25 total">+22</span></span>
           </a>
           <a class="band band-core" href="#layer-core" data-layer="core" style="--w:86%">
             <span class="band-line"><span class="band-num">04</span><span class="band-name">Core</span></span>
@@ -382,7 +382,7 @@
         <!--PLUGINS:START-->
         <div class="trim-head">
           <span class="trim-title">Switches — runtime opt-outs</span>
-          <span class="trim-count" id="trim-count" aria-live="polite">24 of 24 kept</span>
+          <span class="trim-count" id="trim-count" aria-live="polite">25 of 25 kept</span>
         </div>
         <p class="plan-group">Common opt-outs</p>
         <label class="plan-row">
@@ -492,6 +492,11 @@
           <span class="plan-main"><span class="plan-name">license-activation</span><span class="plan-desc">standalone /activate page for a license or account token</span></span>
         </label>
         <label class="plan-row">
+          <input type="checkbox" checked data-cap="notify">
+          <span class="plan-box" aria-hidden="true"></span>
+          <span class="plan-main"><span class="plan-name">notify</span><span class="plan-desc">delivery engine: workflows of email/push/chat/sms/delay/digest steps, subscribers and preferences, console</span></span>
+        </label>
+        <label class="plan-row">
           <input type="checkbox" checked data-cap="perf">
           <span class="plan-box" aria-hidden="true"></span>
           <span class="plan-main"><span class="plan-name">perf</span><span class="plan-desc">opt-in operator diagnostics: statsviz dashboard + stdlib pprof</span></span>
@@ -512,7 +517,7 @@
       </div>
 
       <div class="chapter-foot">
-        <p class="foot-line"><span class="label">Inside</span> <!--SERVANT-PATHS:START-->24 wired libraries<!--SERVANT-PATHS:END--> · each row names the package it owns (<a href="./docs/unit-contracts/">unit contracts</a>)</p>
+        <p class="foot-line"><span class="label">Inside</span> <!--SERVANT-PATHS:START-->25 wired libraries<!--SERVANT-PATHS:END--> · each row names the package it owns (<a href="./docs/unit-contracts/">unit contracts</a>)</p>
         <p class="foot-line"><span class="label">Proof</span> turn one off and boot; the binary still builds</p>
         <p class="foot-line remove"><span class="label">Remove it</span> The binary still builds. One wired capability is off (untouched recipes keep working).</p>
         <p class="foot-line doc"><a href="./docs/configuration/">Configuration</a> · <a href="./docs/scope-taxonomy/">Scope taxonomy</a> · <a href="./docs/unit-contracts/">Unit contracts</a></p>

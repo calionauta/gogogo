@@ -496,7 +496,8 @@ check-mcp:
 check-dagnats-pin:
 	@echo "→ check-dagnats-pin (DagNats doc pin vs go.mod)..."
 	@bash bin/check-dagnats-pin.sh
-	@echo "✅ DagNats doc matches go.mod pin"
+	@bash bin/check-notify-pin.sh
+	@echo "✅ DagNats + notify docs match the go.mod pins"
 
 # check-test-value is the executable half of "does the test pin the
 # behavior": every Test must be able to fail (vacuous = exit 1), and an

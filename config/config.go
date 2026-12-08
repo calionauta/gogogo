@@ -36,6 +36,9 @@
 //	CREDITS_ENC_KEY     (default: "") — 32 raw bytes or 64 hex chars for BYOK key storage
 //	BYOK_PROVIDERS      (default: "") — provider=url pairs for the BYOK relay
 //	DAGNATS_STORE_DIR   (default: "<DATA_DIR>/dagnats")
+//	NOTIFY_ENABLED      (default: true)  — embed the notify delivery engine
+//	NOTIFY_DB           (default: "<DATA_DIR>/notify/notify.db")
+//	NOTIFY_MASTER_KEY_HEX (default: generated at <DATA_DIR>/notify/master.key)
 //	OFFLINE_SYNC_ENABLED (default: true) — toggle hybrid offline sync
 //	SEARCH_MODE          (default: "substring") — todo search layer:
 //	                       "substring" | "fuzzy" | "bm25"; unknown values
@@ -178,6 +181,7 @@ func Load() *Config {
 	cfg.DagNats.GreetPacing = envDuration("DAGNATS_GREET_PACING", defaultGreetPacing)
 
 	cfg.GoAkt.Enabled = envBool("GOAKT_ENABLED", true)
+	cfg.loadNotifyEnv()
 
 	cfg.OfflineSync.Enabled = envBool("OFFLINE_SYNC_ENABLED", true)
 	cfg.Collab.Snapshots = getEnv("COLLAB_SNAPSHOTS", "turso")

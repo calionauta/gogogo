@@ -64,6 +64,11 @@ var ownerFiles = []string{
 	// Delivery holds NOTIFY_API_KEY: an external transport's key, read once
 	// at load and never written back (the same rule as the entries above).
 	"config/delivery_env.go",
+	// The embedded notify engine's master key. Same rule as the delivery
+	// file above: read once at load, masked on /config, and the engine fails
+	// the boot on a malformed value instead of silently generating another
+	// (that would orphan every secret notify already sealed).
+	"config/notify_env.go",
 	// The age loader: decrypts ~/.secrets/*.env.age into the process
 	// env and writes nothing back to disk.
 	"internal/secrets/secrets.go",

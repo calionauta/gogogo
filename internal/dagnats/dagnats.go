@@ -27,6 +27,13 @@ import (
 // that panics on a zero QueueSnapshotInterval, so default it to the
 // upstream 5s cadence here instead of repeating the field at every
 // construction site (production + tests).
+//
+// IgnoreSignals makes THIS process the only owner of SIGINT/SIGTERM. The engine
+// used to install its own handler, so on a SIGTERM both ran concurrently and
+// the engine's path could finish first, skipping our deferred cleanups. With a
+// program attached (notify) that is worse: the program must drain while the
+// engine it registered with is still alive, and only a single signal owner can
+// order that. cmd/web stops the engine from its own defer chain.
 func NewServer(dataDir, httpAddr string, natsPort int, maxStoreBytes int64) *server.Server {
 	return server.New(server.Config{
 		DataDir:               dataDir,
@@ -34,6 +41,7 @@ func NewServer(dataDir, httpAddr string, natsPort int, maxStoreBytes int64) *ser
 		NATSPort:              natsPort,
 		MaxStoreBytes:         maxStoreBytes,
 		QueueSnapshotInterval: 5 * time.Second,
+		IgnoreSignals:         true,
 	})
 }
 
