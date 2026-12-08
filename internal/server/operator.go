@@ -36,6 +36,7 @@ func shellMiddleware(
 	next = navPageMiddleware(nav)(next)
 	next = operatorPageMiddleware(cfg, a, engine)(next)
 	next = perfPageMiddleware(cfg)(next)
+	next = notifyPageMiddleware(cfg, engine)(next)
 	next = analyticsPageMiddleware(analytics.Enabled(analyticsProvider(cfg)))(next)
 	return next
 }
@@ -69,6 +70,26 @@ func perfPageMiddleware(cfg *config.Config) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if pageRequest(r) {
 				r = r.WithContext(ui.WithPerf(r.Context(), true))
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// notifyPageMiddleware seeds ui.WithNotify on page navigations. notify runs as
+// a dagnats program, so the truth is two runtime facts: the flag is on AND the
+// engine this binary started is wired. The menu entry also requires
+// Operator(ctx), which decides the identity — a reader of this flag alone never
+// gets offered the console.
+func notifyPageMiddleware(cfg *config.Config, engine engineWired) func(http.Handler) http.Handler {
+	if cfg == nil || engine == nil || !cfg.Notify.Enabled {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Wired is read per request: BootChi runs before the engine starts.
+			if pageRequest(r) && engine.Wired() {
+				r = r.WithContext(ui.WithNotify(r.Context(), true))
 			}
 			next.ServeHTTP(w, r)
 		})

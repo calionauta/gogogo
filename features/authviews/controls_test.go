@@ -16,7 +16,7 @@ import (
 
 func TestUserMenuLogoutActuallyPosts(t *testing.T) {
 	var buf bytes.Buffer
-	if err := authviews.UserMenu("demo1@demo.app", "admin", nil, nil, false, false).
+	if err := authviews.UserMenu("demo1@demo.app", "admin", nil, nil, false, false, false).
 		Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render user menu: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestUserMenuCarriesDashboardAndGraph(t *testing.T) {
 	render := func(role string) string {
 		t.Helper()
 		var buf bytes.Buffer
-		if err := authviews.UserMenu("demo1@demo.app", role, nil, nil, false, false).
+		if err := authviews.UserMenu("demo1@demo.app", role, nil, nil, false, false, false).
 			Render(context.Background(), &buf); err != nil {
 			t.Fatalf("render user menu (%s): %v", role, err)
 		}
@@ -92,7 +92,7 @@ func TestUserMenuCarriesConfigOnlyForAdmins(t *testing.T) {
 	render := func(role string) string {
 		t.Helper()
 		var buf bytes.Buffer
-		if err := authviews.UserMenu("demo1@demo.app", role, nil, nil, false, false).
+		if err := authviews.UserMenu("demo1@demo.app", role, nil, nil, false, false, false).
 			Render(context.Background(), &buf); err != nil {
 			t.Fatalf("render user menu (%s): %v", role, err)
 		}
@@ -119,7 +119,7 @@ func TestUserMenuCarriesDagNatsConsoleOnlyForOperators(t *testing.T) {
 	render := func(operator bool) string {
 		t.Helper()
 		var buf bytes.Buffer
-		if err := authviews.UserMenu("demo1@demo.app", "admin", nil, nil, operator, false).
+		if err := authviews.UserMenu("demo1@demo.app", "admin", nil, nil, operator, false, false).
 			Render(context.Background(), &buf); err != nil {
 			t.Fatalf("render user menu (operator=%v): %v", operator, err)
 		}
@@ -141,7 +141,7 @@ func TestUserMenuCarriesRuntimeOnlyForOperatorWithPerf(t *testing.T) {
 	render := func(operator, perf bool) string {
 		t.Helper()
 		var buf bytes.Buffer
-		if err := authviews.UserMenu("demo1@demo.app", "admin", nil, nil, operator, perf).
+		if err := authviews.UserMenu("demo1@demo.app", "admin", nil, nil, operator, perf, false).
 			Render(context.Background(), &buf); err != nil {
 			t.Fatalf("render user menu (operator=%v perf=%v): %v", operator, perf, err)
 		}
@@ -179,7 +179,7 @@ func TestUserMenuCarriesRuntimeOnlyForOperatorWithPerf(t *testing.T) {
 // anywhere else left it open over the page. Datastar owns the dismissal.
 func TestUserMenuClosesOnOutsideClick(t *testing.T) {
 	var buf bytes.Buffer
-	if err := authviews.UserMenu("demo1@demo.app", "user", nil, nil, false, false).
+	if err := authviews.UserMenu("demo1@demo.app", "user", nil, nil, false, false, false).
 		Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render user menu: %v", err)
 	}
@@ -193,5 +193,30 @@ func TestUserMenuClosesOnOutsideClick(t *testing.T) {
 	// Escape is the keyboard half of the same affordance.
 	if !strings.Contains(html, "Escape") {
 		t.Error("the menu cannot be dismissed from the keyboard")
+	}
+}
+
+// TestUserMenuCarriesNotifyOnlyForOperatorWithNotify pins the notify console
+// entry: the mount answers 403 outside the operator fence (session + admin +
+// ADMIN_EMAILS), and NOTIFY_ENABLED=false leaves no mount at all, so the link
+// needs both the operator identity and the enabled engine.
+func TestUserMenuCarriesNotifyOnlyForOperatorWithNotify(t *testing.T) {
+	render := func(operator, notify bool) string {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := authviews.UserMenu("demo1@demo.app", "admin", nil, nil, operator, false, notify).
+			Render(context.Background(), &buf); err != nil {
+			t.Fatalf("render user menu (operator=%v notify=%v): %v", operator, notify, err)
+		}
+		return buf.String()
+	}
+	if !strings.Contains(render(true, true), `href="/notify/console/"`) {
+		t.Error("operator menu is missing the notify console entry")
+	}
+	if strings.Contains(render(true, false), `href="/notify/console/"`) {
+		t.Error("a disabled notify engine still offers /notify/console/ (the mount answers 404)")
+	}
+	if strings.Contains(render(false, true), `href="/notify/console/"`) {
+		t.Error("a non-operator admin is offered /notify/console/ (the fence answers 403)")
 	}
 }
