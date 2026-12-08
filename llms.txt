@@ -77,7 +77,7 @@ without the whole site.
 
 **Agents**
 - [cli](https://calionauta.github.io/gogogo/docs/cli/) — The evolution CLI: scaffold, doctor/generate, recipe, export, new feature, migrate. Developer surface; product clients use the server API. (`docs/cli.md`)
-- [mcp](https://calionauta.github.io/gogogo/docs/mcp/) — The evolution MCP over stdio, its tools, and the split from the consumer surface (POST /api/ext/invoke, GET /api/ext/descriptors, `cmd/product-mcp`). The evolution MCP is installer-only; never ship it to end users. (`docs/mcp.md`)
+- [mcp](https://calionauta.github.io/gogogo/docs/mcp/) — The evolution MCP over stdio, its tools, and the split from the product surface (POST /api/ext/invoke). Installer only; never ship it to end users. (`docs/mcp.md`)
 - [prompts](https://calionauta.github.io/gogogo/docs/prompts/) — Model-facing text lives in .prompt files (Dotprompt shape): layout, the check-prompts gate, instrumentation by id/version, and the GEPA workflow. (`docs/prompts.md`)
 
 
@@ -110,6 +110,7 @@ without the whole site.
 - [async-layers](https://calionauta.github.io/gogogo/docs/async-layers/) — The seven async layers, SSE Hub record-sync vs ephemeral signals, cross-instance and offline sync. (`docs/async-layers.md`)
 - [realtime-recipe](https://calionauta.github.io/gogogo/docs/realtime-recipe/) — How to add live UI: client/server patterns, checklist, no invented transports. (`docs/realtime-recipe.md`)
 - [notifications](https://calionauta.github.io/gogogo/docs/notifications/) — The inbox slice: a DagNats sleep for the delay, one owner-scoped delivery row, and the dedupe that makes a retry safe. (`docs/notifications.md`)
+- [notify-engine](https://calionauta.github.io/gogogo/docs/notify-engine/) — The embedded delivery engine: workflows of email/push/chat/sms steps, subscribers, a console, the two fences at /notify, and the measured cost. (`docs/notify.md`)
 - [dagnats](https://calionauta.github.io/gogogo/docs/dagnats/) — DagNats capability table, version bounds, learned gotchas, and the add-a-workflow path for LLM agents. (`docs/dagnats.md`)
 
 
