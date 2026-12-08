@@ -599,8 +599,19 @@ webview E2E (`ENVIRONMENT=dev` + isolated DB → cookie persists,
 driver matrix (tursogo `CGO=1` loopback vs `ncruces` `CGO=0` native):
 [MyGo: the spike and the shell](research/mygo-2026-11.md).
 
+Phones are **not** wired, and the reason is architectural rather than a
+missing configuration knob: this shell's UI arrives over cleartext
+`http://127.0.0.1:<port>`, and Android (API 28+) blocks cleartext for the
+WebView unless the app's network-security config names the host. MyGo
+generates `AndroidManifest.xml` from `mygo.json` with no escape hatch for
+that (`cmd/mygo/android.go: androidManifest` emits permissions and URL
+schemes only), so an Android build of `cmd/mygo` would open a blank window.
+Wails has the same hole: its one `networkSecurityConfig` is written to
+`app/src/debug/`, so a **release** APK cannot reach loopback either. Until
+MyGo exposes a network-security entry, the mobile path is the native
+`ui.View` shell (no HTTP at all), not this one.
+
 ```bash
-make mygo      # headless gate: go vet ./cmd/mygo/ + build → build/mygo/gogogo-mygo
 make mygo-smoke # proves the window loaded the app (webview + signup + single-instance)
 make run-mygo  # build, then open the window (needs a display)
 ```
