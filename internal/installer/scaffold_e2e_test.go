@@ -116,7 +116,7 @@ func TestScaffoldRelativeDir(t *testing.T) {
 
 	out := captureStdout(t, func(w *os.File) {
 		err := Run(context.Background(), []string{
-			"--name", "gggtest", "--owner", "nickchomey",
+			"--name", "gggtest", "--owner", "calionauta",
 			"--no-tui", "--yes",
 		}, devNull(t), w)
 		if err != nil {
@@ -138,7 +138,7 @@ func TestScaffoldRelativeDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("go.mod missing: %v", err)
 	}
-	if !strings.Contains(string(gomod), "module github.com/nickchomey/gggtest") {
+	if !strings.Contains(string(gomod), "module github.com/calionauta/gggtest") {
 		t.Errorf("go.mod was not renamed:\n%s", gomod)
 	}
 }
