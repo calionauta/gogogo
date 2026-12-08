@@ -29,6 +29,7 @@ this repo's build never does.
 | Complexity | `gocyclo`, `gocognit`, `funlen` | Functions too long or too nested to hold in working memory |
 | YAGNI | `unparam` | A parameter that is constant (or a result that is unused) at every call site: a constant wearing a parameter’s clothes, or a return nobody reads. Removing it is the fix — a placeholder `_` return is not. |
 | Style | `revive`, `gocritic`, `tagliatelle`, `goconst`, `mnd`, `dupl`, `lll`, `modernize`, `perfsprint`, `usestdlibvars`, `nolintlint` | Non-idiomatic patterns, magic numbers, duplicated code, long lines, slow `fmt.Sprintf`, literal `"200"`/`"GET"` instead of `http.StatusOK`/`http.MethodGet`, and ill-formed or unexplained `//nolint` directives |
+| Completeness | `exhaustive` | A `switch` on a named type that omits a declared constant. The omitted value falls into `default:` (or off the end) and reads as "handled" while nothing handles it — the failure mode is a state that silently disappears from a report (it shipped one here: `PlanResult.Counts` had no bucket for `gone`, so an install's JSON counts came up short of its plan). A deliberate omission is written down, never implied: `default:` for "the rest is ignored on purpose", or a named `case` for the value that does nothing. |
 | Formatting | `gofumpt` + `goimports` (formatters, not linters) | Compulsory consistent layout and import ordering |
 
 The configuration lives in `.golangci.yml` at the project root — read it if you
@@ -57,10 +58,32 @@ gate rather than the standalone `gofumpt` binary, which can be a newer release
 than the one golangci-lint bundles and would otherwise produce false-positive
 listings.
 
+## Never run `golangci-lint run ./...`
+
+It is not merely slow (below) — on a host without the Wails webview headers it
+**hides findings instead of reporting them**. `./...` includes `cmd/desktop`,
+whose package fails to load, and the failure ABORTS the analysis, so the run
+reports exactly:
+
+```
+1 issues:
+* typecheck: 1
+```
+
+and everything else is lost. Measured on this tree: `./...` reported **0**
+`exhaustive` findings where the real package set reported **9**. A run that
+looks like a verdict without being one, which is worse than an error.
+
+So the package set has one definition, `scripts/web-packages.sh`, and one
+entrypoint, `scripts/golangci.sh`, which `make lint`, `make ci-local` and the
+CI lint step all call. It refuses to run when the package list comes back
+empty, because an empty argument list is `golangci-lint run` — i.e. `./...`
+again. Adding a package outside `features/` or `internal/` needs a change to
+`web-packages.sh`, not to a `golangci-lint` invocation.
+
 ## Scope your lint runs
 
-`golangci-lint run ./...` on the whole repo is ~10× slower than scoping to the
-packages you touched. Always scope:
+After that, scope further to the packages you touched. Always scope:
 
 ```bash
 golangci-lint run ./features/todo/... ./internal/server/...
@@ -114,8 +137,8 @@ Adding a rule:
 - **Never duplicate a stock linter** — `perfsprint` already covers
   `fmt.Sprintf` → `strconv`, so a rule for it would be pure noise.
 - Keep the set small. A rule with false positives teaches people to ignore the
-  linter. Verify a new rule against the real tree (`golangci-lint run ./...`)
-  before committing it.
+  linter. Verify a new rule against the real tree (`make lint`) before
+  committing it — never `golangci-lint run ./...`, which hides findings.
 
 Full-repo lint is reserved for `make lint` and `make ci-local`; on a
 memory-tight host prefer `make lint-safe`, which decides full vs scoped from

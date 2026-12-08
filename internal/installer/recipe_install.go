@@ -251,28 +251,6 @@ func parseRecipeInstallArgs(args []string) (recipeInstallArgs, error) {
 	return opt, nil
 }
 
-// recipeInstallReport is the machine shape of one install (or a plan-only run).
-type recipeInstallReport struct {
-	ID          string   `json:"id"`
-	Version     string   `json:"version,omitempty"`
-	Applied     bool     `json:"applied"`
-	Write       int      `json:"write"`
-	FastForward int      `json:"fastForward"`
-	Keep        int      `json:"keep"`
-	Obsolete    int      `json:"obsolete"`
-	Conflicts   []string `json:"conflicts,omitempty"`
-	Written     []string `json:"written,omitempty"`
-	Removed     []string `json:"removed,omitempty"`
-	Skipped     []string `json:"skipped,omitempty"`
-	Receipt     string   `json:"receipt,omitempty"`
-	Register    string   `json:"register,omitempty"`
-	PolicyRows  []string `json:"policyRows,omitempty"`
-	// Codegen says what was regenerated: an empty field means the step did not
-	// apply to this recipe, "skipped" that the tool is not installed.
-	Codegen  *codegenReport `json:"codegen,omitempty"`
-	Problems []string       `json:"declarationProblems,omitempty"`
-}
-
 // printRecipeInstallJSON renders a plan and (when applied) what landed, so an
 // agent can decide without parsing prose. policy and codegen are the applied
 // state; the plan-only paths pass nothing.
@@ -287,10 +265,11 @@ func printRecipeInstallJSON(w io.Writer, m recipeManifest, plan recipe.PlanResul
 func printRecipeInstallJSONWith(w io.Writer, m recipeManifest, plan recipe.PlanResult,
 	res recipe.ApplyResult, applied bool, problems, policy []string, codegen codegenReport,
 ) error {
-	write, ff, keep, obsolete := plan.Counts()
+	write, ff, keep, obsolete, conflicts, gone := plan.Counts()
 	rep := recipeInstallReport{
 		ID: m.ID, Version: m.Version, Applied: applied,
 		Write: write, FastForward: ff, Keep: keep, Obsolete: obsolete,
+		Gone: gone, Conflict: conflicts,
 		Conflicts: plan.Conflicts, Written: res.Written, Removed: res.Removed,
 		Skipped: res.Skipped, Problems: problems,
 		PolicyRows: policy, Codegen: &codegen,

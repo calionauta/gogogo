@@ -44,6 +44,7 @@ linters:
     # silence the rule. Measured before deciding; see the ISP note in
     # skills/gogogo-coding-standards.
     - recvcheck       # one receiver name/type per method set (gofmt cannot see this)
+    - exhaustive      # every constant of a switched-on type has a case, or an explicit default
     # NOT enabled: paralleltest. Measured at 50 findings, and most are correct as
     # written — synctest tests virtualize time, fixed-port/global-fixture tests
     # and goleak checks must serialize. Enabling it would buy 50 annotations
@@ -119,6 +120,12 @@ linters:
       min-complexity: 4
     gocognit:
       min-complexity: 60
+    exhaustive:
+      # A deliberate `default:` is a documented decision ("the rest is ignored on
+      # purpose"), not an omission — without this, every intentional default in
+      # the HTML sanitizer and the kiosk reducer becomes a permanent warning.
+      default-signifies-exhaustive: true
+      check-generated: false
     testifylint:
       enable-all: false
       disable:

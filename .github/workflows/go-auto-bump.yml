@@ -1,7 +1,7 @@
 name: go-auto-bump
 
-# Opens (or updates) a reviewed PR when a newer PATCH release of the Go minor
-# line the tree is pinned to ships.
+# Opens (or updates) a reviewed PR when a newer Go release ships — a patch of
+# the line the tree is pinned to, or a newer MINOR line.
 #
 # The gap this closes, in one paragraph: nothing in the repo noticed that Go
 # 1.27.3 existed until a developer pushed and the pre-push `govulncheck` failed
@@ -14,10 +14,17 @@ name: go-auto-bump
 #
 # Policy, and the reasons:
 #
-#   - PATCH only (1.27.3 → 1.27.4), within the current minor line. A minor
-#     bump (1.27 → 1.28) changes language semantics and every doc claim that
-#     speaks at minor granularity, so it is a human decision. `cmd/bump-go-toolchain`
-#     refuses it, not this workflow.
+#   - PATCH bumps are automatic: same minor line, one commit, ready to merge
+#     once CI is green. The tool moves them without a flag.
+#   - A MINOR bump (1.27 → 1.28) is DETECTED automatically and produced into a
+#     DRAFT PR. It changes language semantics and every doc claim that speaks at
+#     minor granularity (`skills/gogogo-coding-standards/references/go-perf.md`
+#     and `docs/exception-to-go.md` both date a claim to a minor), so the branch
+#     and the diff are made for the human, and the merge is not. `-detect-minor`
+#     is the release a patch-only detector can never see, which was the gap: the
+#     tree would have sat on 1.27 forever until somebody happened to look.
+#     `cmd/bump-go-toolchain` still refuses a minor bump unless it is passed
+#     `-allow-minor`, so the flag appears exactly once, in this file.
 #   - A PR, never a commit. The toolchain is the floor CI installs, the tag
 #     both Dockerfiles build FROM, and the version the pin test asserts in
 #     every file that names it. The diff is short but it decides what bytes
@@ -46,7 +53,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Full X.Y.Z to bump to (empty: newest patch of the tree's line)"
+        description: "Full X.Y.Z to bump to (empty: newest patch, or a newer minor line if one shipped)"
         required: false
         default: ""
 
@@ -78,7 +85,7 @@ jobs:
       - name: Warm the module cache
         run: bash bin/go-mod-download.sh
 
-      - name: Detect the target patch
+      - name: Detect the target release
         id: detect
         env:
           REQUESTED: ${{ inputs.target }}
@@ -86,16 +93,31 @@ jobs:
           set -euo pipefail
           CURRENT=$(awk '/^go /{print $2; exit}' go.mod)
           TARGET="$REQUESTED"
+          KIND=patch
           if [ -z "$TARGET" ]; then
-            # The tool reads go.dev/dl (no token, no API budget) and picks the
-            # newest patch of CURRENT's minor line only.
-            TARGET=$(go run ./cmd/bump-go-toolchain -detect)
+            # A newer MINOR is asked for FIRST. It is the release that changes
+            # language semantics and dates the doc claims, so it must not be
+            # crowded out by a patch of the line the tree is leaving. The tool
+            # reads go.dev/dl (no token, no API budget) and answers "" when the
+            # tree's line is still the newest — the normal case.
+            TARGET=$(go run ./cmd/bump-go-toolchain -detect-minor)
+            if [ -n "$TARGET" ]; then
+              echo "A newer minor line shipped: $TARGET"
+            else
+              TARGET=$(go run ./cmd/bump-go-toolchain -detect)
+            fi
           fi
-          echo "current=$CURRENT target=${TARGET:-none}"
+          # KIND is derived from the versions, not from which detector answered,
+          # so a dispatched target is judged by the same rule as a detected one.
+          if [ -n "$TARGET" ] && [ "${TARGET%.*}" != "${CURRENT%.*}" ]; then
+            KIND=minor
+          fi
+          echo "current=$CURRENT target=${TARGET:-none} kind=$KIND"
           echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
+          echo "kind=$KIND" >> "$GITHUB_OUTPUT"
           if [ -z "$TARGET" ] || [ "$TARGET" = "$CURRENT" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Already at the newest patch of the ${CURRENT%.*} line — nothing to do."
+            echo "Already at the newest release — nothing to do."
             exit 0
           fi
           echo "target=$TARGET" >> "$GITHUB_OUTPUT"
@@ -107,11 +129,16 @@ jobs:
           # Through env, never inline `${{ }}` in a run block: a dispatch input
           # is user text, and interpolation would make it script.
           TARGET: ${{ steps.detect.outputs.target }}
+          KIND: ${{ steps.detect.outputs.kind }}
         run: |
           set -euo pipefail
+          EXTRA=""
+          # A minor bump is the one the tool refuses by default; the flag makes
+          # this run deliberate instead of accidental.
+          if [ "$KIND" = "minor" ]; then EXTRA="--allow-minor"; fi
           # --to is explicit here so the version that was DETECTED is the
           # version written; a second feed read could land on a different one.
-          go run ./cmd/bump-go-toolchain --to "$TARGET"
+          go run ./cmd/bump-go-toolchain --to "$TARGET" $EXTRA
 
       - name: Install the bumped toolchain
         if: steps.detect.outputs.changed == 'true'
@@ -141,9 +168,67 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET: ${{ steps.detect.outputs.target }}
           CURRENT: ${{ steps.detect.outputs.current }}
+          KIND: ${{ steps.detect.outputs.kind }}
         run: |
           set -euo pipefail
           BRANCH="chore/go-${TARGET}"
+
+          # One place decides how a patch and a minor differ, so the commit, the
+          # title and the body cannot drift apart into a minor bump described as
+          # a patch.
+          if [ "$KIND" = "minor" ]; then
+            KIND_NOTE=", a MINOR bump — do not merge without the doc pass below"
+            TITLE="chore(go): bump the pinned toolchain to ${TARGET} (MINOR, needs doc review)"
+            DRAFT="--draft"
+          else
+            KIND_NOTE=", a patch release of the same minor line"
+            TITLE="chore(go): bump the pinned toolchain to ${TARGET}"
+            DRAFT=""
+          fi
+
+          # The minor gate is the whole reason this PR is a draft: the build can
+          # prove the tree still compiles, and nothing in it can prove the prose
+          # is still true. Each item is a page this repo already dates to a minor.
+          MINOR_SECTION=""
+          if [ "$KIND" = "minor" ]; then
+            MINOR_SECTION=$(cat <<'NOTE'
+          ### This is a MINOR bump — read before merging
+
+          A minor Go release changes language semantics and dates every claim that
+          speaks at minor granularity. The pin test and the build prove the tree
+          still compiles; they cannot prove these sentences are still true.
+
+          - [ ] `skills/gogogo-coding-standards/references/go-perf.md` — the SIMD
+                section says what each minor adds. Re-run the verbs check on the new
+                toolchain: grep portable `simd` for widen, shuffle, shift, narrow,
+                ReduceSum, OnesCount. What a previous minor lacked may now exist.
+          - [ ] `docs/exception-to-go.md` — "Go SIMD: check first" cites a measured
+                arm64 audit and names the missing verbs. The shuffle/reduction plan
+                IS the documented revisit trigger: if the gap closed, the Zig
+                argument weakens and the page has to say so; if it did not, say what
+                still misses. This is the page that decides whether a native kernel
+                is still justified.
+          - [ ] `docs/research/native-kernels-2026-10.md` — its `Revisit when:` line.
+          - [ ] `skills/gogogo-coding-standards/SKILL.md` — anything it dates to the
+                previous minor (pprof, encoding/json v2, gofmt alignment).
+          - [ ] `docs/troubleshooting.md` — GOTOOLCHAIN / `go` directive behaviour.
+          - [ ] `internal/installer/doctor.go` — the `go.version` row reports
+                `Required: "go 1.27.x"`. That literal is not read from go.mod, so a
+                minor bump leaves `doctor` naming a line the tree no longer uses
+                while the check keeps passing.
+          - [ ] `site/index.html` — the landing page says "Go 1.27" in the band
+                chips, the build line and the footer. Those are two-part tokens,
+                so neither the pin test nor the bump tool sees them.
+          - [ ] `make fmt` and commit the gofmt churn in this same PR: a new minor
+                reformats differently and would otherwise land as whitespace noise
+                in someone else's diff.
+          - [ ] `git diff go.mod` — dependency floors moved by the bump.
+
+          A MAJOR bump never reaches this PR: the tool refuses one.
+
+          NOTE
+            )
+          fi
 
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -164,11 +249,10 @@ jobs:
           Moves every file that names the toolchain — go.mod, bin/install-go-toolchain.sh,
           both Dockerfiles, the coding-standards skill,
           docs/troubleshooting.md and the pin test's own table — from ${CURRENT} to
-          ${TARGET}, a patch release of the same minor line.
+          ${TARGET}${KIND_NOTE}.
 
           Produced by cmd/bump-go-toolchain; internal/toolchain_pin_test.go proves no
-          file was left behind. A minor bump changes language semantics and stays a
-          human decision, so the tool and this workflow both refuse one.
+          file was left behind.
 
           Opened by .github/workflows/go-auto-bump.yml.
           EOF
@@ -184,9 +268,9 @@ jobs:
           fi
 
           BODY=$(cat <<EOF
-          Automated bump of the **pinned Go toolchain**: \`${CURRENT}\` → \`${TARGET}\`.
+          Automated bump of the **pinned Go toolchain**: \`${CURRENT}\` → \`${TARGET}\` (${KIND}).
 
-          Go patch releases carry stdlib security fixes, and the pin is not decoration:
+          Go releases carry stdlib security fixes, and the pin is not decoration:
           it is the toolchain every CI job installs, the tag both Dockerfiles build
           FROM, and the version the crash reports quote. A stale pin is a silent gap.
 
@@ -202,17 +286,15 @@ jobs:
           partial rewrite; \`internal/toolchain_pin_test.go\` then asserted the whole
           surface at the new version from its own, independent list, and
           \`cmd/check-docs\` checked the doc claims this commit touched.
-
+          ${MINOR_SECTION}
           **Why a PR instead of an auto-commit** — this decides what bytes ship. Read
           the diff (it is version strings only), check the [release notes](https://go.dev/doc/devel/release),
           merge.
 
-          Patch-only by design: a minor bump changes language semantics and the doc
-          claims that speak at minor granularity, so it stays a human decision.
-
           > Note: a PR opened with the workflow's own \`GITHUB_TOKEN\` does not trigger
-          > CI on its branch. Push an empty commit (or close/reopen) if you want the
-          > full suite to run before merging.
+          > CI on its branch. This run dispatches \`ci.yml\` on the branch for exactly
+          > that reason; other \`pull_request\`-only workflows (pr-body) still do not
+          > fire — push an empty commit if you want those too.
 
           Opened by \`.github/workflows/go-auto-bump.yml\` running \`cmd/bump-go-toolchain\`.
           EOF
@@ -223,10 +305,11 @@ jobs:
             echo "Updated existing PR for $BRANCH."
           else
             gh pr create \
-              --title "chore(go): bump the pinned toolchain to ${TARGET}" \
+              --title "$TITLE" \
               --body "$BODY" \
               --head "$BRANCH" \
-              --base "${{ github.event.repository.default_branch }}"
+              --base "${{ github.event.repository.default_branch }}" \
+              $DRAFT
           fi
           echo "committed=true" >> "$GITHUB_OUTPUT"
 
