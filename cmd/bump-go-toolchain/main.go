@@ -23,9 +23,11 @@
 // noticed" — the difference between a tree that is patched the same week and
 // one that waits for the next push.
 //
-// Policy: PATCH only, within the current minor line. A minor bump (1.27 →
-// 1.28) changes language semantics and the doc claims that speak at minor
-// granularity, so it stays a human decision and this tool refuses it.
+// Policy: PATCH bumps are automatic. A MINOR bump (1.27 → 1.28) changes
+// language semantics and the doc claims that speak at minor granularity, so it
+// is never a side effect: the tool refuses one unless the caller passes
+// -allow-minor, and the scheduled workflow passes it only to open a PR that is
+// marked for human review. A MAJOR bump is refused outright.
 package main
 
 import (
@@ -54,10 +56,12 @@ func main() {
 
 // opts is the parsed command line.
 type opts struct {
-	root   string
-	to     string
-	detect bool
-	dryRun bool
+	root        string
+	to          string
+	detect      bool
+	detectMinor bool
+	allowMinor  bool
+	dryRun      bool
 }
 
 // run is the whole tool, with its IO and context injected so the test can
@@ -87,6 +91,9 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, net *
 	if o.detect {
 		return detectOnly(ctx, net, line, stdout, stderr)
 	}
+	if o.detectMinor {
+		return detectMinorOnly(ctx, net, line, stdout, stderr)
+	}
 
 	target := o.to
 	if target == "" {
@@ -104,7 +111,7 @@ func runWith(ctx context.Context, args []string, stdout, stderr io.Writer, net *
 		fmt.Fprintf(stdout, "✓ already at %s — nothing to do\n", target)
 		return nil
 	}
-	if err := checkTarget(current, line, target); err != nil {
+	if err := checkTarget(current, line, target, o.allowMinor); err != nil {
 		return err
 	}
 
@@ -130,7 +137,12 @@ func parseOpts(args []string, stderr io.Writer) (opts, error) {
 	fs.StringVar(&o.to, "to", "", "target version, full X.Y.Z (default: the newest patch of the current "+
 		"minor line). An explicit target is confirmed against go.dev/dl before anything is written, "+
 		"so a version that was never published cannot be pinned.")
-	fs.BoolVar(&o.detect, "detect", false, "print the target version and exit; nothing is written")
+	fs.BoolVar(&o.detect, "detect", false, "print the newest patch of the current minor line and exit; "+
+		"nothing is written")
+	fs.BoolVar(&o.detectMinor, "detect-minor", false, "print the newest release of a NEWER minor line, "+
+		"or nothing when the tree's line is still the newest; nothing is written")
+	fs.BoolVar(&o.allowMinor, "allow-minor", false, "permit a target that moves to a newer minor line "+
+		"(default: refused, because it changes language semantics). A major bump is never permitted.")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "report what would change; nothing is written")
 	if err := fs.Parse(args); err != nil {
 		return o, err
@@ -158,6 +170,22 @@ func detectOnly(ctx context.Context, net *online, line string, stdout, stderr io
 	}
 	if target == "" {
 		fmt.Fprintf(stderr, "no newer patch of the %s line is published — nothing to detect\n", line)
+		return nil
+	}
+	fmt.Fprintln(stdout, target)
+	return nil
+}
+
+// detectMinorOnly prints the newest release of a newer minor line, or nothing
+// when none shipped. Empty output is the normal week, so it exits 0 either way:
+// the caller asks "did a new line appear?", not "did the fetch work?".
+func detectMinorOnly(ctx context.Context, net *online, line string, stdout, stderr io.Writer) error {
+	target, err := net.newestOnNewerLine(ctx, line)
+	if err != nil {
+		return err
+	}
+	if target == "" {
+		fmt.Fprintf(stderr, "no release newer than the %s line is published — nothing to detect\n", line)
 		return nil
 	}
 	fmt.Fprintln(stdout, target)
@@ -233,22 +261,28 @@ func currentVersion(root string) (version, line string, err error) {
 	return "", "", fmt.Errorf("%s has no `go` directive", goModPath)
 }
 
-// checkTarget refuses a target that is not a patch of the current release
-// line.
-func checkTarget(current, line, target string) error {
+// checkTarget refuses a target that is not a newer release of the tree's own
+// major version. A minor bump needs allowMinor, so it can only happen when the
+// caller asked for it in so many words.
+func checkTarget(current, line, target string, allowMinor bool) error {
 	tmaj, tmin, tpatch, ok := parseVersion(target)
 	if !ok {
 		return fmt.Errorf("target %q is not a full version (X.Y.Z)", target)
 	}
 	cmaj, cmin, cpatch, _ := parseVersion(current)
-	if tmaj != cmaj || tmin != cmin {
-		return fmt.Errorf("target %s leaves the %s line the tree is on: a MINOR bump changes "+
-			"language semantics and the doc claims that speak at minor granularity, so it is a "+
-			"human decision, and this tool moves patch releases only", target, line)
+	if tmaj != cmaj {
+		return fmt.Errorf("target %s crosses a MAJOR version (the tree is on %s): the doc claims, the "+
+			"release policy and every example assume the current major, so a major bump is a human "+
+			"decision this tool will not make", target, line)
 	}
-	if tpatch <= cpatch {
+	if tmin < cmin || (tmin == cmin && tpatch <= cpatch) {
 		return fmt.Errorf("target %s is not newer than the current %s — a bump never goes backwards",
 			target, current)
+	}
+	if tmin > cmin && !allowMinor {
+		return fmt.Errorf("target %s leaves the %s line the tree is on: a MINOR bump changes "+
+			"language semantics and the doc claims that speak at minor granularity, so it is a "+
+			"human decision; pass -allow-minor to move it deliberately", target, line)
 	}
 	return nil
 }

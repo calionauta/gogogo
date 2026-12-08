@@ -56,26 +56,48 @@ func newOnline() *online {
 	}
 }
 
-// latestPatch returns the newest published patch of the given release line
-// ("1.27"), or "" when the line has none.
-func (o *online) latestPatch(ctx context.Context, line string) (string, error) {
+// fetchFeed returns the raw release feed, shared by both detectors so the
+// request/status/read handling exists once.
+func (o *online) fetchFeed(ctx context.Context) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.feed, nil)
 	if err != nil {
-		return "", fmt.Errorf("build the release-feed request: %w", err)
+		return nil, fmt.Errorf("build the release-feed request: %w", err)
 	}
 	resp, err := o.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("read the Go release feed: %w", err)
+		return nil, fmt.Errorf("read the Go release feed: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("the Go release feed answered %s", resp.Status)
+		return nil, fmt.Errorf("the Go release feed answered %s", resp.Status)
 	}
 	payload, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", fmt.Errorf("read the Go release feed: %w", err)
+		return nil, fmt.Errorf("read the Go release feed: %w", err)
+	}
+	return payload, nil
+}
+
+// latestPatch returns the newest published patch of the given release line
+// ("1.27"), or "" when the line has none.
+func (o *online) latestPatch(ctx context.Context, line string) (string, error) {
+	payload, err := o.fetchFeed(ctx)
+	if err != nil {
+		return "", err
 	}
 	return parseLatestPatch(payload, line)
+}
+
+// newestOnNewerLine returns the newest published release on a minor line NEWER
+// than the given one ("" when the tree's line is still the newest). This is
+// what tells a scheduled job "a new minor shipped" — the one release a
+// patch-only detector can never report.
+func (o *online) newestOnNewerLine(ctx context.Context, line string) (string, error) {
+	payload, err := o.fetchFeed(ctx)
+	if err != nil {
+		return "", err
+	}
+	return parseNewestOnNewerLine(payload, line)
 }
 
 // checkPublished fails unless the release exists, so a typo in an explicit
@@ -107,6 +129,38 @@ func (o *online) checkPublished(ctx context.Context, version string) error {
 		return fmt.Errorf("go.dev answered %s for Go %s, so the release is unconfirmed — nothing was written",
 			resp.Status, version)
 	}
+}
+
+// parseNewestOnNewerLine picks the newest stable release whose minor line is
+// newer than `line`, by minor then patch. A major bump is never returned: the
+// tool refuses one, so reporting it would only open a PR that cannot be
+// produced. Pure, so the weekly detect branch is testable offline.
+func parseNewestOnNewerLine(payload []byte, line string) (string, error) {
+	var releases []goRelease
+	if err := json.Unmarshal(payload, &releases); err != nil {
+		return "", fmt.Errorf("parse the Go release feed: %w", err)
+	}
+	curMajor, curMinor, _, ok := parseVersion(line + ".0")
+	if !ok {
+		return "", fmt.Errorf("%q is not a release line (X.Y)", line)
+	}
+
+	best := ""
+	bestMinor, bestPatch := -1, -1
+	for _, r := range releases {
+		if !r.Stable {
+			continue
+		}
+		major, minor, patch, ok := parseVersion(strings.TrimPrefix(r.Version, "go"))
+		if !ok || major != curMajor || minor <= curMinor {
+			continue // an rc/beta, another major, or the tree's own line
+		}
+		if minor > bestMinor || (minor == bestMinor && patch > bestPatch) {
+			bestMinor, bestPatch = minor, patch
+			best = strings.TrimPrefix(r.Version, "go")
+		}
+	}
+	return best, nil
 }
 
 // goRelease is one entry of the go.dev release feed.
