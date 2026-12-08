@@ -24,6 +24,14 @@ bad() { printf 'FAIL  %s\n        %s\n' "$1" "$2"; fails=$((fails + 1)); }
 # the diff base is a merge-base rather than the "no origin" fallback.
 new_repo() {
 	local dir="$1"
+	# git exports GIT_* to hooks (GIT_INDEX_FILE, measured) and this test runs
+	# inside one: `make check-ci-scripts`, wired into lefthook. Inherited, the
+	# `git -C "$dir"` calls below resolve to the CALLER's repository — on
+	# 2026-12-08 the fixture commits landed in a developer's branch and rewrote
+	# it while every case still reported PASS. Scrub, so only the throwaway repo
+	# is ever addressed (case 9 below is what keeps this true).
+	unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+		GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR
 	mkdir -p "$dir"
 	git -C "$dir" init -q -b master
 	git -C "$dir" config user.email t@example.com
