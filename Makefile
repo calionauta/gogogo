@@ -529,20 +529,22 @@ check-test-value:
 cover-diff:
 	@bash bin/check-diff-cover.sh
 
-# go-bump moves the pinned Go toolchain to a newer PATCH release of the current
-# minor line — in every file that names it — and then proves none was skipped.
-# The same command .github/workflows/go-auto-bump.yml runs on a schedule; this
-# target is for when the human is already in the loop. The network calls are
-# go.dev/dl only (the release feed, then a HEAD on the target's tarball so an
-# unpublished version cannot be pinned). A MINOR bump is refused on purpose (language
-# semantics and the minor-granularity doc claims): that stays a human decision.
+# go-bump moves the pinned Go toolchain — in every file that names it — and then
+# proves none was skipped. The same command .github/workflows/go-auto-bump.yml
+# runs on a schedule; this target is for when the human is already in the loop.
+# The network calls are go.dev/dl only (the release feed, then a HEAD on the
+# target's tarball so an unpublished version cannot be pinned). A MINOR bump
+# needs MINOR=1 on purpose: it changes language semantics and the doc claims that
+# speak at minor granularity, and the tool refuses it without the flag.
 #
 #   make go-bump              # newest patch of the tree's line
 #   make go-bump DRY=1        # report what would move, write nothing
 #   make go-bump TO=1.27.4    # name the target explicitly
+#   make go-bump TO=1.28.0 MINOR=1  # move to a newer minor line deliberately
 .PHONY: test-value test-value-pkg check-locales check-locales-strict all build desktop desktop-smoke desktop-sync-smoke mobile run-desktop sqlc sqlc-check desktop-setup-cross desktop-cross-windows desktop-cross-darwin desktop-cross-linux desktop-cross-universal desktop-cross wails-build run clean restart templ fmt css css-install datastar-lint test lint vet check-sizes deadcode ci-local signoff check-skill-frontmatter deps dev docker-image setup rename help smoke smoke-prod-image smoke-clean gui gui-build gui-test run-gui lint-gui check-generated install-sh-guard release-build-guard check-classes check-ci-scripts check-docs docs-index
 go-bump:
-	@go run ./cmd/bump-go-toolchain $(if $(TO),--to $(TO)) $(if $(DRY),--dry-run)
+	@if [ -n "$(MINOR)" ] && [ -z "$(TO)" ]; then echo "go-bump: MINOR=1 needs TO=x.y.0 — a minor target cannot be found by this tool from the tree's own line (that is what -detect-minor reports)" >&2; exit 2; fi
+	@go run ./cmd/bump-go-toolchain $(if $(TO),--to $(TO)) $(if $(DRY),--dry-run) $(if $(MINOR),-allow-minor)
 
 # check-skill-frontmatter validates every SKILL.md frontmatter with a real
 # YAML parser. The repo's build never reads that YAML — the skill *host* does —
@@ -897,7 +899,7 @@ help:
 	@echo "  cover-diff         Advisory: uncovered added lines + test-value on the changed packages"
 	@echo "  check-skill-frontmatter  Validate SKILL.md YAML frontmatter (host-parsed, build-invisible)"
 	@echo "  deadcode       Scan for dead code"
-	@echo "  go-bump        Move the pinned Go toolchain (patch only; DRY=1 / TO=x.y.z)"
+	@echo "  go-bump        Move the pinned Go toolchain (patch automatic; DRY=1 / TO=x.y.z / TO=x.y.0 MINOR=1)"
 
 	@echo "  css            Build app.min.css from src/css/input.css (Tailwind v4 + DaisyUI v5)"
 	@echo "  ci-local       Full pre-push gate (= CI): lint, race tests, build, browser smoke"

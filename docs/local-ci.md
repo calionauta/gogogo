@@ -723,7 +723,8 @@ by hand, so when a step is added to one, add it to the other:
 | datastar-lint | ✓ | ✓ |
 | vendored stelow skill matches its pin | ✓ `check-stelow-drift` | ✅ `stelow-drift.yml` (weekly, `--strict`) |
 | the upgrade loop works against real releases | — | ✅ `update-loop.yml` (weekly: scaffold the previous tag, expect "behind" and the range) |
-| a newer Go **patch** is published | — | ✅ `go-auto-bump.yml` (weekly: opens a reviewed PR moving every pin; patch only — `make go-bump` by hand) |
+| a newer Go **patch** is published | — | ✅ `go-auto-bump.yml` (weekly: opens a reviewed PR moving every pin — `make go-bump` by hand) |
+| a newer Go **minor** is published | — | ✅ `go-auto-bump.yml` (weekly: probes with `-detect-minor` first and opens a **draft** PR the bump already applied, plus the checklist of doc claims dated to a minor — `make go-bump TO=x.y.0 MINOR=1`) |
 | a newer **Pele** release is published (the Mermaid renderer behind chat diagrams) | ✓ `pele_version_test.go` (the bundle's banner and the constant must agree) | ✅ `pele-auto-bump.yml` (weekly: opens a reviewed PR with the bundle, the pin and the measured sizes — `scripts/bump-pele.sh`) |
 | `uses:` action pins move | — | ✅ Dependabot (weekly, one grouped PR; the Go pin is not its business, see below) |
 | golangci-lint (the `.golangci.yml` set) | ✓ | ✓ |
@@ -1194,6 +1195,7 @@ one command, never a hand edit:
 make go-bump            # newest patch of the tree's current minor line
 make go-bump DRY=1      # report the files that would move, write nothing
 make go-bump TO=1.27.4  # an explicit target
+make go-bump TO=1.28.0 MINOR=1   # deliberately move to a newer minor line
 ```
 
 `cmd/bump-go-toolchain` reads `go.dev/dl` (no token, no API budget), rewrites
@@ -1208,11 +1210,16 @@ means "nothing changed"), and an explicit `TO=` is confirmed against
 `go.dev/dl` with a HEAD on that release's source tarball, so a typo cannot pin
 the tree to a version nobody published.
 
-Two rules, both deliberate: **patch only** (a minor bump changes language
-semantics and the doc claims that speak at minor granularity — a human
-decision), and **a PR, not a commit** (the toolchain decides what bytes ship).
-`.github/workflows/go-auto-bump.yml` runs the same command weekly and opens
-that PR — then dispatches `ci.yml` on the branch itself, because a PR opened
+Two rules, both deliberate: **a patch bump is automatic**, and **a minor bump
+is detected but never merged by a machine** (it changes language semantics and
+the doc claims that speak at minor granularity — `skills/gogogo-coding-standards/references/go-perf.md`
+and `docs/exception-to-go.md` both date a claim to a minor, so it needs the doc
+pass a human can do and a build cannot). The tool refuses a minor target unless
+it is passed `-allow-minor`, and exactly one caller passes it.
+`.github/workflows/go-auto-bump.yml` runs the same command weekly: `-detect-minor`
+first (a newer line must not be crowded out by a patch of the line the tree is
+leaving), then `-detect` for the patch; it opens the PR — a draft one for a
+minor — and then dispatches `ci.yml` on the branch itself, because a PR opened
 with the workflow's own `GITHUB_TOKEN` triggers no `pull_request` run and `ci`
 is the required status on `master`. `make go-bump` is the human-in-the-loop
 version.
