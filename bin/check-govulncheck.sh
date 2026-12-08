@@ -138,10 +138,19 @@ if [ "$effective_mb" -gt 0 ]; then
   export GOMEMLIMIT="${gc_target_mb}MiB"
 fi
 
-# An array, not a string: web-packages.sh prints one package per line, and
-# interpolating that into `bash -c "… $PKGS"` makes bash read each line after
-# the first as its own COMMAND (measured: "…/internal/rbac: Is a directory").
-mapfile -t PKG_ARR < <(bash scripts/web-packages.sh)
+# web-packages.sh prints one package per line. This gate also runs under `sh`
+# (lefthook invokes hooks without bash), so bash-only `mapfile` is out, and
+# interpolating the list into `bash -c "... $PKGS"` is out too: that makes bash
+# read every line after the first as its own COMMAND (measured:
+# ".../internal/rbac: Is a directory"). `set --` with globbing off builds a real
+# argument vector in POSIX sh and bash alike, so nothing can be re-split.
+set -f
+set -- $(bash scripts/web-packages.sh)
+set +f
+if [ "$#" -eq 0 ]; then
+  echo "  ✗ web-packages.sh listed no packages — refusing to report a scan as clean"
+  exit 1
+fi
 
 printf '  (peak ~%sMB | host %s, cgroup %s usable | %s)\n' \
   "$GOVULNCHECK_PEAK_MB" \
@@ -156,8 +165,8 @@ if [ "$scope_ok" = 1 ]; then
     -p MemoryMax="${GOVULNCHECK_PEAK_MB}M" \
     -p MemorySwapMax=1G \
     -p CPUQuota="$(( GOMAXPROCS * 100 ))%" \
-    -- go tool govulncheck "${PKG_ARR[@]}" || { echo "❌ Vulnerability scan failed"; exit 1; }
+    -- go tool govulncheck "$@" || { echo "❌ Vulnerability scan failed"; exit 1; }
 else
-  go tool govulncheck "${PKG_ARR[@]}" || { echo "❌ Vulnerability scan failed"; exit 1; }
+  go tool govulncheck "$@" || { echo "❌ Vulnerability scan failed"; exit 1; }
 fi
 echo "  ✓"

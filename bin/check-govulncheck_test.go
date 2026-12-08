@@ -27,6 +27,12 @@ import (
 //
 // The assertions go through the environment so no host measurement decides the
 // outcome, and they never run the real scan (which needs the full 4.7 GB).
+//
+//  3. It must run under `sh`, not just bash. lefthook invokes hooks without
+//     bash, and bash-only syntax dies there: `mapfile` failed under sh with
+//     "mapfile: command not found", so the gate then ran
+//     `go tool govulncheck` with no patterns and the push was blocked by the
+//     gate's own bug. That regression is pinned below.
 
 func govulncheckPath(t *testing.T) string {
 	t.Helper()
@@ -117,3 +123,41 @@ func TestGovulncheckForceOverridesTheRefusal(t *testing.T) {
 }
 
 func contains(haystack, needle string) bool { return strings.Contains(haystack, needle) }
+
+// TestGovulncheckRunsUnderPlainSh pins the interpreter, not the behaviour: the
+// gate must parse and produce a package list under `sh`, which is what lefthook
+// actually uses. Bash-only syntax parses fine under `bash -n` and then fails at
+// push time, which is how a broken gate reaches the remote.
+func TestGovulncheckRunsUnderPlainSh(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh on this host")
+	}
+	shPath, err := exec.LookPath("sh")
+	if err != nil {
+		t.Fatalf("lookpath sh: %v", err)
+	}
+	if out, err := exec.CommandContext(t.Context(), shPath, "-n", govulncheckPath(t)).CombinedOutput(); err != nil {
+		t.Fatalf("gate does not parse under sh: %v\n%s", err, out)
+	}
+
+	root, err := filepath.Abs(filepath.Join(".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	// Refuse on capacity, but AFTER the package list is built: an empty list is
+	// reported as its own failure, and that is exactly what a bashism under sh
+	// produced ("govulncheck: no package patterns provided").
+	// #nosec G204 -- test-owned arguments: a literal interpreter path and a
+	// path derived from this package's own working directory.
+	cmd := exec.CommandContext(t.Context(), shPath, govulncheckPath(t))
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GOVULNCHECK_HOST_AVAIL_MB=64")
+	out, _ := cmd.CombinedOutput()
+	body := string(out)
+	if contains(body, "no package patterns") || contains(body, "mapfile") {
+		t.Fatalf("gate lost its package list under sh:\n%s", body)
+	}
+	if contains(body, "syntax error") {
+		t.Fatalf("gate has bash-only syntax that sh rejects:\n%s", body)
+	}
+}
