@@ -89,7 +89,7 @@ export default {
   { group: "Async", slug: "realtime-recipe", file: "realtime-recipe.md",
     desc: "How to add live UI: client/server patterns, checklist, no invented transports." },
   { group: "Async", slug: "notifications", file: "notifications.md",
-    desc: "The inbox slice: a DagNats sleep for the delay, one owner-scoped delivery row, and the dedupe that makes a retry safe." },
+    desc: "The inbox slice over the embedded engine: a DagNats sleep for the delay, one notify message per delivery (the engine dedupes the retry), and the page reading it back." },
   { group: "Async", slug: "notify-engine", file: "notify.md",
     desc: "The embedded delivery engine: workflows of email/push/chat/sms steps, subscribers, a console, the two fences at /notify, and the measured cost." },
   { group: "Async", slug: "dagnats",

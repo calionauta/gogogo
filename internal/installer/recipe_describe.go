@@ -20,6 +20,12 @@ import (
 func printInstrumentation(stdout io.Writer, e recipeDescriptor) {
 	for _, m := range e.Metrics {
 		if m.Kind != string(recipe.MetricOutcome) {
+			// An api-source reading has no query here: the number comes from the
+			// slice's own endpoint, so saying so beats printing an empty dash.
+			if m.Query == "" {
+				fmt.Fprintf(stdout, "  metric: %s — read over the slice's own endpoint\n", m.Label)
+				continue
+			}
 			fmt.Fprintf(stdout, "  metric: %s — %s\n", m.Label, m.Query)
 			continue
 		}

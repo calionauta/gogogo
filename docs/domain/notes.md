@@ -1,7 +1,7 @@
 # notes
 
 **Owns.** Shared plain-text notes: the character ops, the server-merged text, the persisted snapshot, and the caret/typing presence around the editor (`/notes`, `/notes/new`, `/api/notes` and `/api/notes/*`).
-**Does not own.** The CRDT transport itself (`collab`), the inbox row that announces a share (`notifications`), or drawings (`whiteboard`).
+**Does not own.** The CRDT transport itself (`collab`), the inbox message that announces a share (`notifications`), or drawings (`whiteboard`).
 
 ## Language
 

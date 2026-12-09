@@ -112,7 +112,7 @@ func NewFunc(provider string, fn func(ctx context.Context, m Message) error) *Fu
 	return &Func{provider: provider, fn: fn}
 }
 
-// Name returns the provider name recorded on the delivery row.
+// Name returns the provider name the receipt carries.
 func (f *Func) Name() string { return f.provider }
 
 // Send calls the wrapped function and reports a sent/error receipt.

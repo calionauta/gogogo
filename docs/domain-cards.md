@@ -17,7 +17,7 @@ the vocabulary, the boundary and the rules in one read.
 # notes
 
 **Owns.** The user's shared notes: title, body, visibility, delete rights.
-**Does not own.** Presence and caret (that is `collab`), the inbox row that
+**Does not own.** Presence and caret (that is `collab`), the inbox message that
 announces a share (that is `notifications`).
 
 ## Language
