@@ -177,3 +177,6 @@ site/sitemap.xml
 /check-mcp
 /check-surface
 /site-check
+!.engram/
+.engram/*
+!.engram/config.json

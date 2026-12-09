@@ -5,7 +5,7 @@
 >
 > Read AGENTS.md first. It points here for orientation; this file points
 > everywhere else. Fetch only what the task needs — do not read the whole
-> tree "to be safe" (see `cali-code-navigation`: orient with ripwire first).
+> tree "to be safe".
 
 ## Start here (every task)
 
@@ -167,7 +167,7 @@ without the whole site.
 - [upgrading](https://calionauta.github.io/gogogo/docs/upgrading/) — Keeping a scaffolded project current: the recorded base revision, --check-update's two halves, and migrate as a list plus gates — never a merge. (`docs/upgrading.md`)
 - [local-ci](https://calionauta.github.io/gogogo/docs/local-ci/) — The five-tier feedback loop and make signoff. (`docs/local-ci.md`)
 - [ci-triage](https://calionauta.github.io/gogogo/docs/ci-triage/) — When CI fails on something variable: the 60-second triage, flake diagnosis, quarantine with an expiry, and why 100% is not the target. (`docs/ci-triage.md`)
-- [code-quality](https://calionauta.github.io/gogogo/docs/code-quality/) — The linter set, how to scope it, the Datastar-specific rules, and the ruleguard rules that encode project footguns as CI failures. (`docs/code-quality.md`)
+- [code-quality](https://calionauta.github.io/gogogo/docs/code-quality/) — The linter set (including `exhaustive`, which makes a missing state a build failure), why `./...` hides findings instead of reporting them, how to scope, the Datastar-specific rules, and the ruleguard rules that encode project footguns as CI failures. (`docs/code-quality.md`)
 - [troubleshooting](https://calionauta.github.io/gogogo/docs/troubleshooting/) — Symptoms and where they actually come from. (`docs/troubleshooting.md`)
 - [duckdb](https://calionauta.github.io/gogogo/docs/duckdb/) — Query JSONL logs and the Turso file with DuckDB: local operator recipe. (`docs/duckdb.md`)
 - [doctor-generate](https://calionauta.github.io/gogogo/docs/doctor-generate/) — Doctor (read-only preflight, JSON for agents) and deterministic generate (templ+sqlc+css+docs) — the LLM-era determinism layer. (`docs/doctor-generate.md`)

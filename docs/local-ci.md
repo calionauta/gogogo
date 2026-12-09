@@ -431,11 +431,36 @@ it. The contract, in one place:
 | Gate | Probe | Bound | Fallback | Tells you |
 |---|---|---|---|---|
 | pre-commit (lint) | free RAM + cores (`lint-safe.sh`) | GOMEMLIMIT/GOMAXPROCS/nice/cgroup cap | changed packages only | evidence line on every run |
+| pre-commit/pre-push (`govulncheck`) | host headroom + own cgroup (`check-govulncheck.sh`) | transient scope, `MemoryMax` = measured peak | refuse loudly (fail closed) | evidence line on every run |
 | `ci-local-fast` | `--fast` pre-flight (3 GB / 2 cores / load 1.5 / 1 GB) | serial `-p 1` past 8 pkgs | single-pkg runs + PR CI | refuse message + override |
 | `ci-local`, `test-web.sh` | full pre-flight (6 GB / 4 cores / 0.75 / 2 GB) | refuses first | fast + PR CI | refuse message + override |
 | heavy Go tests | `hostgate` (RAM/load/disk, tunable) | skip, never force | CI never skips | `Skipf` reason + fan-out summary |
 | CI jobs | none needed — isolated GitHub-hosted runners | browser serial in-job, race never retried | per-job retry | — |
 | homolog-light | none needed — heaviest step is one binary build | — | localhost URL without Tailscale | — |
+
+The `govulncheck` gate is **scoped to its own cgroup** and sized from measured
+cost: the scan peaks at **4.7 GB RSS** (119 packages, 90–165 s). It runs inside
+a transient `systemd-run --user --scope` whose `MemoryMax` is that peak, so an
+overshoot dies in its own cgroup instead of spending the budget of whatever
+daemon shares the host. Two measured findings shaped this:
+
+- **`GOMEMLIMIT` cannot bound the scan.** It is a GC target, not a ceiling:
+  `2048MiB` alone still reached 2.5 GB RSS, and inside `MemoryMax=3500M` the
+  scan was OOM-killed at 108 s with the cgroup pinned at exactly 3500 MB. A
+  heap setting does not make it "slower", it makes it **fail**.
+- **`MemAvailable` is the wrong signal inside a cgroup.** A host-only probe can
+  report ~5 GB free while the process lives in a 3.5 GB `MemoryHigh`; launching
+  the scan there makes the kernel sleep every allocation the co-tenant daemon
+  makes — it stops answering while still accepting TCP, which reads as "the
+  daemon is hung at 99% CPU" while it is computing nothing.
+
+Cheaper levels are not an escape hatch: `-scan=module` (0.4 s) and
+`-scan=package` (3.4 s) both reported "No vulnerabilities found" on a tree where
+the symbol scan reported `GO-2026-7029`, because neither loads the call graph
+that decides reachability. The gate therefore refuses **closed** (exit 1, with
+the measured numbers and the override) when the box cannot carry the scan, and
+`GOVULNCHECK_FORCE=1` / `GOVULNCHECK_MIN_RAM_MB` / `GOVULNCHECK_NO_CGROUP=1`
+move the behaviour. Same evidence-over-labels contract as `lint-safe.sh`.
 
 No global pre-commit guard by choice: refusing hooks would skip
 `secrets-scan`, which must see every commit — the heavy job (lint) is capped
@@ -723,7 +748,8 @@ by hand, so when a step is added to one, add it to the other:
 | datastar-lint | ✓ | ✓ |
 | vendored stelow skill matches its pin | ✓ `check-stelow-drift` | ✅ `stelow-drift.yml` (weekly, `--strict`) |
 | the upgrade loop works against real releases | — | ✅ `update-loop.yml` (weekly: scaffold the previous tag, expect "behind" and the range) |
-| a newer Go **patch** is published | — | ✅ `go-auto-bump.yml` (weekly: opens a reviewed PR moving every pin; patch only — `make go-bump` by hand) |
+| a newer Go **patch** is published | — | ✅ `go-auto-bump.yml` (weekly: opens a reviewed PR moving every pin — `make go-bump` by hand) |
+| a newer Go **minor** is published | — | ✅ `go-auto-bump.yml` (weekly: probes with `-detect-minor` first and opens a **draft** PR the bump already applied, plus the checklist of doc claims dated to a minor — `make go-bump TO=x.y.0 MINOR=1`) |
 | a newer **Pele** release is published (the Mermaid renderer behind chat diagrams) | ✓ `pele_version_test.go` (the bundle's banner and the constant must agree) | ✅ `pele-auto-bump.yml` (weekly: opens a reviewed PR with the bundle, the pin and the measured sizes — `scripts/bump-pele.sh`) |
 | `uses:` action pins move | — | ✅ Dependabot (weekly, one grouped PR; the Go pin is not its business, see below) |
 | golangci-lint (the `.golangci.yml` set) | ✓ | ✓ |
@@ -1194,6 +1220,7 @@ one command, never a hand edit:
 make go-bump            # newest patch of the tree's current minor line
 make go-bump DRY=1      # report the files that would move, write nothing
 make go-bump TO=1.27.4  # an explicit target
+make go-bump TO=1.28.0 MINOR=1   # deliberately move to a newer minor line
 ```
 
 `cmd/bump-go-toolchain` reads `go.dev/dl` (no token, no API budget), rewrites
@@ -1208,11 +1235,16 @@ means "nothing changed"), and an explicit `TO=` is confirmed against
 `go.dev/dl` with a HEAD on that release's source tarball, so a typo cannot pin
 the tree to a version nobody published.
 
-Two rules, both deliberate: **patch only** (a minor bump changes language
-semantics and the doc claims that speak at minor granularity — a human
-decision), and **a PR, not a commit** (the toolchain decides what bytes ship).
-`.github/workflows/go-auto-bump.yml` runs the same command weekly and opens
-that PR — then dispatches `ci.yml` on the branch itself, because a PR opened
+Two rules, both deliberate: **a patch bump is automatic**, and **a minor bump
+is detected but never merged by a machine** (it changes language semantics and
+the doc claims that speak at minor granularity — `skills/gogogo-coding-standards/references/go-perf.md`
+and `docs/exception-to-go.md` both date a claim to a minor, so it needs the doc
+pass a human can do and a build cannot). The tool refuses a minor target unless
+it is passed `-allow-minor`, and exactly one caller passes it.
+`.github/workflows/go-auto-bump.yml` runs the same command weekly: `-detect-minor`
+first (a newer line must not be crowded out by a patch of the line the tree is
+leaving), then `-detect` for the patch; it opens the PR — a draft one for a
+minor — and then dispatches `ci.yml` on the branch itself, because a PR opened
 with the workflow's own `GITHUB_TOKEN` triggers no `pull_request` run and `ci`
 is the required status on `master`. `make go-bump` is the human-in-the-loop
 version.

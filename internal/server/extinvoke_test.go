@@ -99,7 +99,8 @@ func (s *spyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(status)
 	// The body is a fixture built in this file; gosec's taint pass started
 	// flagging it when the package grew a handler that forwards requests.
-	_, _ = w.Write([]byte(s.body)) //nolint:gosec // test fixture, not request data
+	// #nosec G705 — test-only fixture body, never request-derived.
+	_, _ = w.Write([]byte(s.body))
 }
 
 // invokeEndpoint builds the endpoint over the stub registry and the spy.

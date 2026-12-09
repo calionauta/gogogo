@@ -50,6 +50,9 @@ func MetricTableProblems(d Declaration) []string {
 				out = append(out, countTableProblems(
 					fmt.Sprintf("outcome %s counterMetrics[%d]", m.ID, i), c, declared)...)
 			}
+		case MetricUnset:
+			// Unreachable: ResolvedKind reports Unset as Activity, and an activity
+			// number is not a claim about a result, so it owes no table proof.
 		}
 	}
 	return out

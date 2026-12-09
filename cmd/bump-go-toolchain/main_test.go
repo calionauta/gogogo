@@ -24,12 +24,12 @@ func TestCheckTargetRefusesWhatItMust(t *testing.T) {
 		{"downgrade", "1.27.3", "1.27", "1.27.2", "backwards"},
 		{"same version", "1.27.3", "1.27", "1.27.3", "not newer"},
 		{"not a version", "1.27.3", "1.27", "1.27", "not a full version"},
-		{"different major", "1.27.3", "1.27", "2.27.4", "MINOR"},
+		{"different major", "1.27.3", "1.27", "2.27.4", "MAJOR"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			err := checkTarget(c.current, c.line, c.target)
+			err := checkTarget(c.current, c.line, c.target, false)
 			if err == nil {
 				t.Fatalf("checkTarget(%s, %s) accepted %s", c.current, c.line, c.target)
 			}
@@ -39,8 +39,27 @@ func TestCheckTargetRefusesWhatItMust(t *testing.T) {
 		})
 	}
 
-	if err := checkTarget("1.27.3", "1.27", "1.27.4"); err != nil {
+	if err := checkTarget("1.27.3", "1.27", "1.27.4", false); err != nil {
 		t.Errorf("checkTarget refused a legitimate patch bump: %v", err)
+	}
+}
+
+// TestAllowMinorPermitsTheNewerLineAndNothingElse: -allow-minor widens the
+// gate by exactly one axis. A major bump and a downgrade stay refused, so the
+// flag cannot be used to smuggle in a release no doc claim covers.
+func TestAllowMinorPermitsTheNewerLineAndNothingElse(t *testing.T) {
+	t.Parallel()
+
+	if err := checkTarget("1.27.3", "1.27", "1.28.0", true); err != nil {
+		t.Errorf("-allow-minor refused a newer minor line: %v", err)
+	}
+	if err := checkTarget("1.27.3", "1.27", "1.27.4", true); err != nil {
+		t.Errorf("-allow-minor broke the patch path: %v", err)
+	}
+	for _, target := range []string{"2.0.0", "1.26.9", "1.27.3"} {
+		if err := checkTarget("1.27.3", "1.27", target, true); err == nil {
+			t.Errorf("-allow-minor accepted %s, which is not a newer release of the same major", target)
+		}
 	}
 }
 
@@ -179,6 +198,75 @@ func TestRunRefusesAMinorBumpThroughTheCLI(t *testing.T) {
 	}
 	if body := read(t, root, "go.mod"); !strings.Contains(body, "go 1.27.3") {
 		t.Errorf("a refused bump still rewrote go.mod:\n%s", body)
+	}
+}
+
+// TestRunMovesThePinOnAMinorBumpWhenAllowed: the flag has to reach the write,
+// not just the check — a tool that validates and then does nothing is worse
+// than one that refuses.
+func TestRunMovesThePinOnAMinorBumpWhenAllowed(t *testing.T) {
+	t.Parallel()
+	root := writeFixture(t)
+
+	var out, errOut strings.Builder
+	if err := runWith(context.Background(),
+		[]string{"--root", root, "--to", "1.28.0", "-allow-minor"},
+		&out, &errOut, fakeOnline(t, "", "1.28.0")); err != nil {
+		t.Fatalf("run: %v (stderr: %s)", err, errOut.String())
+	}
+	if body := read(t, root, "go.mod"); !strings.Contains(body, "go 1.28.0") {
+		t.Errorf("go.mod did not move to the minor target:\n%s", body)
+	}
+}
+
+// TestDetectMinorReportsOnlyANewerLine: the weekly job asks two questions, and
+// they must not answer each other. -detect-minor is silent on a patch-only
+// week (exit 0, empty output) and names the new line when there is one.
+func TestDetectMinorReportsOnlyANewerLine(t *testing.T) {
+	t.Parallel()
+
+	// feedOf builds a go.dev-shaped feed, so a longer case is a longer argument
+	// list instead of a line nobody can read.
+	feedOf := func(versions ...string) string {
+		entries := make([]string, 0, len(versions))
+		for _, v := range versions {
+			entries = append(entries, `{"version":"go`+v+`","stable":true}`)
+		}
+		return "[" + strings.Join(entries, ",") + "]"
+	}
+
+	for _, c := range []struct {
+		name string
+		feed string
+		want string
+	}{
+		{"same line only", feedOf("1.27.4"), ""},
+		{"newer minor", feedOf("1.27.4", "1.28.0"), "1.28.0"},
+		{"newer minor, newest patch", feedOf("1.27.4", "1.28.0", "1.28.2"), "1.28.2"},
+		// The line being left still gets patches. Leaving it wins: 1.28.0 already
+		// contains the fixes 1.27.9 backported, and the next weekly run picks up
+		// 1.28.x. A patch-only detector sees the opposite and never moves off 1.27.
+		{"newer minor beats a patch of the line being left", feedOf("1.27.4", "1.27.9", "1.28.0"), "1.28.0"},
+		{"unstable rc ignored", `[{"version":"go1.27.4","stable":true},{"version":"go1.28rc1","stable":false}]`, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := writeFixture(t)
+			var out, errOut strings.Builder
+			if err := runWith(context.Background(),
+				[]string{"--root", root, "-detect-minor"},
+				&out, &errOut, fakeOnline(t, c.feed)); err != nil {
+				t.Fatalf("run: %v (stderr: %s)", err, errOut.String())
+			}
+			if got := strings.TrimSpace(out.String()); got != c.want {
+				t.Errorf("-detect-minor printed %q, want %q", got, c.want)
+			}
+			for _, f := range surface {
+				if body := read(t, root, f.Path); !containsVersionToken(body, "1.27.3") {
+					t.Errorf("-detect-minor rewrote %s:\n%s", f.Path, body)
+				}
+			}
+		})
 	}
 }
 

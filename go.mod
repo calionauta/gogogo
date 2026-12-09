@@ -30,7 +30,7 @@ require (
 	github.com/casbin/casbin/v3 v3.11.0
 	github.com/danmestas/dagnats v0.0.66
 	github.com/danmestas/notify v0.0.0-20261208180757-8d8becc42efd
-	github.com/egoist/mygo v0.8.3
+	github.com/egoist/mygo v1.0.0-beta.6
 	github.com/firebase/genkit/go v1.13.1
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/gogpu/gg v0.52.3
@@ -47,7 +47,7 @@ require (
 	github.com/stripe/stripe-go/v80 v80.2.1
 	github.com/tochemey/goakt/v4 v4.6.3
 	github.com/tursodatabase/turso-go-platform-libs v0.8.3
-	github.com/wailsapp/wails/v3 v3.0.0-beta.24
+	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/zendev-sh/goai v0.10.8
 	go.uber.org/goleak v1.3.0
 	golang.org/x/crypto v0.59.0
@@ -70,7 +70,6 @@ require (
 	github.com/SherClockHolmes/webpush-go v1.4.0 // indirect
 	github.com/Workiva/go-datastructures v1.1.8 // indirect
 	github.com/a-h/parse v0.0.0-20250122154542-74294addb73e // indirect
-	github.com/adrg/xdg v0.5.3 // indirect
 	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/anthropics/anthropic-sdk-go v1.53.0 // indirect
 	github.com/antithesishq/antithesis-sdk-go v0.8.0 // indirect
@@ -232,6 +231,7 @@ require (
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261116191925-e77a43154acb // indirect
+	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/vuln v1.10.0 // indirect
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
