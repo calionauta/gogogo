@@ -19,7 +19,7 @@ files:
   features/notifications/handlers/chi.go: 6b9772da2e0a2d0d63f4f58210e7a3eeb57d19a4fc0b963d55c026a714fa726d
   features/notifications/handlers/chi_test.go: edc3d29a742c8947281d860a79acd1d1198801e3849c50deb57c61f84deb6ed5
   features/notifications/handlers/recipe.go: 235330a098928526c96b0335f4d0a846923c24fb5d03c898aa874af4c0853f96
-  features/notifications/handlers/register.go: b60c43d7ca31f5e46ce53ff5a182aed67d64e4390465f9a6749315c138b88bf4
+  features/notifications/handlers/register.go: 8a0c4bde3a685e3885931ce50d97cd0433429be3710acc40276dec983fef8308
   features/notifications/handlers/remind.go: 281456eeca1e0411ea2d46a6bd7aad2bb8e0c17262fac5cce0e0e732e6a76384
   features/notifications/handlers/stream.go: 36e4f4eb48bc126f6d3505d428ee79db99f8d0f30c7051a5f74b71e71ee0ebe1
   features/notifications/handlers/stream_test.go: 18316b4b246366572a6a757b520bf63e562d89df7077926270802bf4d573d06e

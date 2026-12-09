@@ -235,7 +235,7 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 			OnShutdown: onShutdown, Slots: slots, SQLDB: sqlDB,
 			Collab:  collab.Handoff{Persister: persister, Docs: docs, Presence: federated},
 			TodoRef: todoRef, InboxRef: inboxRef,
-			ChatRef: chatRef, CreditsRef: creditsRef,
+			ChatRef: chatRef, CreditsRef: creditsRef, APIRef: &register.APIRef{},
 			Panels:  &panels,
 			Notify:  notifyMount,
 			Enabled: recipeEnabledSwitch(bootCtx, cfg, queries),

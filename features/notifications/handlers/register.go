@@ -3,11 +3,13 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/calionauta/gogogo/features/notifications"
 	"github.com/calionauta/gogogo/internal/auth"
 	"github.com/calionauta/gogogo/internal/delivery"
 	"github.com/calionauta/gogogo/internal/delivery/notify"
+	"github.com/calionauta/gogogo/internal/notifyapi"
 	"github.com/calionauta/gogogo/internal/recipe"
 	"github.com/calionauta/gogogo/internal/recipe/register"
 )
@@ -40,6 +42,34 @@ func Register(reg *recipe.Registry, d register.Deps) {
 			h.SetRunStarter(rs)
 		}
 		d.InboxRef.Wired = func() bool { return h.Wired() }
+	}
+	// A declared `source: api` reading names a path on the engine's machine
+	// API; this slice owns that surface, so it is the one that decodes it.
+	if d.APIRef != nil && d.Notify != nil {
+		d.APIRef.Read = feedReading(d)
+	}
+}
+
+// feedReading answers an api metric for this slice. The dashboard declares the
+// path and the owner; the count lives in the feed's own envelope, so the decode
+// belongs here rather than in the declaration.
+func feedReading(d register.Deps) func(ctx context.Context, recipeID, path string) (int, bool) {
+	client := notifyapi.NewInProcess(d.Notify, notifyapi.MountPath, d.Cfg.Notify.APIKeyPath)
+	return func(ctx context.Context, recipeID, path string) (int, bool) {
+		if recipeID != RecipeID {
+			return 0, false // another slice's surface, not this one's
+		}
+		raw, err := client.Get(ctx, path)
+		if err != nil {
+			return 0, false
+		}
+		var feed struct {
+			TotalCount int `json:"totalCount"`
+		}
+		if uerr := json.Unmarshal(raw, &feed); uerr != nil {
+			return 0, false
+		}
+		return feed.TotalCount, true
 	}
 }
 

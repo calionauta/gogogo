@@ -94,6 +94,10 @@ type Deps struct {
 	// CreditsRef lets the dashboard read the ledger balance without
 	// importing the credits service. Nil keeps the credits card off.
 	CreditsRef *CreditsRef
+	// APIRef lets a slice answer the dashboard's `source: api` readings for
+	// the surface it owns (the embedded engine's feed, say). Nil keeps those
+	// readings off the page, which is what a build without the slice shows.
+	APIRef *APIRef
 	// Panels collects each recipe's PanelProvider (the genui panel
 	// contract) in boot order. The root asserts them to the panel
 	// interface and installs the registry once — as `any` so this
@@ -174,6 +178,14 @@ type ChatRef struct {
 // CreditsRef is the credits handle the dashboard reads the balance through.
 type CreditsRef struct {
 	Balance func(ctx context.Context, owner string) (int64, error)
+}
+
+// APIRef is the handle a slice lends the dashboard for its own api surface.
+// Read answers false when the number cannot be produced (the engine is off, the
+// path is not this slice's), which omits the reading rather than rendering a
+// zero nobody can defend.
+type APIRef struct {
+	Read func(ctx context.Context, recipeID, path string) (int, bool)
 }
 
 // Func is what a recipe package exports as `Register`. The generated

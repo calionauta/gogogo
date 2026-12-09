@@ -133,6 +133,24 @@ Metrics: []recipe.Metric{
 }
 ```
 
+### A reading this app does not store
+
+A metric whose fact lives in a store the app does not own — the embedded notify
+engine's feed, say — declares a **path**, never a host, and the slice that owns
+that surface answers it:
+
+```go
+{Label: "Delivered", Source: recipe.CountSourceAPI, URL: "/v1/notifications?subscriberId={owner}"}
+```
+
+`{owner}` is substituted with the viewing owner, escaped so an id cannot become
+path structure. The host is refused at validation because an installed recipe
+must never be able to make the app call out, and the answer is decoded by the
+owning slice, so the dashboard learns neither the store nor the JSON. No answer
+— engine off, slice trimmed, request failed — drops the reading exactly like a
+failing query, and the admin scope omits it for the same reason it omits an
+owner-only count: there is no instance-wide reading unless one is declared.
+
 Three rules the grid keeps:
 
 - **The number matches the page.** A metric counts what the surface shows:

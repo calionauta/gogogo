@@ -7,6 +7,8 @@
 package handlers
 
 import (
+	"context"
+
 	"github.com/calionauta/gogogo/internal/recipe"
 	"github.com/calionauta/gogogo/internal/recipe/register"
 )
@@ -28,6 +30,17 @@ func Register(reg *recipe.Registry, d register.Deps) {
 	}
 	if d.CreditsRef != nil && d.CreditsRef.Balance != nil {
 		h.SetCreditsRef(d.CreditsRef.Balance)
+	}
+	if d.APIRef != nil {
+		// Resolved when a page renders, not here: the slice that answers may
+		// register AFTER the dashboard (the generated order is alphabetical),
+		// and a nil check at boot would silently drop every api reading.
+		h.SetAPIFetch(func(ctx context.Context, recipeID, path string) (int, bool) {
+			if d.APIRef.Read == nil {
+				return 0, false
+			}
+			return d.APIRef.Read(ctx, recipeID, path)
+		})
 	}
 	reg.Add(h.Recipe())
 }

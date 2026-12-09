@@ -121,25 +121,39 @@ func (c *Client) auth() (string, error) {
 	return key, nil
 }
 
-// do signs and executes one request. `out` may be nil. A non-2xx becomes an
-// error carrying a bounded slice of the body, because notify's error list is
-// the only useful part of a failed call.
+// do signs and executes one request whose answer is JSON. `out` may be nil.
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
-	key, err := c.auth()
+	resp, err := c.request(ctx, method, path, body)
 	if err != nil {
 		return err
+	}
+	defer resp.Body.Close()
+	if out == nil {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// request signs and sends one call, leaving the body to the caller. A non-2xx
+// is an error carrying a bounded slice of the body, because notify's error list
+// is the only useful part of a failed call.
+func (c *Client) request(ctx context.Context, method, path string, body any) (*http.Response, error) {
+	key, err := c.auth()
+	if err != nil {
+		return nil, err
 	}
 	var rdr io.Reader
 	if body != nil {
 		raw, mErr := json.Marshal(body)
 		if mErr != nil {
-			return mErr
+			return nil, mErr
 		}
 		rdr = bytes.NewReader(raw)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, rdr)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -148,19 +162,18 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		defer resp.Body.Close()
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyLimit))
-		return &StatusError{Status: resp.StatusCode, Body: strings.TrimSpace(string(msg))}
+		return nil, &StatusError{Status: resp.StatusCode, Body: strings.TrimSpace(string(msg))}
 	}
-	if out == nil {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		return nil
-	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return resp, nil
 }
+
+// readBodyLimit bounds a slice's answer: a reading is a number, not a page.
+const readBodyLimit = 1 << 20
 
 // StatusError is a non-2xx answer. Callers that treat one status as success
 // (a 409 on an idempotent create) match on it rather than parsing text.
@@ -229,6 +242,25 @@ type Trigger struct {
 	} `json:"to"`
 	Payload       map[string]any `json:"payload,omitempty"`
 	TransactionID string         `json:"transactionId,omitempty"`
+}
+
+// Get reads one machine-API path relative to the mount and returns the body.
+// The caller decodes what it asked for: this package knows the transport, never
+// the shape of a slice's answer.
+func (c *Client) Get(ctx context.Context, path string) ([]byte, error) {
+	if !strings.HasPrefix(path, "/") {
+		return nil, fmt.Errorf("notify: path %q must start with /", path)
+	}
+	resp, err := c.request(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, rerr := io.ReadAll(io.LimitReader(resp.Body, readBodyLimit))
+	if rerr != nil {
+		return nil, fmt.Errorf("notify: read the answer: %w", rerr)
+	}
+	return raw, nil
 }
 
 // TriggerEvent starts one run. A 2xx means the run was accepted, not that the

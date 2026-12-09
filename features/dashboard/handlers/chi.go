@@ -45,6 +45,7 @@ type Handler struct {
 	db         *sql.DB
 	chatCount  func(ctx context.Context, owner string) (total, human int, err error)
 	creditsBal func(ctx context.Context, owner string) (int64, error)
+	apiFetch   func(ctx context.Context, recipeID, path string) (int, bool)
 }
 
 // SetRegistry attaches the boot registry and raw store (nil-safe: no
@@ -349,6 +350,9 @@ func countInScope(c recipe.Count, all bool) (recipe.Count, bool) {
 func (h *Handler) count(
 	ctx context.Context, recipeID string, m recipe.Count, owner, name string,
 ) (int, bool) {
+	if m.ResolvedSource() == recipe.CountSourceAPI {
+		return h.apiCount(ctx, recipeID, m, owner, name)
+	}
 	var n int
 	args := []any{owner}
 	scope := "owner"
