@@ -88,7 +88,13 @@ services:
       # /home/deploy/.secrets/gogogo.env to keep the key outside the volume.
       NOTIFY_ENABLED: "true"
       NOTIFY_DB: /var/lib/${APP_NAME:-gogogo}/data/notify/notify.db
-      WORKFLOW_EXECUTOR_ID: local
+      # Store budget and disk guard. The default budget (10 GiB) is larger than
+      # this host's free space, and dagnats' disk guard defaults to 20 GiB free:
+      # left alone the engine logs "disk space low" on every boot. 3 GiB still
+      # covers notify's ~650 MB registration; 1 GiB is the guard this box can
+      # honour. Both are accounting thresholds, not reservations.
+      DAGNATS_MAX_STORE_BYTES: "3221225472"
+      DAGNATS_DISK_FREE_MIN_BYTES: "1073741824"
       # Demo affordance: the keyless "Suggest (simulated)" button
       # uses an in-process fake LLM that scripts 500 -> 200 + delay
       # so visitors can watch the full queue + retry + SSE pipeline

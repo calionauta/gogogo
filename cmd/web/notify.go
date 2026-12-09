@@ -209,8 +209,16 @@ func provisionNotifyTenant(ctx context.Context, cfg *config.Config, prog *notify
 	if _, err := os.Stat(keyPath); err == nil {
 		return
 	}
+	// AppName is the project name (rename-project.py rewrites this literal
+	// too); the fallback only matters for a Config built without config.Load,
+	// where an empty organization is refused and the tenant would silently
+	// never exist.
+	org := cfg.AppName
+	if org == "" {
+		org = "gogogo"
+	}
 	t, err := prog.EnsureTenant(ctx, notify.TenantSpec{
-		Organization: cfg.AppName,
+		Organization: org,
 		Environment:  "default",
 	})
 	if err != nil {

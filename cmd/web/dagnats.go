@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/danmestas/dagnats/server"
@@ -180,8 +182,21 @@ const (
 	// env var silently inert (the engine bound 4222 while the broadcaster
 	// dialed the configured port).
 	dagnatsNATSPort = 4222
-	dagnatsMaxStore = 10 << 30 // 10 GiB JetStream store cap (required by dagnats)
+	tenGiB          = 10 << 30
 )
+
+// dagnatsMaxStore is the engine's JetStream store budget: the app's own
+// streams plus a share for every program that registers (notify reserves
+// ~650 MB of it). The number is accounting, not allocated disk, but it bounds
+// growth, so a host with a small disk dials it down with
+// DAGNATS_MAX_STORE_BYTES. A budget too small for a program refuses that
+// registration (budget_exceeded) instead of evicting app streams.
+func dagnatsMaxStore() int64 {
+	if v, err := strconv.ParseInt(os.Getenv("DAGNATS_MAX_STORE_BYTES"), 10, 64); err == nil && v > 0 {
+		return v
+	}
+	return tenGiB
+}
 
 // startDagNats boots the DagNats durable-workflow engine in the same
 // binary on its own HTTP port (cfg.DagNats.HTTPAddr, default :8090). It
@@ -204,7 +219,7 @@ func startDagNats(ctx context.Context, cfg *config.Config, todoH onboardingTodoC
 	}
 
 	srv := appdagnats.NewServer(cfg.DagNats.StoreDir, cfg.DagNats.HTTPAddr,
-		natsPort(cfg), dagnatsMaxStore,
+		natsPort(cfg), dagnatsMaxStore(),
 	)
 	dagNatsServer = srv
 	// The feature gets the workflow client here, where the engine lives, so

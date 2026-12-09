@@ -9,7 +9,7 @@ upstream:
 files:
   features/todo/bus.go: 95f07776d18379911671eeb7e31a7b876298b31ea8e9c87064af003d8f1d4c4d
   features/todo/bus_test.go: c8ed1c71f24279786257026d91eed5ab7262eb9e1791c1fbbdbd661387f79ad9
-  features/todo/components/asset_fingerprint_test.go: 6d758b715591f005ed53a0051ead3ef0528dec2e288c377b118e60034c932bc1
+  features/todo/components/asset_fingerprint_test.go: 1e064e2a206a72e5d74b5e4baf5f1d872be6d18e5ca9a77f29f3c4a2c3699dce
   features/todo/components/date_filter_test.go: f4baaeffc360bdb66b6e704af266e1398c4edc9767f696fdf2c252587e1f6fbc
   features/todo/components/disabled_attrs_test.go: 4d000f0fdeb3713744600ebbf40585a00ee985d7e3f6ddd1eef3ba0ff96779a3
   features/todo/components/layout.templ: b2a98b443beab91b29d8268036826ecbf1907f2fc0586c20183860c54b8a4090

@@ -97,6 +97,11 @@ env_args=(
 	"SIGNUP_ENABLED=true"
 	"OFFLINE_SYNC_ENABLED=true"
 	"GOGOGO_NO_BROWSER=1"
+	# The seeded account is an admin, and the surfaces a verify-local run exists
+	# to inspect (/config, /console, /dagnats, /notify/console) are operator
+	# fenced: an empty ADMIN_EMAILS closes that fence, so the operator would be
+	# asked to judge a menu that cannot show what the diff added.
+	"ADMIN_EMAILS=${ADMIN_EMAILS:-$email}"
 )
 if [ -z "${GOAI_API_KEY:-}" ]; then
 	env_args+=("SIMULATE_LLM=true")

@@ -28,8 +28,8 @@ templ ThemeToggle() {
 }
 
 // UserMenu renders the account affordance: a "Sign in" CTA for guests, or the
-// dropdown with identity, role, the admin Config link, the DagNats console
-// (operators only) and the sign-out form.
+// dropdown with identity, role, the admin Config link, the DagNats console and
+// the notify console (operators only) and the sign-out form.
 //
 // One markup, one host: the sidebar renders it as the account ROW that closes
 // the rail (identity disc, address, role, caret) — the shape shadcn calls
@@ -53,7 +53,7 @@ templ ThemeToggle() {
 // never happen through the framework. method/action stay as the no-JS
 // fallback (native POST -> 303 -> /login still works), which is why the test
 // pins `method="POST"` and `action="/logout"`.
-templ UserMenu(userEmail string, userRole string, prefs templ.Component, lang templ.Component, operator, perf bool) {
+templ UserMenu(userEmail string, userRole string, prefs templ.Component, lang templ.Component, operator, perf, notify bool) {
 	if userEmail == "" {
 		<a
 			href="/login"
@@ -134,6 +134,14 @@ templ UserMenu(userEmail string, userRole string, prefs templ.Component, lang te
 						<a href="/dagnats/" class="flex items-center gap-2">
 							@icon.Icon("material-symbols:account-tree", "app-menu-icon")
 							DagNats console
+						</a>
+					</li>
+				}
+				if operator && notify {
+					<li>
+						<a href="/notify/console/" class="flex items-center gap-2">
+							@icon.Icon("material-symbols:notifications", "app-menu-icon")
+							Notify console
 						</a>
 					</li>
 				}

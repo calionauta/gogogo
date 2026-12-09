@@ -24,6 +24,11 @@ yet). `bin/check-notify-pin.sh` fails when this page and go.mod drift.
 | Health | `/notify/readyz`, `/notify/metrics` | Operators, scrapers |
 | Program | inside the process | The engine it registers with |
 
+The console is also linked from the account menu, for an operator only, and
+only while `NOTIFY_ENABLED` is on **and** the engine this binary started is
+wired — the same two facts the fence checks. A link to a 404 is worse than no
+link.
+
 `NOTIFY_ENABLED` (default **on**) is the switch. Off, the paths answer 404 and
 nothing is started; with `DAGNATS_ENABLED=false` notify stays off too, with a
 warning, because a program without an engine has nothing to attach to.
@@ -125,9 +130,28 @@ Two costs stay real:
   driver `cmd/gui` and mobile already link; `cmd/web` reaches it through notify.
   Two files, two engines, one writer each — deliberate, because the two schemas
   collide on `schema_migrations` and `notifications`.
-- **JetStream budget.** notify's grant reserves a share of the engine's store.
-  With `dagnatsMaxStore` at its default the store is sized for the app alone;
-  raise `DAGNATS_MAX_STORE_BYTES` if the app needs more streams of its own.
+- **JetStream budget.** notify's grant reserves ~650 MB of the engine's store
+  (10 GiB by default). The budget is accounting, not allocated disk, but it
+  bounds growth: `DAGNATS_MAX_STORE_BYTES` dials it down on a small host, and a
+  budget too small for notify refuses its registration (`budget_exceeded`) at
+  boot instead of evicting app streams. Size it above what the app already
+  holds plus notify's reserve.
+
+## Proving it works
+
+Two tests, two different questions.
+
+`cmd/web/notify_integration_test.go` boots the engine this binary starts,
+attaches notify as a program, provisions the app's own tenant, and drives the
+real API end to end: publish an `in_app` workflow, add a subscriber, trigger an
+event, then read the message back from
+`/v1/notifications/{id}/messages` and the run from the engine's own
+`/runs/{id}`. The delivery is the assertion — a stopped worker, a wrong task
+type and a second dagnats all look green from the wiring alone. It runs in about
+a second, so `go test ./cmd/web` covers it.
+
+The boot smoke (`/notify/readyz`, the two fences, the CSP header) stays
+separate, because it has to pass on a host with no engine at all.
 
 ## Trust
 
