@@ -4,6 +4,7 @@ package nats
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -63,9 +64,9 @@ func EnsureStream(name string, subjects []string, maxAge ...time.Duration) error
 // ErrStreamNameAlreadyInUse, so that error propagated and the CRUD publisher
 // silently turned off on every boot after the first.
 func EnsureStreamOn(js StreamEnsurer, cfg *nats.StreamConfig) error {
-	switch _, err := js.StreamInfo(cfg.Name); {
+	switch info, err := js.StreamInfo(cfg.Name); {
 	case err == nil:
-		return updateStream(js, cfg)
+		return updateStream(js, &info.Config, cfg)
 	case !errors.Is(err, nats.ErrStreamNotFound):
 		return fmt.Errorf("nats: stream info %s: %w", cfg.Name, err)
 	}
@@ -91,14 +92,57 @@ func reconcileExisting(js StreamEnsurer, cfg *nats.StreamConfig, addErr error) e
 	if !errors.Is(addErr, nats.ErrStreamNameAlreadyInUse) {
 		return addErr
 	}
-	return updateStream(js, cfg)
+	return updateStream(js, nil, cfg)
 }
 
-func updateStream(js StreamEnsurer, cfg *nats.StreamConfig) error {
+// updateStream writes cfg only when the stored stream differs from it.
+//
+// The guard is not an optimisation. The server's stream-update path rewrites
+// the file store's config (fileStore.UpdateConfig) without the lock the
+// consumer-create path takes (fileStore.ConsumerStore), so a redundant update
+// at boot races a consumer being created on the same stream. The race detector
+// reports it as a data race inside nats-server, caused by our gratuitous write,
+// and that is how it reached CI (features/todo/handlers, the bridge fixture).
+// Writing nothing when nothing changed removes the window from every boot that
+// does not change a bound, and stops each boot rewriting the config file. A
+// genuine change still writes, so an upgrade that edits MaxAge or MaxBytes
+// keeps taking effect.
+//
+// current nil means the stored config is unknown (the add path): write.
+func updateStream(js StreamEnsurer, current *nats.StreamConfig, cfg *nats.StreamConfig) error {
+	if current != nil && streamConfigMatches(*current, cfg) {
+		return nil
+	}
 	if _, err := js.UpdateStream(cfg); err != nil {
 		return fmt.Errorf("nats: update stream %s: %w", cfg.Name, err)
 	}
 	return nil
+}
+
+// streamConfigMatches reports whether the stored stream already carries what
+// the caller asked for.
+//
+// It compares the fields a caller here sets, and treats a zero bound as "the
+// caller said nothing": the server normalises an unset bound to -1 (MaxMsgs,
+// MaxMsgSize) or to its own default (Replicas 1, Duplicates 2m), so comparing
+// those exactly would report a change on every boot and write every time. A
+// caller that starts setting a new field must add it here, or the write it
+// intends is skipped.
+func streamConfigMatches(current nats.StreamConfig, cfg *nats.StreamConfig) bool {
+	return current.Name == cfg.Name &&
+		slices.Equal(current.Subjects, cfg.Subjects) &&
+		current.Storage == cfg.Storage &&
+		current.Retention == cfg.Retention &&
+		current.Discard == cfg.Discard &&
+		sameBound(int64(current.MaxAge), int64(cfg.MaxAge)) &&
+		sameBound(current.MaxBytes, cfg.MaxBytes) &&
+		sameBound(current.MaxMsgs, cfg.MaxMsgs)
+}
+
+// sameBound treats an unset request as agreement: the server answers -1 where
+// the caller sent 0, and 0 itself means unlimited.
+func sameBound(current, want int64) bool {
+	return want == 0 || current == want
 }
 
 // EnsureKeyValue creates a KV bucket if it doesn't exist on the CURRENT
