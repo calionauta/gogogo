@@ -10,8 +10,8 @@ decide (a lock, a turn, a roster).
 
 This template ships all seven in one unified build. Use what you need; the rest
 sits dormant until you don't. Delivery (`docs/notifications.md`) is an
-application of these, not an eighth layer: inbox rows are records, the delay is
-a `sleep` step, and the stream is the SSE hub.
+application of these, not an eighth layer: the inbox message is the engine's
+record, the delay is a `sleep` step, and the stream is the SSE hub.
 
 ```
 goqite       → background jobs + SSE Hub delivery (always on)

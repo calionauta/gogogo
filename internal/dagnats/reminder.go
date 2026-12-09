@@ -14,8 +14,8 @@ package dagnats
 // {"seed": {…run input…}, "wait": null}.
 //
 // `idempotency_key` names the input field the engine dedups run starts on, and
-// the delivery row keeps a second guard at the database (`notifications_txn`),
-// because the engine only dedups starts, not a retried step.
+// the transaction id keeps a second guard: the inbox engine dedups a trigger on
+// it, because this engine only dedups starts, not a retried step.
 const ReminderWorkflowJSON = `{
   "name": "reminder",
   "version": "1.0",

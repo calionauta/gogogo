@@ -11,7 +11,7 @@ var deliveryUnits = []Capability{
 	{
 		ID:       "notifications",
 		Kind:     KindFeature,
-		Summary:  "inbox + durable reminders (DagNats sleep → delivery row)",
+		Summary:  "inbox + durable reminders (DagNats sleep → notify message)",
 		Dirs:     []string{"features/notifications"},
 		Register: "features/notifications/handlers",
 		Actions:  []string{verbRead, verbReadAll, verbRemind, verbUnread},

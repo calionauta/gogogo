@@ -431,7 +431,7 @@ shared plain-text notes (server-owned Loro Text + SSE)
 
 ## `notifications` — feature
 
-inbox + durable reminders (DagNats sleep → delivery row)
+inbox + durable reminders (DagNats sleep → notify message)
 
 - **Owned:** `features/notifications`, `internal/server/inbox_badge.go`
 - **Routes:** `/api/notifications/badge`, `/api/notifications/read-all`, `/api/notifications/remind`, `/api/notifications/stream`, `/api/notifications/{id}/read`, `/api/notifications/{id}/unread`, `/notifications`

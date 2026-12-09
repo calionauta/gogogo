@@ -53,7 +53,7 @@ func NewEmbedded(h http.Handler, keyPath string) *Client {
 	return &Client{api: notifyapi.NewInProcess(h, notifyapi.MountPath, keyPath)}
 }
 
-// Name returns the provider name recorded on the delivery row.
+// Name returns the provider name the receipt carries.
 func (c *Client) Name() string { return "notify" }
 
 // Send makes sure the subscriber and the workflow exist, then triggers one run.

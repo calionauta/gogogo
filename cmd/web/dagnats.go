@@ -27,8 +27,8 @@ type onboardingTodoCreator interface {
 }
 
 // reminderDeliverer is what the engine workers need from the notifications
-// slice: write one delivery row for an owner. The row carries the dedupe
-// guard, so a retried step is a no-op.
+// slice: post one message for an owner. The transaction id carries the dedupe,
+// which the inbox engine enforces, so a retried step is a no-op.
 type reminderDeliverer interface {
 	Deliver(ctx context.Context, d notificationhandlers.Delivery) error
 }

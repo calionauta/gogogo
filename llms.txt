@@ -109,7 +109,7 @@ without the whole site.
 **Async**
 - [async-layers](https://calionauta.github.io/gogogo/docs/async-layers/) — The seven async layers, SSE Hub record-sync vs ephemeral signals, cross-instance and offline sync. (`docs/async-layers.md`)
 - [realtime-recipe](https://calionauta.github.io/gogogo/docs/realtime-recipe/) — How to add live UI: client/server patterns, checklist, no invented transports. (`docs/realtime-recipe.md`)
-- [notifications](https://calionauta.github.io/gogogo/docs/notifications/) — The inbox slice: a DagNats sleep for the delay, one owner-scoped delivery row, and the dedupe that makes a retry safe. (`docs/notifications.md`)
+- [notifications](https://calionauta.github.io/gogogo/docs/notifications/) — The inbox slice over the embedded engine: a DagNats sleep for the delay, one notify message per delivery (the engine dedupes the retry), and the page reading it back. (`docs/notifications.md`)
 - [notify-engine](https://calionauta.github.io/gogogo/docs/notify-engine/) — The embedded delivery engine: workflows of email/push/chat/sms steps, subscribers, a console, the two fences at /notify, and the measured cost. (`docs/notify.md`)
 - [dagnats](https://calionauta.github.io/gogogo/docs/dagnats/) — DagNats capability table, version bounds, learned gotchas, and the add-a-workflow path for LLM agents. (`docs/dagnats.md`)
 
