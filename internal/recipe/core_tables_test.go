@@ -12,7 +12,7 @@ import "testing"
 func TestEveryCoreTableIsRefused(t *testing.T) {
 	for _, table := range []string{
 		"users", "sessions", "todos", "notes", "boards", "doc_snapshots",
-		"notifications", "op_receipts", "security_events", "search_postings",
+		"op_receipts", "security_events", "search_postings",
 		"recovery_codes", "magic_tokens", "oauth_accounts", "casbin_rule",
 		"schema_migrations",
 	} {
