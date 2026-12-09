@@ -36,16 +36,17 @@ var deliveryUnits = []Capability{
 			"reminder definition in " +
 			"internal/dagnats/reminder.go, the reminder-seed and notification-deliver " +
 			"workers plus the onboarding welcome call and the startDagNats argument in " +
-			"cmd/web/dagnats.go. Migration 0015 stays (migrations are append-only; " +
-			"drop the table with a new one if the data must go). The transport seam " +
-			"is the separate `delivery` servant.",
+			"cmd/web/dagnats.go. Migrations 0015 and 0019 stay (append-only): " +
+			"0019 already dropped the table once the engine took the inbox over, so " +
+			"there is nothing left to drop. The transport seam is the separate " +
+			"`delivery` servant.",
 		Files: []string{"internal/server/inbox_badge.go"},
 	},
 	{
 		ID:   "delivery",
 		Kind: KindServant,
 		Summary: "delivery transport seam: channels (email today) carried by a " +
-			"provider (smtp or an external notify engine)",
+			"provider (smtp, or the embedded notify engine — an external one via NOTIFY_URL)",
 		RuntimeOff: "DELIVERY_TRANSPORT=off",
 		Dirs:       []string{"internal/delivery"},
 		Files:      []string{"internal/server/delivery.go"},

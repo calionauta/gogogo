@@ -88,7 +88,10 @@ JetStream     cross-instance broadcast and state    NATS_ENABLED=false
 GoAkt grains  one addressable owner per room        GOAKT_ENABLED=false
 ```
 
-Why each exists and when to disable it: [Seven async layers](async-layers.md).
+Notifications are an application of these, not an eighth layer: the embedded
+notify engine stores the inbox and runs each delivery as a workflow, and the
+app keeps no row of its own (`NOTIFY_ENABLED=false` turns it off). Why each
+layer exists and when to disable it: [Seven async layers](async-layers.md).
 The full dependency picture: [Stack in layers](stack-layers.md). What disappears
 when you delete a unit — and the difference between *core*, *servant* and
 *feature*: [Scope taxonomy](scope-taxonomy.md).

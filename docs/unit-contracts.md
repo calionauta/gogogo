@@ -221,7 +221,7 @@ Datastar rendering helpers
 
 ## `delivery` — servant
 
-delivery transport seam: channels (email today) carried by a provider (smtp or an external notify engine)
+delivery transport seam: channels (email today) carried by a provider (smtp, or the embedded notify engine — an external one via NOTIFY_URL)
 
 - **Owned:** `internal/delivery`, `internal/server/delivery.go`
 - **Runtime off:** `DELIVERY_TRANSPORT=off`
@@ -436,7 +436,7 @@ inbox + durable reminders (DagNats sleep → notify message)
 - **Owned:** `features/notifications`, `internal/server/inbox_badge.go`
 - **Routes:** `/api/notifications/badge`, `/api/notifications/read-all`, `/api/notifications/remind`, `/api/notifications/stream`, `/api/notifications/{id}/read`, `/api/notifications/{id}/unread`, `/notifications`
 - **Depends on:** sounds
-- **Why that class:** Removal is manual: delete this unit, the sidebar entry in internal/ui/modules.go (Pinned), the rail count middleware and the session-stream feed in internal/server/inbox_badge.go plus their r.Use / SetSessionStreamExtras lines in internal/server/chi.go and internal/server/delivery.go, the operator middleware's engine argument in chi.go (the console link reads this handler's Wired), the badge refresh button in internal/ui/inbox.templ and its route in the handler, the reminder definition in internal/dagnats/reminder.go, the reminder-seed and notification-deliver workers plus the onboarding welcome call and the startDagNats argument in cmd/web/dagnats.go. Migration 0015 stays (migrations are append-only; drop the table with a new one if the data must go). The transport seam is the separate `delivery` servant.
+- **Why that class:** Removal is manual: delete this unit, the sidebar entry in internal/ui/modules.go (Pinned), the rail count middleware and the session-stream feed in internal/server/inbox_badge.go plus their r.Use / SetSessionStreamExtras lines in internal/server/chi.go and internal/server/delivery.go, the operator middleware's engine argument in chi.go (the console link reads this handler's Wired), the badge refresh button in internal/ui/inbox.templ and its route in the handler, the reminder definition in internal/dagnats/reminder.go, the reminder-seed and notification-deliver workers plus the onboarding welcome call and the startDagNats argument in cmd/web/dagnats.go. Migrations 0015 and 0019 stay (append-only): 0019 already dropped the table once the engine took the inbox over, so there is nothing left to drop. The transport seam is the separate `delivery` servant.
 
 ## `review` — feature
 

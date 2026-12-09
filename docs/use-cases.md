@@ -87,13 +87,14 @@ on failure — DagNats retries and replays, it does not compensate
 ### `delivery` — transport seam (servant)
 
 What: one `Sender` per channel (`internal/delivery`). `DELIVERY_TRANSPORT`
-selects `off` (default), the in-process `smtp`, or an external `notify`
-engine. `in_app` is never a transport, so a provider cannot become a second
-owner of the inbox.
+selects `off` (default), the in-process `smtp`, or the embedded `notify` engine
+(an engine elsewhere needs `NOTIFY_URL`). The inbox is the engine's, not a
+transport's: the slice triggers notify's own in-app workflow and the engine
+stores the message, so no transport can become a second owner of it.
 
 - Sending email without running a service (`smtp` reuses the auth relay).
-- Handing every external channel to an engine that already owns providers,
-  preferences and retries (`notify`).
+- Handing every external channel to the engine that already owns providers,
+  preferences, retries and the retry dedupe (`notify`).
 
 Not for: deciding channels or addresses. The template ships `in_app` and
 `email`; anything else is the provider's business (see
@@ -192,13 +193,13 @@ the implementation reference; delete it manually when done reading.
 
 ### `notifications` — inbox + durable reminders (feature, manual removal)
 
-What: owner-scoped messages owned by the embedded engine, and a Datastar SSE inbox. The delay is a
-DagNats `sleep` (`seed` → `wait` → `deliver`), so it survives a restart.
-External channels go through `delivery`; `in_app` is written here and is never
-a transport.
+What: the inbox page and its live stream, plus a reminder that survives a
+restart. The delay is a DagNats `sleep` (`seed` → `wait` → `deliver`), and
+`deliver` triggers the engine's in-app workflow: the engine stores the message
+and its read flags, and this slice keeps no row of its own.
 
-- Reminders, "tell the user later", and an audit of what was delivered
-  (`status`, `provider`, `skip_reason`).
+- Reminders, "tell the user later", and the per-message delivery record the
+  engine keeps (`status`, `provider`, `errorClass`) — not a table of ours.
 - A second producer is a `Deliver` call, not a new table: the onboarding
   welcome uses the same path.
 
