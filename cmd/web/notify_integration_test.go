@@ -194,7 +194,14 @@ func notifyHarness(t *testing.T) (*config.Config, func(method, path, body string
 	// store budget bound growth instead.
 	t.Setenv("DAGNATS_DISK_FREE_MIN_BYTES", "1073741824")
 
-	dir := t.TempDir()
+	// A plain temp dir, not t.TempDir(): the engine's JetStream writers can still
+	// be flushing when Stop returns, and a failed unlink must not fail a test
+	// that passed. Registered first, so it runs last (cleanups are LIFO).
+	dir, err := os.MkdirTemp("", "gogogo-notify-")
+	if err != nil {
+		t.Fatalf("temp dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	cfg := &config.Config{DataDir: dir}
 	cfg.DagNats.Enabled = true
 	cfg.DagNats.StoreDir = filepath.Join(dir, "dagnats")
