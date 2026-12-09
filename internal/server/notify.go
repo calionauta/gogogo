@@ -22,20 +22,28 @@
 package server
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
+
+	"github.com/calionauta/gogogo/internal/notifyapi"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/calionauta/gogogo/config"
 	"github.com/calionauta/gogogo/internal/auth"
+	"github.com/calionauta/gogogo/internal/observability"
 	"github.com/calionauta/gogogo/internal/rbac"
 )
 
 // NotifyBasePath is where notify's handler is mounted, and must equal the
 // BasePath the program is built with: notify strips the prefix itself.
-const NotifyBasePath = "/notify"
+const NotifyBasePath = notifyapi.MountPath
 
 // NotifyMount holds notify's handler across the boot seam. Composition
 // (BootChi) happens before the engine exists, so cmd/web installs the handler
@@ -71,9 +79,20 @@ func mountNotify(r chi.Router, a *auth.Auth, cfg *config.Config, m *NotifyMount)
 		return
 	}
 	operator := operatorGate(cfg.AdminEmails)
-	console := a.RequireSession(operator(rbac.RequireAdmin(a)(m)))
+	fence := func(h http.Handler) http.Handler {
+		return a.RequireSession(operator(rbac.RequireAdmin(a)(h)))
+	}
+	console := fence(m)
+	// The login page is brokered: an operator who already proved who they are
+	// to gogogo must not be asked for the engine's tenant key, which the app
+	// holds anyway. Every other console path keeps notify's own session.
+	login := fence(consoleLogin(cfg.Notify.APIKeyPath, cfg.Auth.SecureCookies, m))
 	r.Mount(NotifyBasePath, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, NotifyBasePath+"/console") {
+			if req.URL.Path == consoleLoginPath {
+				login.ServeHTTP(w, req)
+				return
+			}
 			console.ServeHTTP(w, req)
 			return
 		}
@@ -82,4 +101,89 @@ func mountNotify(r chi.Router, a *auth.Auth, cfg *config.Config, m *NotifyMount)
 	r.Get(NotifyBasePath, func(w http.ResponseWriter, req *http.Request) {
 		http.Redirect(w, req, NotifyBasePath+"/", http.StatusMovedPermanently)
 	})
+}
+
+// The console's own names: the broker plays the browser's part and must use the
+// vocabulary notify documents, not a copy that drifts.
+const (
+	consoleLoginPath   = NotifyBasePath + "/console/login"
+	consoleHomePath    = NotifyBasePath + "/console/"
+	consoleSessionCk   = "notify_console_session"
+	consoleLoginCSRFCk = "notify_console_login_csrf"
+)
+
+// consoleLogin exchanges the operator's gogogo session for a notify console
+// session. The fence in front of it is the whole trust argument: by the time it
+// runs, the caller is a signed-in admin this process vouched for, so handing
+// them the key's worth of access is what the key was for.
+//
+// A failure answers 503 rather than the login form: the form is the one thing
+// an operator cannot complete here, so offering it would be a dead end.
+func consoleLogin(keyPath string, secure bool, m *NotifyMount) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := brokerConsoleSession(r.Context(), keyPath, secure, m)
+		if err != nil {
+			observability.Error(r.Context(), "notify: console broker", "err", err)
+			http.Error(w, "notify console is not available", http.StatusServiceUnavailable)
+			return
+		}
+		http.SetCookie(w, cookie)
+		http.Redirect(w, r, consoleHomePath, http.StatusSeeOther)
+	}
+}
+
+// brokerConsoleSession runs notify's login handshake in process with the tenant
+// key the program wrote. The GET is not decoration: the login is a double
+// submit, so the POST must carry the cookie that GET minted and the same token
+// in the form.
+func brokerConsoleSession(ctx context.Context, keyPath string, secure bool, m *NotifyMount) (*http.Cookie, error) {
+	tenantKey, err := notifyapi.ReadTenantKey(keyPath)
+	if err != nil {
+		return nil, err
+	}
+
+	mint := httptest.NewRecorder()
+	m.ServeHTTP(mint, httptest.NewRequestWithContext(ctx, http.MethodGet, consoleLoginPath, nil))
+	token := cookieValue(mint.Result().Cookies(), consoleLoginCSRFCk)
+	if token == "" {
+		return nil, errors.New("the console minted no login csrf cookie")
+	}
+
+	form := url.Values{"api_key": {tenantKey}, "csrf_token": {token}}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, consoleLoginPath, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: consoleLoginCSRFCk, Value: token}) //nolint:gosec // a request cookie, compared only
+	m.ServeHTTP(rec, req)
+	// The console answers its login with a redirect, so the cookie is the only
+	// success signal: its absence is the failure, whatever the status says.
+	//
+	// The attributes are rebuilt rather than replayed: notify decided Secure
+	// from the request it saw, and the one it saw was this process's plain-http
+	// GET. The browser's request is what decides here, exactly as it does for
+	// every other cookie the app sets.
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == consoleSessionCk {
+			return &http.Cookie{ //nolint:gosec // Secure is cfg.Auth.SecureCookies, not a literal
+				Name:     consoleSessionCk,
+				Value:    c.Value,
+				Path:     c.Path,
+				MaxAge:   c.MaxAge,
+				HttpOnly: true,
+				Secure:   secure,
+				SameSite: http.SameSiteLaxMode,
+			}, nil
+		}
+	}
+	return nil, fmt.Errorf("the console login answered %d with no session cookie", rec.Code)
+}
+
+// cookieValue reads one cookie out of a Set-Cookie list.
+func cookieValue(cookies []*http.Cookie, name string) string {
+	for _, c := range cookies {
+		if c.Name == name {
+			return c.Value
+		}
+	}
+	return ""
 }

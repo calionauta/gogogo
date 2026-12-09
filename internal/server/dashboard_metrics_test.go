@@ -146,8 +146,6 @@ func TestDashboardCountsMatchThePages(t *testing.T) {
 	got := dashboardMetrics(t, page)
 
 	want := [][2]string{
-		{"Unread", "0"},
-		{"Total", "0"},
 		{"Open", "2"},
 		{"Done", "0"},
 		{"Total", "2"},
@@ -184,7 +182,10 @@ func TestDashboardCountsMatchThePages(t *testing.T) {
 	// the role: a viewer cannot open the inbox or the chat. The label is the
 	// same everywhere ("Open"), so the assertion reads the CARD the link sits
 	// in — the title is what distinguishes them now.
-	for _, want := range []string{"Inbox", "Todo", "Whiteboard", "Notes", "Chat"} {
+	// No Inbox card: its only reading is an api count over the embedded
+	// engine's feed, and this boot runs without that engine — a card with no
+	// number the build can defend is exactly what the dashboard omits.
+	for _, want := range []string{"Todo", "Whiteboard", "Notes", "Chat"} {
 		if !strings.Contains(page, ">"+want+"</h3>") {
 			t.Errorf("dashboard is missing the %q card", want)
 		}

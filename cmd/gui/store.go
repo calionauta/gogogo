@@ -18,6 +18,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/calionauta/gogogo/features/notifications"
+
 	"github.com/calionauta/gogogo/config"
 	"github.com/calionauta/gogogo/features/todo"
 	"github.com/calionauta/gogogo/features/todo/service"
@@ -55,6 +57,10 @@ type guiStore struct {
 	svc *service.Service
 	q   *dbgen.Queries
 	db  *sql.DB
+	// inbox is the slice that owns the messages; nil is a native boot without
+	// the embedded engine, which lists nothing rather than reading a table this
+	// app no longer keeps.
+	inbox notifications.Inbox
 }
 
 func newGUIStore(q *dbgen.Queries, db *sql.DB, bus *todo.Bus, onboarding service.OnboardingResumer) guiStore {
@@ -141,27 +147,28 @@ type notifItem struct {
 	Unread  bool
 }
 
-// ListNotifications loads the owner's in_app inbox rows, newest first —
-// the same query and limit the web page renders.
+// ListNotifications loads the owner's inbox through the slice that owns it —
+// the same reading and limit the web page renders.
 func (s guiStore) ListNotifications(ctx context.Context, owner string) ([]notifItem, int64, error) {
-	rows, err := s.q.ListNotificationsForOwner(ctx, dbgen.ListNotificationsForOwnerParams{
-		Owner: owner, Limit: 50,
-	})
+	if s.inbox == nil {
+		return nil, 0, nil
+	}
+	items, err := s.inbox.List(ctx, owner, 50)
 	if err != nil {
 		return nil, 0, fmt.Errorf("gui: list notifications: %w", err)
 	}
-	unread, err := s.q.CountUnreadInApp(ctx, owner)
+	unread, err := s.inbox.Unread(ctx, owner)
 	if err != nil {
 		return nil, 0, fmt.Errorf("gui: count unread: %w", err)
 	}
-	out := make([]notifItem, 0, len(rows))
-	for _, row := range rows {
+	out := make([]notifItem, 0, len(items))
+	for _, item := range items {
 		out = append(out, notifItem{
-			ID: row.ID, Subject: row.Subject, Body: row.Body,
-			Created: row.Created, Unread: !row.ReadAt.Valid,
+			ID: item.ID, Subject: item.Subject, Body: item.Body,
+			Created: item.When, Unread: item.Unread,
 		})
 	}
-	return out, unread, nil
+	return out, int64(unread), nil
 }
 
 // docItem is one shared collaborative doc (note or board) the native

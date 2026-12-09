@@ -3,73 +3,18 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/calionauta/gogogo/config"
 	"github.com/calionauta/gogogo/internal/auth"
-	dbpkg "github.com/calionauta/gogogo/internal/db"
-	dbgen "github.com/calionauta/gogogo/internal/db/sqlcgen"
-	"github.com/calionauta/gogogo/internal/dbschema"
+	"github.com/calionauta/gogogo/internal/delivery"
 
 	"github.com/calionauta/gogogo/features/notifications"
-	"github.com/calionauta/gogogo/internal/delivery"
 )
-
-// newFixture builds a migrated temp database, a real auth stack, the bus, and
-// the handler. The handler has no run starter: the tests that schedule inject
-// a stub, and the ones that read stay on the read path.
-func newFixture(t *testing.T) (*Handler, *dbgen.Queries, *notifications.Bus) {
-	t.Helper()
-	h, q, bus, _ := newFixtureWith(t, delivery.NewRouter(nil))
-	return h, q, bus
-}
-
-// newFixtureWith is the same fixture with a chosen transport, returning the
-// database handle so a test can read the rows the inbox list hides (email).
-func newFixtureWith(
-	t *testing.T, router *delivery.Router,
-) (*Handler, *dbgen.Queries, *notifications.Bus, *sql.DB) {
-	t.Helper()
-	sqlDB, err := dbpkg.OpenAt(filepath.Join(t.TempDir(), "notifications.db"))
-	if err != nil {
-		t.Fatalf("db open: %v", err)
-	}
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if merr := dbschema.Migrate(sqlDB); merr != nil {
-		t.Fatalf("db migrate: %v", merr)
-	}
-	q := dbgen.New(sqlDB)
-	a, aerr := auth.New(q, false)
-	if aerr != nil {
-		t.Fatalf("auth new: %v", aerr)
-	}
-	bus := notifications.NewBus()
-	return NewHandler(a, &config.Config{AppName: "gogogo"}, q, bus, router), q, bus, sqlDB
-}
-
-func createUser(t *testing.T, q *dbgen.Queries, email string) dbgen.User {
-	t.Helper()
-	now := dbschema.Now()
-	u, err := q.CreateUser(context.Background(), dbgen.CreateUserParams{
-		ID:           dbschema.NewID(),
-		Email:        email,
-		PasswordHash: "hash",
-		Name:         "Demo",
-		Created:      now,
-		Updated:      now,
-	})
-	if err != nil {
-		t.Fatalf("create user: %v", err)
-	}
-	return u
-}
 
 // TestReminderDueAt pins the delay mapping, including the refusal to guess.
 // An unknown delay must be rejected, never defaulted: a reminder that fires at
@@ -95,21 +40,15 @@ func TestReminderDueAt(t *testing.T) {
 	}
 }
 
-// TestDeliverIsIdempotentAndPublishesOnce pins two contracts the engine and
-// the live inbox rely on: the same transaction delivered twice writes one row
-// and reports success both times, and only the write that actually happened
-// wakes the owner's streams (a retry must not make a tab flicker).
-func TestDeliverIsIdempotentAndPublishesOnce(t *testing.T) {
-	h, q, bus := newFixture(t)
+// TestDeliverPostsOncePerAttemptAndTheEngineDedupes pins the split that
+// replaced the app's own dedupe: every attempt posts to the engine with the
+// SAME transaction id — that is the key the engine dedupes on — and the owner
+// sees one message however often the worker retries. The end-to-end half
+// (both triggers answered with one notification id) is pinned in cmd/web,
+// where the real engine runs.
+func TestDeliverPostsOncePerAttemptAndTheEngineDedupes(t *testing.T) {
+	h, inbox, q := newFixture(t)
 	owner := createUser(t, q, "ada@demo.app").ID
-
-	var events int
-	cancel := bus.Subscribe(func(ev notifications.Event) {
-		if ev.Owner == owner {
-			events++
-		}
-	})
-	defer cancel()
 
 	d := Delivery{
 		Owner:         owner,
@@ -122,22 +61,26 @@ func TestDeliverIsIdempotentAndPublishesOnce(t *testing.T) {
 		t.Fatalf("first deliver: %v", err)
 	}
 	if err := h.Deliver(context.Background(), d); err != nil {
-		t.Fatalf("retried deliver must be a no-op, got %v", err)
+		t.Fatalf("retried deliver: %v", err)
 	}
 
-	rows, err := q.ListNotificationsForOwner(context.Background(),
-		dbgen.ListNotificationsForOwnerParams{Owner: owner, Limit: 10})
-	if err != nil {
-		t.Fatalf("list: %v", err)
+	if got := inbox.tries(); got != 2 {
+		t.Fatalf("attempts = %d, want 2 (both attempts reach the engine)", got)
 	}
-	if len(rows) != 1 {
-		t.Fatalf("rows = %d, want 1 (the retry must not duplicate)", len(rows))
+	posts := inbox.sent()
+	if len(posts) != 1 {
+		t.Fatalf("posts = %d, want 1 (the engine dedupes on the transaction id)", len(posts))
 	}
-	if rows[0].Channel != "in_app" || rows[0].Status != "sent" || rows[0].Body != "Drink water" {
-		t.Fatalf("row = %+v, want channel=in_app status=sent body preserved", rows[0])
+	if posts[0].TransactionID != "reminder:1" {
+		t.Fatalf("transactions = %q, %q; both attempts must carry the same id",
+			posts[0].TransactionID, posts[1].TransactionID)
 	}
-	if events != 1 {
-		t.Fatalf("published events = %d, want 1 (the duplicate must not publish)", events)
+	if posts[0].Subject != "Reminder" || posts[0].Body != "Drink water" {
+		t.Fatalf("post = %+v, want the subject and body preserved", posts[0])
+	}
+	items, err := inbox.List(context.Background(), owner, 10)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("messages = %d, %v, want exactly one for the owner", len(items), err)
 	}
 }
 
@@ -237,30 +180,13 @@ func TestAnonymousRequestsAreRefused(t *testing.T) {
 	}
 }
 
-// fakeSender records calls so a test can prove the provider was (or was not)
-// used, without a network.
-type fakeSender struct {
-	calls   int
-	last    delivery.Message
-	receipt delivery.Receipt
-	err     error
-}
-
-func (f *fakeSender) Name() string { return "fake" }
-
-func (f *fakeSender) Send(_ context.Context, m delivery.Message) (delivery.Receipt, error) {
-	f.calls++
-	f.last = m
-	return f.receipt, f.err
-}
-
 // TestDeliverSendsEmailThroughTheProvider proves the transport seam: the same
 // Delivery that writes the inbox row reaches the configured Sender once, is
 // recorded with the provider's name, and a retried run does not send twice.
 func TestDeliverSendsEmailThroughTheProvider(t *testing.T) {
 	sender := &fakeSender{receipt: delivery.Receipt{Provider: "fake", Status: delivery.StatusSent}}
 	router := delivery.NewRouter(map[delivery.Channel]delivery.Sender{delivery.ChannelEmail: sender})
-	h, q, _, sqlDB := newFixtureWith(t, router)
+	h, inbox, q := newFixtureWith(t, router)
 	owner := createUser(t, q, "ada@demo.app").ID
 
 	d := Delivery{
@@ -275,41 +201,33 @@ func TestDeliverSendsEmailThroughTheProvider(t *testing.T) {
 	if err := h.Deliver(context.Background(), d); err != nil {
 		t.Fatalf("retried deliver: %v", err)
 	}
-	if sender.calls != 1 {
-		t.Fatalf("provider calls = %d, want 1 (the retry must not resend)", sender.calls)
+	// The provider is the dedupe point for the external channel: every attempt
+	// carries the same per-channel key, so a provider that dedupes on it sends
+	// once. The key also keeps two channels of one delivery apart.
+	if sender.calls != 2 {
+		t.Fatalf("provider calls = %d, want 2 (one per attempt)", sender.calls)
 	}
-	// Per-channel transaction id: a provider that dedupes on transaction+recipient
-	// would drop the second channel of one delivery otherwise.
 	if sender.last.TransactionID != "txn-email:email" {
 		t.Fatalf("provider transaction = %q, want txn-email:email", sender.last.TransactionID)
 	}
 
-	var status, provider, skipReason string
-	if err := sqlDB.QueryRowContext(context.Background(),
-		`SELECT status, provider, skip_reason FROM notifications WHERE owner = ? AND channel = 'email'`,
-		owner).Scan(&status, &provider, &skipReason); err != nil {
-		t.Fatalf("read email row: %v", err)
+	if got := inbox.tries(); got != 2 {
+		t.Fatalf("attempts = %d, want 2 (both attempts reach the engine)", got)
 	}
-	if status != delivery.StatusSent || provider != "fake" || skipReason != "" {
-		t.Fatalf("email row = (%q, %q, %q), want (sent, fake, \"\")", status, provider, skipReason)
+	posts := inbox.sent()
+	if len(posts) != 1 || posts[0].Email != "ada@demo.app" {
+		t.Fatalf("inbox posts = %+v, want one post carrying the address", posts)
 	}
-
-	// The inbox list stays in_app-only: one row, not the email copy.
-	rows, err := q.ListNotificationsForOwner(context.Background(),
-		dbgen.ListNotificationsForOwnerParams{Owner: owner, Limit: 10})
-	if err != nil {
-		t.Fatalf("list: %v", err)
-	}
-	if len(rows) != 1 || rows[0].Channel != "in_app" {
-		t.Fatalf("inbox rows = %+v, want exactly one in_app row", rows)
+	if items, ierr := inbox.List(context.Background(), owner, 10); ierr != nil || len(items) != 1 {
+		t.Fatalf("messages = %d, %v, want exactly one", len(items), ierr)
 	}
 }
 
-// TestDeliverRecordsSkippedWhenNoProvider pins the honest no-transport path:
-// asking for email without a provider writes skipped/provider instead of
-// dropping the request.
-func TestDeliverRecordsSkippedWhenNoProvider(t *testing.T) {
-	h, q, _, sqlDB := newFixtureWith(t, delivery.NewRouter(nil))
+// TestDeliverWithoutProviderStillFillsTheInbox pins the honest no-transport
+// path: asking for email with no transport configured still reaches the inbox
+// (the user has the message) instead of failing the whole delivery.
+func TestDeliverWithoutProviderStillFillsTheInbox(t *testing.T) {
+	h, inbox, q := newFixtureWith(t, delivery.NewRouter(nil))
 	owner := createUser(t, q, "bob@demo.app").ID
 
 	if err := h.Deliver(context.Background(), Delivery{
@@ -320,29 +238,35 @@ func TestDeliverRecordsSkippedWhenNoProvider(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
-
-	var status, skipReason string
-	if err := sqlDB.QueryRowContext(context.Background(),
-		`SELECT status, skip_reason FROM notifications WHERE owner = ? AND channel = 'email'`,
-		owner).Scan(&status, &skipReason); err != nil {
-		t.Fatalf("read email row: %v", err)
+	if posts := inbox.sent(); len(posts) != 1 {
+		t.Fatalf("inbox posts = %d, want 1 (the in-app copy is the contract)", len(posts))
 	}
-	if status != delivery.StatusSkipped || skipReason != "provider" {
-		t.Fatalf("email row = (%q, %q), want (skipped, provider)", status, skipReason)
+}
+
+// TestDeliverRefusesWithoutAnInbox pins the degraded build: no inbox means the
+// delivery fails, so the worker retries instead of a message vanishing.
+func TestDeliverRefusesWithoutAnInbox(t *testing.T) {
+	h, _, q := newFixture(t)
+	owner := createUser(t, q, "none@demo.app").ID
+	h.SetInbox(nil)
+	if err := h.Deliver(context.Background(), Delivery{
+		Owner: owner, TransactionID: "txn-none", Workflow: "reminder",
+		Subject: "S", Body: "B",
+	}); err == nil {
+		t.Fatal("Deliver succeeded with no inbox: the message would be lost")
 	}
 }
 
 // TestDeliverChannelGuards pins the channel model's two refusals: in_app in the
-// requested list is ignored (the inbox row is written once, above the loop),
-// and a channel with no address is recorded skipped/no_address without ever
-// touching the provider.
+// requested list is ignored (the inbox copy is posted above the loop), and a
+// channel with no address never reaches the provider.
 func TestDeliverChannelGuards(t *testing.T) {
 	sender := &fakeSender{receipt: delivery.Receipt{Provider: "fake", Status: delivery.StatusSent}}
 	router := delivery.NewRouter(map[delivery.Channel]delivery.Sender{
 		delivery.ChannelEmail:   sender,
 		delivery.Channel("sms"): sender,
 	})
-	h, q, _, sqlDB := newFixtureWith(t, router)
+	h, inbox, q := newFixtureWith(t, router)
 	owner := createUser(t, q, "guard@demo.app").ID
 
 	if err := h.Deliver(context.Background(), Delivery{
@@ -356,22 +280,8 @@ func TestDeliverChannelGuards(t *testing.T) {
 	if sender.calls != 0 {
 		t.Fatalf("provider calls = %d, want 0 (no channel was deliverable)", sender.calls)
 	}
-
-	var inApp, sms int
-	if err := sqlDB.QueryRowContext(context.Background(),
-		`SELECT count(*) FROM notifications WHERE owner = ? AND channel = 'in_app'`, owner).Scan(&inApp); err != nil {
-		t.Fatalf("count in_app: %v", err)
-	}
-	if inApp != 1 {
-		t.Fatalf("in_app rows = %d, want 1 (in_app must not be sent as a transport)", inApp)
-	}
-	const smsSkip = `SELECT count(*) FROM notifications
-		WHERE owner = ? AND channel = 'sms' AND status = 'skipped' AND skip_reason = 'no_address'`
-	if err := sqlDB.QueryRowContext(context.Background(), smsSkip, owner).Scan(&sms); err != nil {
-		t.Fatalf("count sms: %v", err)
-	}
-	if sms != 1 {
-		t.Fatalf("sms skipped/no_address rows = %d, want 1", sms)
+	if posts := inbox.sent(); len(posts) != 1 {
+		t.Fatalf("inbox posts = %d, want exactly 1 (in_app is not a transport)", len(posts))
 	}
 }
 

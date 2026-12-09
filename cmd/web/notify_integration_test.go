@@ -4,16 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/calionauta/gogogo/config"
 	"github.com/calionauta/gogogo/internal/dagnats"
+	"github.com/calionauta/gogogo/internal/delivery"
+	"github.com/calionauta/gogogo/internal/delivery/notify"
 	"github.com/calionauta/gogogo/internal/server"
 )
 
@@ -30,7 +34,7 @@ func TestNotifyDeliversThroughTheEmbeddedEngine(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots the engine and a program; -short skips it")
 	}
-	cfg, call := notifyHarness(t)
+	cfg, call, _ := notifyHarness(t)
 
 	// 1. A workflow whose only step is in_app: no provider, no network, the
 	// message lands in notify's own inbox.
@@ -108,11 +112,81 @@ func TestNotifyDeliversThroughTheEmbeddedEngine(t *testing.T) {
 	}
 }
 
+// TestNotifyTransportSendsThroughTheAdapter is the integration proof for the
+// transport itself, not for notify's API: the same client a real send uses —
+// the tenant key read from the file the boot wrote, the derived mount URL —
+// upserts a subscriber, creates the app's workflow and triggers it, and a
+// message row carrying the app's transaction id appears in notify's own inbox.
+// No key is pasted anywhere: enabling the embedded engine is the whole
+// configuration. Whether the provider then delivers is the operator's SMTP
+// integration (configured in the engine console); without one the row records
+// errorClass not_configured instead of the app guessing why.
+func TestNotifyTransportSendsThroughTheAdapter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots the engine and a program; -short skips it")
+	}
+	cfg, call, mount := notifyHarness(t)
+	sender := notify.NewEmbedded(mount, filepath.Join(filepath.Dir(cfg.Notify.DBPath), "api.key"))
+
+	receipt, err := sender.Send(context.Background(), delivery.Message{
+		RecipientID:   "ada",
+		To:            "ada@example.com",
+		Subject:       "Prazo hoje",
+		Body:          "O item vence hoje.",
+		TransactionID: "reminder:1",
+	})
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if receipt.Status != delivery.StatusSent {
+		t.Fatalf("receipt = %+v, want sent", receipt)
+	}
+
+	// A restarted process builds a fresh client, so the workflow and the
+	// subscriber it ensured are already there: the second client must treat
+	// that as success instead of failing every send after the first boot.
+	restarted := notify.NewEmbedded(mount, filepath.Join(filepath.Dir(cfg.Notify.DBPath), "api.key"))
+	if _, err := restarted.Send(context.Background(), delivery.Message{
+		RecipientID:   "ada",
+		To:            "ada@example.com",
+		Subject:       "Segundo aviso",
+		Body:          "O segundo envio.",
+		TransactionID: "reminder:2",
+	}); err != nil {
+		t.Fatalf("Send after a restart: %v", err)
+	}
+
+	// The run is asynchronous: poll the subscriber's feed for the message.
+	deadline := time.Now().Add(60 * time.Second)
+	var last string
+	for time.Now().Before(deadline) {
+		code, body := call(http.MethodGet, "/v1/notifications?subscriberId=ada", "")
+		if code != http.StatusOK {
+			t.Fatalf("GET /v1/notifications = %d %s", code, body)
+		}
+		var feed struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		if uerr := json.Unmarshal([]byte(body), &feed); uerr == nil {
+			for _, item := range feed.Items {
+				_, last = call(http.MethodGet, "/v1/notifications/"+item.ID+"/messages", "")
+				if strings.Contains(last, `"transactionId":"reminder:1"`) && strings.Contains(last, `"channel":"email"`) {
+					return
+				}
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	t.Fatalf("no delivery through the adapter within 60s; last messages: %s", truncate(last, 500))
+}
+
 // notifyHarness boots the engine this binary starts, attaches notify to it,
 // and returns a call helper that speaks notify's API through its own mount with
 // the tenant key notify provisioned for the app. Everything is torn down with
 // the test.
-func notifyHarness(t *testing.T) (*config.Config, func(method, path, body string) (int, string)) {
+func notifyHarness(t *testing.T) (*config.Config, func(method, path, body string) (int, string), *server.NotifyMount) {
 	t.Helper()
 
 	// This host has less free disk than dagnats' 20 GiB default guard, and the
@@ -124,8 +198,11 @@ func notifyHarness(t *testing.T) (*config.Config, func(method, path, body string
 	cfg := &config.Config{DataDir: dir}
 	cfg.DagNats.Enabled = true
 	cfg.DagNats.StoreDir = filepath.Join(dir, "dagnats")
-	cfg.DagNats.HTTPAddr = "127.0.0.1:18099"
-	cfg.DagNats.NATSPort = 14231 // distinct from the other cmd/web fixtures
+	// Ports are picked per test, not fixed: three engine tests in one package
+	// run back to back, and a fixed port that the previous server has not
+	// released yet makes the next boot wait out its attach deadline.
+	cfg.DagNats.HTTPAddr = "127.0.0.1:" + freePort(t)
+	cfg.DagNats.NATSPort = portInt(t, freePort(t))
 	cfg.Notify.Enabled = true
 	cfg.Notify.DBPath = filepath.Join(dir, "notify", "notify.db")
 	cfg.Notify.MasterKeyPath = filepath.Join(dir, "notify", "master.key")
@@ -174,7 +251,7 @@ func notifyHarness(t *testing.T) (*config.Config, func(method, path, body string
 		rec := httptest.NewRecorder()
 		mount.ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
-	}
+	}, mount
 }
 
 func truncate(s string, n int) string {
@@ -182,4 +259,27 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+// portInt is the numeric form of the port string.
+func portInt(t *testing.T, port string) int {
+	t.Helper()
+	n, err := strconv.Atoi(port)
+	if err != nil {
+		t.Fatalf("port %q: %v", port, err)
+	}
+	return n
+}
+
+// freePort returns a port the kernel just handed out, for a server that binds
+// it a moment later. Racy in theory, reliable in a test that owns the box.
+func freePort(t *testing.T) string {
+	t.Helper()
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("free port: %v", err)
+	}
+	defer func() { _ = ln.Close() }()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	return port
 }

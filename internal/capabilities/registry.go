@@ -197,6 +197,9 @@ var baseUnits = []Capability{
 			"subscribers and preferences, console",
 		RuntimeOff: "NOTIFY_ENABLED=false",
 		DependsOn:  []string{"dagnats"},
+		// The client is the app's half of the engine: it knows the mount, the
+		// tenant key file and the four calls, so it leaves with the engine.
+		Dirs: []string{"internal/notifyapi"},
 		Files: []string{
 			// notify runs as a dagnats PROGRAM, so it leaves with the engine
 			// above; these three files are the whole wiring, and the test that
@@ -204,6 +207,7 @@ var baseUnits = []Capability{
 			"cmd/web/notify.go",
 			"internal/server/notify.go",
 			"config/notify_env.go",
+			"internal/notifyapi/client.go",
 		},
 		Reason: "Removal is manual and small: delete the row and those files, " +
 			"drop the mountNotify/notifyMount pair in internal/server/chi.go, the " +

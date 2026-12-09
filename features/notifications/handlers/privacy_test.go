@@ -16,7 +16,7 @@ import (
 // about: a reminder the author scheduled lands only in the author's inbox —
 // another signed-in user must not see its subject or body anywhere.
 func TestInboxListsOnlyCallersOwnRows(t *testing.T) {
-	h, q, _ := newFixture(t)
+	h, _, q := newFixture(t)
 	ada := createUser(t, q, "ada@demo.app")
 	bob := createUser(t, q, "bob@demo.app")
 

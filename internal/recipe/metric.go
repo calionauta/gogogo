@@ -28,6 +28,7 @@ package recipe
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -63,9 +64,37 @@ var outcomeBeneficiaries = []string{"user", "operator"}
 // honest default (cumulative).
 var outcomeWindows = []string{"session", "day", "none"}
 
+// CountSource is where a reading comes from.
+//
+// Table is the primitive: a COUNT(*) over a table the declaration already owns.
+// API exists for the one case a table cannot answer honestly — a number that
+// lives in a store this app does not own, such as the embedded engine's own
+// feed. Reading it from the engine keeps one copy of that truth; a local table
+// mirroring it would be the second writer the storage rule forbids.
+type CountSource string
+
+const (
+	// CountSourceUnset is the zero value: a reading written before sources
+	// existed still reads as a table query.
+	CountSourceUnset CountSource = ""
+	// CountSourceTable runs Query against this app's database.
+	CountSourceTable CountSource = "table"
+	// CountSourceAPI reads one number from a slice's own HTTP surface.
+	CountSourceAPI CountSource = "api"
+)
+
+// CountSources is the closed set, in the order the docs present them.
+var CountSources = []CountSource{CountSourceTable, CountSourceAPI}
+
+// ownerSlot is the placeholder an api url carries where the viewing owner goes.
+const ownerSlot = "{owner}"
+
 // Count is one labeled COUNT(*) query: the only primitive a metric is built
 // from. `?` binds the viewing owner when OwnerBinds, and the query must read a
 // table the same declaration claims.
+//
+// An api reading swaps the query for a url: same primitive (one number), a
+// different owner of the fact.
 type Count struct {
 	Label string `yaml:"label"`
 	Query string `yaml:"query"`
@@ -81,7 +110,35 @@ type Count struct {
 	// OwnerBinds reports whether the query scopes to the viewing owner (one
 	// `?`). nil means the convention default (true).
 	OwnerBinds *bool `yaml:"ownerBinds,omitempty"`
+	// Source is where the reading comes from; empty means Table.
+	Source CountSource `yaml:"source,omitempty"`
+	// URL is an api reading's path on the owning slice's own surface, relative
+	// to this app (never a host). `{owner}` marks where the viewing owner goes;
+	// without it the reading is instance-wide.
+	URL string `yaml:"url,omitempty"`
 }
+
+// ResolvedSource is the source this count declares, with the zero value read as
+// Table (the pre-source spelling).
+func (c Count) ResolvedSource() CountSource {
+	if c.Source == CountSourceUnset {
+		return CountSourceTable
+	}
+	return c.Source
+}
+
+// APIPath is an api reading's path for one owner, with the slot escaped.
+//
+// The slot may sit in a path segment or a query value, so the escape has to be
+// valid in both: QueryEscape's `+` becomes %20, which decodes to a space either
+// way, while & and / become %26 and %2F and stop being structure.
+func (c Count) APIPath(owner string) string {
+	escaped := strings.ReplaceAll(url.QueryEscape(owner), "+", "%20")
+	return strings.ReplaceAll(c.URL, ownerSlot, escaped)
+}
+
+// APIBindsOwner reports whether the api reading names the viewing owner.
+func (c Count) APIBindsOwner() bool { return strings.Contains(c.URL, ownerSlot) }
 
 // BindsOwner reports whether the count is owner-scoped.
 func (c Count) BindsOwner() bool {
@@ -110,11 +167,13 @@ type Metric struct {
 	Kind MetricKind `yaml:"kind,omitempty"`
 
 	// activity: the count itself.
-	Label      string `yaml:"label,omitempty"`
-	Query      string `yaml:"query,omitempty"`
-	AllQuery   string `yaml:"allQuery,omitempty"`
-	Signal     string `yaml:"signal,omitempty"`
-	OwnerBinds *bool  `yaml:"ownerBinds,omitempty"`
+	Label      string      `yaml:"label,omitempty"`
+	Query      string      `yaml:"query,omitempty"`
+	AllQuery   string      `yaml:"allQuery,omitempty"`
+	Signal     string      `yaml:"signal,omitempty"`
+	OwnerBinds *bool       `yaml:"ownerBinds,omitempty"`
+	Source     CountSource `yaml:"source,omitempty"`
+	URL        string      `yaml:"url,omitempty"`
 
 	// outcome: the job and its two halves.
 	ID             string   `yaml:"id,omitempty"`
@@ -157,6 +216,7 @@ func (m Metric) AsCount() Count {
 	return Count{
 		Label: m.Label, Query: m.Query, AllQuery: m.AllQuery,
 		Signal: m.Signal, OwnerBinds: m.OwnerBinds,
+		Source: m.Source, URL: m.URL,
 	}
 }
 
@@ -319,13 +379,21 @@ func countProblems(prefix string, c Count) []string {
 	if strings.TrimSpace(c.Label) == "" {
 		out = append(out, "count with an empty label")
 	}
-	if err := validCount(c.Query, c.BindsOwner()); err != nil {
-		out = append(out, fmt.Sprintf("%s: %v", metricLabel(name), err))
-	}
-	if c.AllQuery != "" {
-		if err := validCount(c.AllQuery, false); err != nil {
-			out = append(out, fmt.Sprintf("%s: allQuery: %v", metricLabel(name), err))
+	switch c.ResolvedSource() {
+	case CountSourceTable:
+		if err := validCount(c.Query, c.BindsOwner()); err != nil {
+			out = append(out, fmt.Sprintf("%s: %v", metricLabel(name), err))
 		}
+		if c.AllQuery != "" {
+			if err := validCount(c.AllQuery, false); err != nil {
+				out = append(out, fmt.Sprintf("%s: allQuery: %v", metricLabel(name), err))
+			}
+		}
+	case CountSourceAPI:
+		out = append(out, apiCountProblems(metricLabel(name), c)...)
+	default:
+		out = append(out, fmt.Sprintf(
+			"%s: source %q must be one of %v", metricLabel(name), c.Source, CountSources))
 	}
 	// The signal drives the dashboard's counter: it lands inside a `$name`
 	// expression in the page's script, so a name that is not an identifier is
@@ -333,6 +401,33 @@ func countProblems(prefix string, c Count) []string {
 	if c.Signal != "" && !IsJSIdent(c.Signal) {
 		out = append(out, fmt.Sprintf(
 			"%s: signal %q is not a JavaScript identifier", metricLabel(name), c.Signal))
+	}
+	return out
+}
+
+// apiCountProblems is the api half of the count contract. The url is a PATH on
+// this app's own surface: a declaration that names a host would make every
+// installed recipe an outbound request, which is the one thing a metric must
+// never be able to do.
+func apiCountProblems(handle string, c Count) []string {
+	var out []string
+	if c.Query != "" || c.AllQuery != "" {
+		out = append(out, handle+": an api reading carries a url, not a query")
+	}
+	if c.URL == "" {
+		out = append(out, handle+": an api reading needs a url")
+	} else {
+		if !strings.HasPrefix(c.URL, "/") || strings.HasPrefix(c.URL, "//") {
+			out = append(out, fmt.Sprintf(
+				"%s: url %q must be a path on this app, starting with one /", handle, c.URL))
+		}
+		if strings.ContainsAny(c.URL, " \t\n") {
+			out = append(out, fmt.Sprintf("%s: url %q carries whitespace", handle, c.URL))
+		}
+	}
+	if c.OwnerBinds != nil {
+		out = append(out, fmt.Sprintf(
+			"%s: an api reading binds the owner through %s in its url, not ownerBinds", handle, ownerSlot))
 	}
 	return out
 }

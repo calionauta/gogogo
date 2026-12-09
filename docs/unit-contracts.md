@@ -139,7 +139,7 @@ flat backend boot (Turso + auth + handlers + queues + workers)
 
 - **Owned:** `internal/server`
 - **Routes:** `/`, `/_ui/demo`, `/_ui/locale`, `/api/ext/invoke`, `/health`, `/sw.js`
-- **Store calls:** `dbgen.CountUnreadInApp`, `dbgen.CountUsers`, `dbgen.DeleteOpReceiptsBatchBefore`, `dbgen.DeleteSecurityEventsBatchBefore`, `dbgen.GetUserByEmail`, `dbgen.SetUserRole`
+- **Store calls:** `dbgen.CountUsers`, `dbgen.DeleteOpReceiptsBatchBefore`, `dbgen.DeleteSecurityEventsBatchBefore`, `dbgen.GetUserByEmail`, `dbgen.SetUserRole`
 - **Note:** Core: cmd/web and cmd/desktop both boot through BootChi/StartChi. attach JetStream, then serve.
 
 ## `shell` — core
@@ -316,7 +316,7 @@ NATS JetStream: cross-instance broadcast + CRUD proxy + leaf nodes
 
 delivery engine: workflows of email/push/chat/sms/delay/digest steps, subscribers and preferences, console
 
-- **Owned:** `cmd/web/notify.go`, `internal/server/notify.go`, `config/notify_env.go`
+- **Owned:** `internal/notifyapi`, `cmd/web/notify.go`, `internal/server/notify.go`, `config/notify_env.go`, `internal/notifyapi/client.go`
 - **Runtime off:** `NOTIFY_ENABLED=false`
 - **Depends on:** dagnats
 - **Why that class:** Removal is manual and small: delete the row and those files, drop the mountNotify/notifyMount pair in internal/server/chi.go, the startNotify/stopNotify calls in cmd/web/main.go and the Notify field in config/types.go. All notify state lives under $DATA_DIR/notify, so the integration leaves no migration behind.
@@ -435,7 +435,6 @@ inbox + durable reminders (DagNats sleep → delivery row)
 
 - **Owned:** `features/notifications`, `internal/server/inbox_badge.go`
 - **Routes:** `/api/notifications/badge`, `/api/notifications/read-all`, `/api/notifications/remind`, `/api/notifications/stream`, `/api/notifications/{id}/read`, `/api/notifications/{id}/unread`, `/notifications`
-- **Store calls:** `dbgen.CountNotificationsByChannelStatus`, `dbgen.CountUnreadInApp`, `dbgen.CreateNotification`, `dbgen.ListNotificationsForOwner`, `dbgen.MarkAllNotificationsRead`, `dbgen.MarkNotificationRead`, `dbgen.MarkNotificationUnread`, `dbgen.SetNotificationStatus`
 - **Depends on:** sounds
 - **Why that class:** Removal is manual: delete this unit, the sidebar entry in internal/ui/modules.go (Pinned), the rail count middleware and the session-stream feed in internal/server/inbox_badge.go plus their r.Use / SetSessionStreamExtras lines in internal/server/chi.go and internal/server/delivery.go, the operator middleware's engine argument in chi.go (the console link reads this handler's Wired), the badge refresh button in internal/ui/inbox.templ and its route in the handler, the reminder definition in internal/dagnats/reminder.go, the reminder-seed and notification-deliver workers plus the onboarding welcome call and the startDagNats argument in cmd/web/dagnats.go. Migration 0015 stays (migrations are append-only; drop the table with a new one if the data must go). The transport seam is the separate `delivery` servant.
 

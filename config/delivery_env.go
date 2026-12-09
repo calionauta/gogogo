@@ -17,11 +17,18 @@ import (
 type DeliveryConfig struct {
 	// Transport is "off", "smtp" or "notify".
 	Transport string
-	// Notify is the external engine's endpoint. URL and APIKey are both
-	// required when Transport is "notify"; Validate fails the boot otherwise.
+	// Notify is the engine's endpoint and credential. With the engine embedded
+	// (the default) both are derived from it, so a deployment sets neither; an
+	// external engine sets URL plus APIKey. Validate fails the boot when no
+	// credential form is present.
 	Notify struct {
-		URL    string
+		URL string
+		// APIKey signs requests to an external engine, out of band.
 		APIKey string
+		// KeyFile is where the embedded engine writes its tenant key on boot.
+		// Read on first send, because the program provisions it after the
+		// features are mounted.
+		KeyFile string
 	}
 }
 
@@ -31,6 +38,16 @@ func (cfg *Config) loadDeliveryEnv() {
 	cfg.Delivery.Transport = strings.ToLower(getEnv("DELIVERY_TRANSPORT", "off"))
 	cfg.Delivery.Notify.URL = getEnv("NOTIFY_URL", "")
 	cfg.Delivery.Notify.APIKey = os.Getenv("NOTIFY_API_KEY")
+	cfg.Delivery.Notify.KeyFile = getEnv("NOTIFY_API_KEY_FILE", "")
+	// With the engine in this process there is no URL to write down: the
+	// transport calls its mount directly (the root hands it over) and the only
+	// thing missing is the tenant key, which the program writes on boot. An
+	// explicit NOTIFY_URL still wins, and is how a deployment reaches a
+	// different engine.
+	if cfg.Delivery.Notify.URL == "" && cfg.Notify.Enabled &&
+		cfg.Delivery.Notify.KeyFile == "" && cfg.Delivery.Notify.APIKey == "" {
+		cfg.Delivery.Notify.KeyFile = cfg.Notify.APIKeyPath
+	}
 }
 
 // Validate fails the boot on a delivery configuration that cannot work. It is
@@ -45,8 +62,11 @@ func (cfg *Config) Validate() error {
 			return errors.New("config: DELIVERY_TRANSPORT=smtp needs SMTP_ADDR and SMTP_FROM")
 		}
 	case "notify":
-		if cfg.Delivery.Notify.URL == "" || cfg.Delivery.Notify.APIKey == "" {
-			return errors.New("config: DELIVERY_TRANSPORT=notify needs NOTIFY_URL and NOTIFY_API_KEY")
+		if cfg.Delivery.Notify.APIKey == "" && cfg.Delivery.Notify.KeyFile == "" {
+			return errors.New("config: DELIVERY_TRANSPORT=notify needs NOTIFY_API_KEY or NOTIFY_API_KEY_FILE")
+		}
+		if cfg.Delivery.Notify.APIKey != "" && cfg.Delivery.Notify.URL == "" {
+			return errors.New("config: DELIVERY_TRANSPORT=notify with NOTIFY_API_KEY needs NOTIFY_URL")
 		}
 	default:
 		return fmt.Errorf("config: DELIVERY_TRANSPORT=%q is not off|smtp|notify", cfg.Delivery.Transport)

@@ -3,7 +3,7 @@
 // The recipe boundary ("a recipe may never own a core object") is only as good
 // as the list it checks against. A hand-maintained list in another package had
 // already drifted twice: it named `magic_links` and `config`, which no migration
-// creates, and it omitted `notes`, `boards`, `notifications` and `op_receipts`,
+// creates, and it omitted `notes`, `boards` and `op_receipts`,
 // which are real — so a recipe could claim those tables and pass.
 //
 // The comparison is exact and bidirectional against a migrated database, because

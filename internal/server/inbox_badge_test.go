@@ -11,11 +11,12 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/calionauta/gogogo/config"
-	notificationshandlers "github.com/calionauta/gogogo/features/notifications/handlers"
+	"github.com/calionauta/gogogo/features/notifications"
 	"github.com/calionauta/gogogo/internal/auth"
 	dbpkg "github.com/calionauta/gogogo/internal/db"
 	dbgen "github.com/calionauta/gogogo/internal/db/sqlcgen"
@@ -105,16 +106,16 @@ func TestInboxBadgeMiddlewareSeedsTheCount(t *testing.T) {
 	if uerr != nil {
 		t.Fatalf("get user: %v", uerr)
 	}
-	if _, cerr := q.CreateNotification(context.Background(), dbgen.CreateNotificationParams{
-		ID: dbschema.NewID(), Owner: u.ID, Workflow: "reminder",
-		TransactionID: "badge:1", Channel: "in_app", Status: "sent",
-		Provider: "local", Subject: "S", Body: "B", Created: dbschema.Now(),
-	}); cerr != nil {
-		t.Fatalf("create notification: %v", cerr)
+	// The count comes from the inbox slice, not from a query here: this
+	// middleware only decides who pays for it and where it lands.
+	unread := func(_ context.Context, owner string) (int, error) {
+		if owner != u.ID {
+			return 0, nil
+		}
+		return 1, nil
 	}
-
 	var got int
-	mw := inboxBadgeMiddleware(a, q)
+	mw := inboxBadgeMiddleware(a, unread)
 	h := mw(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		got = ui.InboxUnread(r.Context())
 	}))
@@ -264,27 +265,32 @@ func openSessionFeed(t *testing.T, base string, cookie *http.Cookie) (<-chan ses
 	return frames, first
 }
 
-// TestSessionStreamPushesUnreadFromTheInboxBus is the end-to-end proof of the
-// rail badge's live path: the leader stream opens with the current count, and
-// a delivery through the notifications bus pushes a new frame (the same frame
-// session.js fans out to every tab). It also proves BootChi wires the feed —
-// without SetSessionStreamExtras the frame never carries unread.
+// TestSessionStreamPushesUnreadFromTheInboxBus is the live path's proof: the
+// opening frame carries the slice's count, and an inbox event pushes a new one
+// (the frame session.js fans out to every tab). The count is read through the
+// ref at request time, so a boot without the engine still exercises the path.
 func TestSessionStreamPushesUnreadFromTheInboxBus(t *testing.T) {
 	base, cookie, stack := bootUnreadApp(t)
+	var unread atomic.Int64
+	stack.inboxRef.Unread = func(context.Context, string) (int, error) { return int(unread.Load()), nil }
+	bus, ok := stack.inboxRef.Bus.(*notifications.Bus)
+	if !ok {
+		t.Fatalf("inbox bus = %T, want the notifications bus", stack.inboxRef.Bus)
+	}
+
 	frames, first := openSessionFeed(t, base, cookie)
 	if first.Type != "session" || !first.Authed || first.Unread == nil {
 		t.Fatalf("opening frame = %+v, want {session true unread set}", first)
+	}
+	if *first.Unread != 0 {
+		t.Fatalf("opening unread = %d, want 0", *first.Unread)
 	}
 
 	admin, uerr := stack.queries.GetUserByEmail(context.Background(), demo.Email)
 	if uerr != nil {
 		t.Fatalf("demo admin: %v", uerr)
 	}
-	if derr := stack.NotificationsHandler.Deliver(context.Background(), notificationshandlers.Delivery{
-		Owner: admin.ID, TransactionID: "session-stream:1", Workflow: "reminder",
-		Subject: "Rail badge", Body: "Pushed over the leader stream",
-	}); derr != nil {
-		t.Fatalf("deliver: %v", derr)
-	}
-	awaitUnread(t, frames, *first.Unread+1)
+	unread.Store(1)
+	bus.Publish(notifications.Event{Owner: admin.ID})
+	awaitUnread(t, frames, 1)
 }

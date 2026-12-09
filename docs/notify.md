@@ -8,7 +8,7 @@ owns, which grants it storage and its own credentials — so there is no second
 process, no second engine and no extra port.
 
 The **inbound** half stays gogogo's: the local inbox
-([Notifications](notifications.md)) owns `in_app` and the delivery row. notify
+([Notifications](notifications.md)) owns the page, the stream and the reminder; the messages and their read flags are notify’s. notify
 is an engine behind the [delivery seam](#the-delivery-seam), never a second
 owner of the inbox.
 
@@ -40,6 +40,7 @@ warning, because a program without an engine has nothing to attach to.
 | `NOTIFY_MASTER_KEY_HEX` | unset | 64 hex chars; wins over the key file below |
 | `NOTIFY_MASTER_KEY_FILE` | `$DATA_DIR/notify/master.key` | Generated on first boot, mode 0600 |
 | `NOTIFY_SEED` | `$DATA_DIR/notify/notify.seed` | notify's NKey seed, created on first start |
+| `NOTIFY_API_KEY_FILE` | `$DATA_DIR/notify/api.key` | The app's own tenant key, written on first boot; the delivery transport signs with it and the console broker exchanges it for a session |
 | `NOTIFY_CONSOLE_URL` | `/console/` | What the console links to for the engine console |
 
 Everything lives under `DATA_DIR`, so a backup of the data directory carries
@@ -52,9 +53,14 @@ middleware (security headers, CSP nonce, rate limit, same-origin guard) applies.
 Inside it:
 
 - **`/notify/console/`** rides the same operator fence as the engine console:
-  session + `ADMIN_EMAILS` + the admin role, with notify's own sign-in behind it.
-  The demo seed publishes `demo1`'s password, so "is an admin" is not an
-  operator identity on its own.
+  session + `ADMIN_EMAILS` + the admin role. The demo seed publishes `demo1`'s
+  password, so "is an admin" is not an operator identity on its own.
+  **The console's login page is brokered**: an operator who already proved who
+  they are to gogogo is never asked for the tenant key. The app reads
+  `$DATA_DIR/notify/api.key`, runs notify's own double-submit handshake in
+  process and replays the resulting session cookie, so the page a browser would
+  have to fill in is never the one it lands on. A broker failure answers 503,
+  not the form, because the form is the dead end this exists to remove.
 - **Everything else** is authenticated by notify's own API keys
   (`Authorization: ApiKey <key>`). The session fence does not apply there
   because the caller is a server-side delivery client, not a browser. Without a
@@ -95,6 +101,19 @@ upstream — if the file is lost, create a new key in the console.
 `in_app` is never delivered through notify. The inbox row is gogogo's record of
 "the user was told"; a provider that also wrote `in_app` would give the template
 two owners for one message, which is the failure this split exists to prevent.
+
+## What the app calls
+
+Four calls, all against the mount in this process and all signed with the tenant
+key. The shapes below were read off the running program and are pinned by
+`TestNotifyFeedCallsMatchTheEngine`, which boots it:
+
+| Call | Path | Shape |
+|---|---|---|
+| feed | `GET /v1/notifications?subscriberId=…` | envelope `{items, totalCount}` |
+| messages | `GET /v1/notifications/{id}/messages` | a **bare array**, not an envelope |
+| count | `GET /v1/messages/count?subscriberId=…` | `{count}` — what the badge shows |
+| mark | `POST /v1/messages/{id}/{seen\|read\|archived}` | body carries `subscriberId` |
 
 ## Removing it
 

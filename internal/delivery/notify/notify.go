@@ -1,118 +1,114 @@
-// Delivery transport: notify (an external delivery engine).
-//
-// notify carries the channel, not the inbox: the app writes its own in_app
-// rows, and this adapter only triggers an e-mail workflow. The engine's
-// contract is `POST /v1/events/trigger` with an API key, a subscriber id and a
-// transaction id — the same transaction id the app uses, so a retried send is
-// deduped on both sides.
-//
-// The workflow this adapter targets must exist in notify with the trigger
-// identifier below and one `email` step rendering `{{payload.subject}}` and
-// `{{payload.body}}`:
-//
-//	name: "gogogo-delivery"
-//
-// docs/notifications.md records that setup.
+// Package notify is the delivery transport that hands a message to the notify
+// engine. The engine itself lives in cmd/web (it is a dagnats program); this
+// package only knows the two calls a send needs.
 package notify
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
-	"strings"
-	"time"
+	"sync"
 
 	"github.com/calionauta/gogogo/internal/delivery"
+	"github.com/calionauta/gogogo/internal/notifyapi"
 )
 
 // TriggerName is the workflow's triggerIdentifier in notify. It is a constant
 // rather than a setting: a configurable name would fail at the first send
 // instead of at review time.
-const TriggerName = "gogogo-delivery"
+const TriggerName = "gogogo-email"
 
-// errBodyLimit caps the provider error text kept in a row.
-const errBodyLimit = 300
+// deliverySteps are the steps this workflow carries: the one channel the router
+// registered this sender for. The inbox is NOT here — it has its own workflow
+// and its own owner (features/notifications), because a step that writes the
+// inbox and a table that writes it too were two writers of one truth.
+var deliverySteps = []notifyapi.Step{step("email", "email")}
+
+// step renders the app's message as the workflow's own variables, so the
+// definitions differ only in the channel they name.
+func step(id, typ string) notifyapi.Step {
+	return notifyapi.Step{StepID: id, Type: typ, ControlValues: map[string]any{
+		"subject": "{{payload.subject}}",
+		"body":    "{{payload.body}}",
+	}}
+}
 
 // Client is the notify transport.
 type Client struct {
-	baseURL string
-	apiKey  string
-	http    *http.Client
+	api *notifyapi.Client
+	// mu guards ensured. The flag is set only after a successful create: a
+	// failure (a tenant key that is not written yet, say) must be retried by the
+	// next send rather than cached into permanence.
+	mu      sync.Mutex
+	ensured bool
 }
 
-// New builds the adapter. A missing URL or key is a wiring error: config
-// validation already refused that boot, so panicking keeps the failure at the
-// composition root instead of inside a delivery.
+// New signs with an explicit key, for an external deployment.
 func New(baseURL, apiKey string) *Client {
-	if baseURL == "" || apiKey == "" {
-		panic("notify: New with empty URL or API key")
-	}
-	if !strings.HasPrefix(baseURL, "http://") && !strings.HasPrefix(baseURL, "https://") {
-		baseURL = "http://" + baseURL
-	}
-	return &Client{
-		baseURL: strings.TrimRight(baseURL, "/"),
-		apiKey:  apiKey,
-		http:    &http.Client{Timeout: 10 * time.Second},
-	}
+	return &Client{api: notifyapi.New(baseURL, apiKey)}
+}
+
+// NewEmbedded speaks to the engine's mount in this process, signed with the
+// tenant key the engine provisions on boot.
+func NewEmbedded(h http.Handler, keyPath string) *Client {
+	return &Client{api: notifyapi.NewInProcess(h, notifyapi.MountPath, keyPath)}
 }
 
 // Name returns the provider name recorded on the delivery row.
 func (c *Client) Name() string { return "notify" }
 
-// triggerRequest is the documented /v1/events/trigger body.
-type triggerRequest struct {
-	Name string `json:"name"`
-	To   struct {
-		SubscriberID string `json:"subscriberId"`
-		Email        string `json:"email,omitempty"`
-	} `json:"to"`
-	Payload struct {
-		Subject string `json:"subject"`
-		Body    string `json:"body"`
-	} `json:"payload"`
-	TransactionID string `json:"transactionId,omitempty"`
+// Send makes sure the subscriber and the workflow exist, then triggers one run.
+//
+// A 2xx means the run was accepted, not that the message arrived: notify
+// delivers asynchronously, which is why the app's row says `sent` for
+// acceptance and leaves the engine's own run records as the deeper evidence.
+func (c *Client) Send(ctx context.Context, m delivery.Message) (delivery.Receipt, error) {
+	if err := c.ensureWorkflow(ctx); err != nil {
+		return receipt(delivery.StatusError, err), err
+	}
+	if err := c.api.EnsureSubscriber(ctx, notifyapi.Subscriber{
+		SubscriberID: m.RecipientID,
+		Email:        m.To,
+	}); err != nil {
+		return receipt(delivery.StatusError, err), err
+	}
+	tr := notifyapi.Trigger{Name: TriggerName, TransactionID: m.TransactionID}
+	tr.To.SubscriberID = m.RecipientID
+	tr.To.Email = m.To
+	tr.Payload = map[string]any{"subject": m.Subject, "body": m.Body}
+	if err := c.api.TriggerEvent(ctx, tr); err != nil {
+		return receipt(delivery.StatusError, err), err
+	}
+	return receipt(delivery.StatusSent, nil), nil
 }
 
-// Send triggers the e-mail workflow. A 2xx means the run was accepted, not that
-// the mail arrived — notify delivers asynchronously, which is why the app's row
-// says `sent` for acceptance and leaves the provider's own delivery records as
-// the deeper evidence.
-func (c *Client) Send(ctx context.Context, m delivery.Message) (delivery.Receipt, error) {
-	var body triggerRequest
-	body.Name = TriggerName
-	body.To.SubscriberID = m.RecipientID
-	body.To.Email = m.To
-	body.Payload.Subject = m.Subject
-	body.Payload.Body = m.Body
-	body.TransactionID = m.TransactionID
+// ensureWorkflow creates the app's workflow once per client.
+//
+// The create runs outside the lock: two concurrent first sends may both create,
+// and notify answers the loser with the duplicate outcome EnsureWorkflow already
+// treats as success. Holding the mutex across the call would serialize every
+// send behind one HTTP round trip for no gain.
+func (c *Client) ensureWorkflow(ctx context.Context) error {
+	c.mu.Lock()
+	ensured := c.ensured
+	c.mu.Unlock()
+	if ensured {
+		return nil
+	}
+	if err := c.api.EnsureWorkflow(ctx, notifyapi.Workflow{
+		Name:              TriggerName,
+		TriggerIdentifier: TriggerName,
+		Steps:             deliverySteps,
+	}); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.ensured = true
+	c.mu.Unlock()
+	return nil
+}
 
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return delivery.Receipt{Provider: c.Name(), Status: delivery.StatusError, Err: err}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.baseURL+"/v1/events/trigger", bytes.NewReader(raw))
-	if err != nil {
-		return delivery.Receipt{Provider: c.Name(), Status: delivery.StatusError, Err: err}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "ApiKey "+c.apiKey)
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return delivery.Receipt{Provider: c.Name(), Status: delivery.StatusError, Err: err}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
-		return delivery.Receipt{Provider: c.Name(), Status: delivery.StatusSent}, nil
-	}
-	// The body carries notify's error list; keep it short so a long traceback
-	// never lands in a database row.
-	msg, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyLimit))
-	statusErr := fmt.Errorf("notify: trigger status %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
-	return delivery.Receipt{Provider: c.Name(), Status: delivery.StatusError, Err: statusErr}, statusErr
+// receipt mirrors a provider answer in the row vocabulary, so the feature
+// records it without translating.
+func receipt(status string, err error) delivery.Receipt {
+	return delivery.Receipt{Provider: "notify", Status: status, Err: err}
 }

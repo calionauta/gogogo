@@ -26,10 +26,6 @@ func samplePageData() components.PageData {
 	return components.PageData{
 		Wired:    true,
 		Channels: []components.ChannelOption{{Channel: "email", Label: "Also send by e-mail"}},
-		Deliveries: []components.DeliveryCount{
-			{Channel: "in_app", Status: "sent", Count: 3},
-			{Channel: "email", Status: "skipped", Count: 1},
-		},
 	}
 }
 
@@ -58,10 +54,10 @@ func TestInboxOffersBothPanelSections(t *testing.T) {
 	}
 }
 
-// TestInboxStatePanelShowsDeliveryEvidence pins what the panel is FOR: the
-// pipeline (engine, channels) and the per-channel delivery rows the inbox list
-// deliberately hides. A panel that only repeated the list would be decoration.
-func TestInboxStatePanelShowsDeliveryEvidence(t *testing.T) {
+// TestInboxStatePanelShowsThePipeline pins what the panel is FOR: who stores
+// the message and what channels exist. The per-channel delivery accounting is
+// the engine's console now, so a panel that promised it would lie.
+func TestInboxStatePanelShowsThePipeline(t *testing.T) {
 	t.Parallel()
 	html := renderPage(context.Background(), t, true, samplePageData())
 	for _, want := range []string{
@@ -69,13 +65,14 @@ func TestInboxStatePanelShowsDeliveryEvidence(t *testing.T) {
 		"Delivery pipeline",
 		"wired",
 		"in-app, email",
-		"In-app · sent",
-		"Email · skipped",
 		"Turso",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("state/stack panel missing %q", want)
 		}
+	}
+	if strings.Contains(html, "Delivery rows") {
+		t.Error("the panel still claims the per-channel accounting")
 	}
 }
 
@@ -174,5 +171,26 @@ func TestInboxDagNatsLinkIsOperatorOnly(t *testing.T) {
 	operator := renderPage(ui.WithOperator(context.Background(), true), t, false, samplePageData())
 	if !strings.Contains(operator, `href="/dagnats/"`) {
 		t.Error("an operator page does not link the DagNats console")
+	}
+}
+
+// TestInboxKeepsItsTitleWhenTheEngineIsOff pins the shape the browser smoke
+// depends on: the patch target, its title and the count stay even when the
+// engine that stores the messages is not running — an element that disappears
+// is worse than one that says why it is empty.
+func TestInboxKeepsItsTitleWhenTheEngineIsOff(t *testing.T) {
+	t.Parallel()
+	data := samplePageData()
+	data.EngineDown = true
+	html := renderPage(context.Background(), t, true, data)
+	for _, want := range []string{`id="inbox"`, `class="ui-title"`, "indicator-item", "engine is not running"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("engine-off inbox missing %q", want)
+		}
+	}
+	for _, gone := range []string{`role="tablist"`, "Mark all read"} {
+		if strings.Contains(html, gone) {
+			t.Errorf("engine-off inbox still renders %q", gone)
+		}
 	}
 }

@@ -226,6 +226,7 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 	// up with two rosters that disagree about the same tab. It is federated
 	// across instances in AttachPresenceFederation once NATS exists.
 	federated := bootPresence(hub)
+	notifyMount := &NotifyMount{} // the handler arrives from cmd/web once the engine is up
 	// One argument per line: a trim drops its features' lines, nothing else.
 	mux := buildChiMux(a,
 		register.Deps{
@@ -234,8 +235,9 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 			OnShutdown: onShutdown, Slots: slots, SQLDB: sqlDB,
 			Collab:  collab.Handoff{Persister: persister, Docs: docs, Presence: federated},
 			TodoRef: todoRef, InboxRef: inboxRef,
-			ChatRef: chatRef, CreditsRef: creditsRef,
+			ChatRef: chatRef, CreditsRef: creditsRef, APIRef: &register.APIRef{},
 			Panels:  &panels,
+			Notify:  notifyMount,
 			Enabled: recipeEnabledSwitch(bootCtx, cfg, queries),
 			Events:  bus,
 		},
@@ -275,15 +277,12 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 	// Console rides the same mount-after-composition rule: the engine listener
 	// is loopback-only, so browsers reach it only through here.
 	mountConsoleProxy(mux, a, cfg)
-	// notify is an embedded dagnats program: the mount is composed here, the
-	// handler arrives from cmd/web once the engine it attaches to is up.
-	notifyMount := &NotifyMount{}
 	mountNotify(mux, a, cfg, notifyMount)
 	mountGraph(mux, a, cfg, roomHost)
 	// Runtime dashboard: opt-in, operator-only, mounted before applyRBAC (internal/server/perf.go).
 	perfH := bootPerf(mux, a, cfg, &shutdown)
 	// Inbox bus feed (the inbox itself mounted via the seam).
-	mountInbox(a, queries, inboxRef)
+	mountInbox(a, inboxRef)
 	notificationsH := &inboxHandle{ref: inboxRef}
 
 	// RBAC is wired, not optional plumbing: one enforcer built here and the
@@ -297,7 +296,8 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 	}
 	mux.invokeOut = handler // invoke re-serves THROUGH this handler (see extinvoke.go)
 	// The edge wrappers sit above RBAC on purpose: a 403 and a router 404 carry the same headers.
-	handler = rateLimit(cfg.RateLimitRPM, shellMiddleware(cfg, a, queries, notificationsH, shellNav(slots), handler))
+	handler = rateLimit(cfg.RateLimitRPM, shellMiddleware(cfg, a,
+		inboxCount(inboxRef), notificationsH, shellNav(slots), handler))
 	// Inside the edge wrappers (headers/log still apply) and outside the router: every route is gated.
 	handler = applyLicenseGate(cfg, licStore, handler)
 	handler = applyI18N(cfg, mux.recipes.TranslationSets(), handler)

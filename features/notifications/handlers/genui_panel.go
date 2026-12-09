@@ -11,8 +11,8 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/calionauta/gogogo/features/notifications"
 	notificationscomp "github.com/calionauta/gogogo/features/notifications/components"
-	dbgen "github.com/calionauta/gogogo/internal/db/sqlcgen"
 
 	"github.com/calionauta/gogogo/internal/prompts"
 )
@@ -26,16 +26,16 @@ const propScope = "scope"
 
 // InboxPanel is the app's own inbox_list panel.
 type InboxPanel struct {
-	Q *dbgen.Queries
+	Inbox notifications.Inbox
 }
 
-// NewInboxPanel builds the provider. Nil queries is a wiring bug, not a
-// degradation: the notifications handler that owns them panics on nil too.
-func NewInboxPanel(q *dbgen.Queries) *InboxPanel {
-	if q == nil {
-		panic("notifications: NewInboxPanel with nil queries")
+// NewInboxPanel builds the provider. A nil inbox is a wiring bug, not a
+// degradation: the handler that owns the page panics on nil too.
+func NewInboxPanel(inbox notifications.Inbox) *InboxPanel {
+	if inbox == nil {
+		panic("notifications: NewInboxPanel with nil inbox")
 	}
-	return &InboxPanel{Q: q}
+	return &InboxPanel{Inbox: inbox}
 }
 
 // Component implements comp.PanelProvider.
@@ -55,38 +55,35 @@ func (p *InboxPanel) Aliases() []string { return []string{"inbox", "reminders", 
 // Writable implements comp.PanelProvider: the model picks the scope only.
 func (p *InboxPanel) Writable() []string { return []string{propScope} }
 
-// Fill implements comp.PanelProvider. The list is strictly owner-scoped
-// (ListNotificationsForOwner) — nobody else's reminders are ever visible.
+// Fill implements comp.PanelProvider. The list is strictly owner-scoped: the
+// engine is asked for one subscriber's feed, so nobody else's is visible.
 func (p *InboxPanel) Fill(ctx context.Context, owner string, props map[string]any) (map[string]any, error) {
 	scope, _ := props[propScope].(string)
 	if scope != scopeUnread && scope != scopeAll {
 		return nil, fmt.Errorf("inbox panel: scope %q is not one of [unread all]", scope)
 	}
-	rows, err := p.Q.ListNotificationsForOwner(ctx, dbgen.ListNotificationsForOwnerParams{
-		Owner: owner, Limit: listLimit,
-	})
+	items, err := p.Inbox.List(ctx, owner, listLimit)
 	if err != nil {
 		return nil, fmt.Errorf("notifications: list for genui panel: %w", err)
 	}
-	unread, err := p.Q.CountUnreadInApp(ctx, owner)
+	unread, err := p.Inbox.Unread(ctx, owner)
 	if err != nil {
 		return nil, fmt.Errorf("notifications: count for genui panel: %w", err)
 	}
-	items := make([]notificationscomp.Item, 0, len(rows))
-	for _, row := range rows {
-		isUnread := !row.ReadAt.Valid
-		if scope == scopeUnread && !isUnread {
+	rows := make([]notificationscomp.Item, 0, len(items))
+	for _, it := range items {
+		if scope == scopeUnread && !it.Unread {
 			continue
 		}
-		items = append(items, notificationscomp.Item{
-			ID:      row.ID,
-			Subject: row.Subject,
-			Body:    row.Body,
-			When:    friendlyTime(row.Created),
-			Unread:  isUnread,
+		rows = append(rows, notificationscomp.Item{
+			ID:      it.ID,
+			Subject: it.Subject,
+			Body:    it.Body,
+			When:    it.When,
+			Unread:  it.Unread,
 		})
 	}
-	data := notificationscomp.PageData{Items: items, Unread: int(unread), Wired: true}
+	data := notificationscomp.PageData{Items: rows, Unread: unread, Wired: true}
 	return map[string]any{propScope: scope, "data": data}, nil
 }
 

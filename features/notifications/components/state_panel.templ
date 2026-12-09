@@ -12,7 +12,6 @@
 package components
 
 import (
-	"strconv"
 	"strings"
 	"github.com/calionauta/gogogo/internal/i18n"
 )
@@ -37,18 +36,7 @@ templ StatePanel(data PageData) {
 			@stateRow("Durable engine", engineWord(data.Wired), engineTone(data.Wired),
 				"DagNats owns the sleep step: a restart between schedule and delivery resumes the run")
 			@stateRow("Channels", channelWord(data.Channels), channelTone(data.Channels),
-				"in-app is always written; an external channel appears only when its transport is configured and the account has an address")
-		</section>
-		<section aria-label="Delivery rows" class="mt-4">
-			<h3 class="text-xs font-semibold uppercase tracking-wide text-base-content/50 mb-1">{ i18n.T(ctx, "notifications.deliveries", nil) }</h3>
-			if len(data.Deliveries) == 0 {
-				<p class="text-sm text-base-content/70">{ i18n.T(ctx, "notifications.noDelivery", nil) }</p>
-			} else {
-				for _, d := range data.Deliveries {
-					@stateRow(deliveryLabel(d), strconv.Itoa(d.Count), deliveryTone(d.Status),
-						"one row per channel and attempt; a retried step dedupes on the transaction id")
-				}
-			}
+				"the engine stores the in-app message; an external channel appears only when its transport is configured and the account has an address")
 		</section>
 	</div>
 }
@@ -83,36 +71,4 @@ func channelTone(channels []ChannelOption) string {
 		return "status-info"
 	}
 	return "status-success"
-}
-
-// deliveryLabel spells a bucket the way a person reads it: the channel first
-// (in_app -> In-app), then the outcome.
-func deliveryLabel(d DeliveryCount) string {
-	channel := strings.ReplaceAll(d.Channel, "_", "-")
-	if channel != "" {
-		channel = strings.ToUpper(channel[:1]) + channel[1:]
-	}
-	status := d.Status
-	if status == "" {
-		status = "unknown"
-	}
-	return channel + " · " + status
-}
-
-// deliveryTone maps a row status to the dot colour. "sent" is the only success;
-// a skip or a throttle is a record of a delivery that did not happen, so it is
-// a warning rather than an error.
-func deliveryTone(status string) string {
-	switch status {
-	case "sent":
-		return "status-success"
-	case "error":
-		return "status-error"
-	case "skipped", "throttled":
-		return "status-warning"
-	case "pending":
-		return "status-info"
-	default:
-		return "status-neutral"
-	}
 }
