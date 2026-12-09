@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/calionauta/gogogo/internal/delivery"
 	"github.com/calionauta/gogogo/internal/delivery/notify"
@@ -166,4 +169,25 @@ func waitForUnread(t *testing.T, client *notifyapi.Client, subscriberID string, 
 		time.Sleep(100 * time.Millisecond) // waits on the engine's run, not on a caller
 	}
 	t.Fatalf("unread count for %q = %d after %s, want %d", subscriberID, last, deadline, want)
+}
+
+// The remind endpoint reads the feed from inside a POST, which is the shape the
+// page never shows: same client, same URL, a caller method the engine's router
+// must not inherit.
+func TestNotifyFeedReadsFromInsideAPost(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots the notify engine")
+	}
+	cfg, _, mount := notifyHarness(t)
+	keyPath := filepath.Join(filepath.Dir(cfg.Notify.DBPath), "api.key")
+	client := notifyapi.NewInProcess(mount, notifyapi.MountPath, keyPath)
+
+	rctx := chi.NewRouteContext()
+	rctx.RouteMethod = http.MethodPost
+	rctx.RoutePath = "/api/notifications/remind"
+	ctx := context.WithValue(context.Background(), chi.RouteCtxKey, rctx)
+
+	if _, err := client.Notifications(ctx, "ada", 20); err != nil {
+		t.Fatalf("read from inside a POST: %v", err)
+	}
 }
