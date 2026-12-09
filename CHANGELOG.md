@@ -15,6 +15,23 @@ merge commit and the branch commit. The `github` type takes its entries from the
 Pull Requests API instead (one entry per PR), which is why v0.43.0–v0.50.0 have
 no duplicates; `default` parsed raw commits and reintroduced them in 0.51.0.
 
+## 0.74.0 (2026-12-09)
+
+## What's Changed
+* fix: count every OpKind, and stop ./... from hiding lint findings by @calionauta in https://github.com/calionauta/gogogo/pull/480
+* chore(ci): bump the actions group with 2 updates by @dependabot[bot] in https://github.com/calionauta/gogogo/pull/481
+* docs(agents): remove the code-navigation skill (it does not exist) by @calionauta in https://github.com/calionauta/gogogo/pull/483
+* chore(deps): Wails v3.1.0, MyGo v1.0.0-beta.6, and notice a new Go minor by @calionauta in https://github.com/calionauta/gogogo/pull/485
+* chore(skills): bump vendored daisyui vocabulary to d3f600bb57b9 by @github-actions[bot] in https://github.com/calionauta/gogogo/pull/479
+* chore(skills): bump vendored stelow coding standards to dee1ac4eed24 by @github-actions[bot] in https://github.com/calionauta/gogogo/pull/482
+* fix(gate): govulncheck spends its own cgroup, not the co-tenant daemon's by @calionauta in https://github.com/calionauta/gogogo/pull/488
+* feat(notify): run notify as a program of the embedded engine by @calionauta in https://github.com/calionauta/gogogo/pull/490
+* feat(notify): console entry, delivery proof, and the store/disk knobs by @calionauta in https://github.com/calionauta/gogogo/pull/489
+* chore(skills): bump vendored stelow coding standards to af807dc020ea by @github-actions[bot] in https://github.com/calionauta/gogogo/pull/487
+
+
+**Full Changelog**: https://github.com/calionauta/gogogo/compare/v0.73.0...v0.74.0
+
 ## 0.73.0 (2026-11-24)
 
 ## What's Changed
