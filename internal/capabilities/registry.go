@@ -190,6 +190,31 @@ var baseUnits = []Capability{
 			"truth).",
 	},
 	{
+		ID:   "notify",
+		Kind: KindServant,
+		Summary: "delivery engine: workflows of email/push/chat/sms/delay/digest steps, " +
+			"subscribers and preferences, console",
+		RuntimeOff: "NOTIFY_ENABLED=false",
+		DependsOn:  []string{"dagnats"},
+		Files: []string{
+			// notify runs as a dagnats PROGRAM, so it leaves with the engine
+			// above; these three files are the whole wiring.
+			"cmd/web/notify.go",
+			"internal/server/notify.go",
+			"config/notify_env.go",
+		},
+		Reason: "Removal is manual and small: delete the row and the three files, " +
+			"drop the mountNotify/notifyMount pair in internal/server/chi.go, the " +
+			"startNotify/stopNotify calls in cmd/web/main.go and the Notify field in " +
+			"config/types.go. All notify state lives under $DATA_DIR/notify, so the " +
+			"integration leaves no migration behind.",
+		Note: "It is an engine, not an inbox: in_app is written by the " +
+			"notifications feature, and outbound delivery stays behind the " +
+			"delivery seam, so turning notify off still leaves a working app. " +
+			"/notify/console/ is fenced like the engine console; /notify/v1/ " +
+			"authenticates with notify's own API keys.",
+	},
+	{
 		ID:         "llm",
 		Kind:       KindServant,
 		Summary:    "GoAI LLM client behind an injectable interface",

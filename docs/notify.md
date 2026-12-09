@@ -1,0 +1,138 @@
+# notify: the delivery engine, embedded
+
+notify is the template's **outbound** half: workflows of `email`, `push`,
+`chat`, `sms`, `delay`, `digest` and `http_request` steps, subscribers with
+per-channel preferences, and a console. It runs inside this binary as a
+[DagNats program](dagnats.md) — it registers with the engine the binary already
+owns, which grants it storage and its own credentials — so there is no second
+process, no second engine and no extra port.
+
+The **inbound** half stays gogogo's: the local inbox
+([Notifications](notifications.md)) owns `in_app` and the delivery row. notify
+is an engine behind the [delivery seam](#the-delivery-seam), never a second
+owner of the inbox.
+
+Pinned: notify v0.0.0-20261208180757-8d8becc42efd (go.mod — no tags upstream
+yet). `bin/check-notify-pin.sh` fails when this page and go.mod drift.
+
+## What ships
+
+| Surface | Where | Who it is for |
+|---|---|---|
+| Console | `/notify/console/` | Operators: workflows, subscribers, runs, credentials |
+| API | `/notify/v1/...` | A machine holding one of notify's API keys |
+| Health | `/notify/readyz`, `/notify/metrics` | Operators, scrapers |
+| Program | inside the process | The engine it registers with |
+
+`NOTIFY_ENABLED` (default **on**) is the switch. Off, the paths answer 404 and
+nothing is started; with `DAGNATS_ENABLED=false` notify stays off too, with a
+warning, because a program without an engine has nothing to attach to.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NOTIFY_ENABLED` | `true` | Start the program and mount `/notify` |
+| `NOTIFY_DB` | `$DATA_DIR/notify/notify.db` | notify's own SQLite file |
+| `NOTIFY_MASTER_KEY_HEX` | unset | 64 hex chars; wins over the key file below |
+| `NOTIFY_MASTER_KEY_FILE` | `$DATA_DIR/notify/master.key` | Generated on first boot, mode 0600 |
+| `NOTIFY_SEED` | `$DATA_DIR/notify/notify.seed` | notify's NKey seed, created on first start |
+| `NOTIFY_CONSOLE_URL` | `/console/` | What the console links to for the engine console |
+
+Everything lives under `DATA_DIR`, so a backup of the data directory carries
+notify's database, key and seed together.
+
+## Two fences, because it serves two clients
+
+The mount is composed on the router, like every other route, so the edge
+middleware (security headers, CSP nonce, rate limit, same-origin guard) applies.
+Inside it:
+
+- **`/notify/console/`** rides the same operator fence as the engine console:
+  session + `ADMIN_EMAILS` + the admin role, with notify's own sign-in behind it.
+  The demo seed publishes `demo1`'s password, so "is an admin" is not an
+  operator identity on its own.
+- **Everything else** is authenticated by notify's own API keys
+  (`Authorization: ApiKey <key>`). The session fence does not apply there
+  because the caller is a server-side delivery client, not a browser. Without a
+  key those paths answer 401.
+
+`/notify` on its own redirects to `/notify/`.
+
+The RBAC policy carries the same split (`internal/rbac/casbin/policy.csv` and
+`publicRoutes` in `internal/rbac/policy_intent.go`): `/notify`, `/notify/readyz`,
+`/notify/metrics` and `/notify/v1/*` are anonymous at gogogo's layer because
+notify authenticates them itself; the console stays on `p, admin, /*, .*`.
+Without those rows the session gate answered notify's own health check with
+`sign-in required`, which is how the first boot of this feature failed.
+
+**The console costs one CSP relaxation.** notify's console bootstraps with an
+INLINE `<script type="module">` importing its assets (`internal/console/templates/layout.html`)
+and has no nonce concept. Under the strict `script-src 'self' 'nonce-…'` the page
+renders and never runs, so `cspPolicyFor` (`internal/server/edge.go`) emits
+`script-src 'self' 'unsafe-inline'` for `/notify/console` and its subtree — exact
+paths, not a prefix, so `/notify/consoleish` keeps the strict policy. Every other
+header is unchanged and the subtree is operator-only. A nonce-aware console
+upstream would let this go.
+
+## The delivery seam
+
+`DELIVERY_TRANSPORT` stays the seam's switch, and notify can back it:
+
+```sh
+NOTIFY_URL=http://127.0.0.1:3005/notify
+NOTIFY_API_KEY=$(cat "$DATA_DIR/notify/api.key")
+```
+
+The key file is written on the first boot that provisions a tenant: the app
+makes itself notify's first tenant (`EnsureTenant`, idempotent), so a fresh
+clone needs no CLI bootstrap step. The key is shown once and stored hashed
+upstream — if the file is lost, create a new key in the console.
+
+`in_app` is never delivered through notify. The inbox row is gogogo's record of
+"the user was told"; a provider that also wrote `in_app` would give the template
+two owners for one message, which is the failure this split exists to prevent.
+
+## Removing it
+
+`NOTIFY_ENABLED=false` is the runtime path. Deletion is small and leaves no
+migration behind, because notify's state is files under `$DATA_DIR/notify`:
+delete `cmd/web/notify.go`, `internal/server/notify.go`, `config/notify_env.go`,
+the `notify` row in `internal/capabilities`, the `mountNotify`/`NotifyMount`
+pair in `internal/server/chi.go`, the `startNotify`/`stopNotify` calls in
+`cmd/web/main.go` and the `Notify` field in `config/types.go`. See the
+capability row for the authoritative list.
+
+## Cost, measured
+
+Measured on the pinned versions (arm64, Go 1.27.4), same commit, `./cmd/web`
+built twice:
+
+| Build | Without notify | With notify | Delta |
+|---|---|---|---|
+| `go build` (default) | 136.5 MB | 178.9 MB | **+42.4 MB** |
+| `-s -w -trimpath` (what `deploy/Dockerfile.prod` ships) | 102.5 MB | 131.1 MB | **+28.6 MB (+28%)** |
+
+28 modules enter `go.mod`, but the *code* is a small part of that: notify 1.75 MB,
+ncruces 2.77 MB, the two model SDKs 2.20 MB, minio 0.59 MB, parquet 0.52 MB —
+about **8 MB of linked non-stdlib code**. The rest of the growth is Go's own
+`.gopclntab`/`.dynsym`/debug sections, which `-s -w` only partly removes. Most
+transitive modules (go-geom, msgp, go-smtp, webpush) never survive the linker.
+A standalone stub of the same graph is 43 MB, 32 MB of which is Go's FIPS DRBG
+blob that every binary already carries.
+
+Two costs stay real:
+
+- **A second SQLite engine.** notify opens its own file with ncruces, the
+  driver `cmd/gui` and mobile already link; `cmd/web` reaches it through notify.
+  Two files, two engines, one writer each — deliberate, because the two schemas
+  collide on `schema_migrations` and `notifications`.
+- **JetStream budget.** notify's grant reserves a share of the engine's store.
+  With `dagnatsMaxStore` at its default the store is sized for the app alone;
+  raise `DAGNATS_MAX_STORE_BYTES` if the app needs more streams of its own.
+
+## Trust
+
+Upstream is explicit that program permissions are guardrails against mistakes,
+not an isolation boundary: a program can still write arbitrary data into the
+account through JetStream reply reflection (dagnats#909). notify is a trusted
+in-process component here — the same trust the engine already has — and it does
+not become a place to run untrusted third-party code.

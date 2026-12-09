@@ -57,6 +57,14 @@ var publicRoutes = map[string]bool{
 	// policy; naming it here is what makes the coverage gate agree, and it
 	// is mounted by a CONSTANT path, so the source scan cannot see it.
 	"/api/security/csp-report": true,
+	// The embedded notify engine's machine API (see policy.csv). Public to a
+	// gogogo session on purpose: it authenticates with notify's own API key,
+	// which only the server's delivery client holds. The console notify also
+	// serves is NOT here — it stays behind session + admin.
+	"/notify":         true,
+	"/notify/readyz":  true,
+	"/notify/metrics": true,
+	"/notify/v1/*":    true,
 }
 
 // AdminOnlyRoute reports whether pattern is declared admin-only.

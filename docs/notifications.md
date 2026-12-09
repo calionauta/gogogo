@@ -7,7 +7,9 @@ holds no goroutine while it waits.
 
 The provider half is deliberately absent. This page describes the local
 implementation; the comparison against an external delivery engine and the
-seam that would host one live in [notify](research/notify-2026-10.md).
+seam that would host one live in [notify](research/notify-2026-10.md). The
+engine itself now ships embedded — see [notify, the delivery
+engine](notify.md) for `/notify`, its fences and what it costs.
 
 ## What ships
 

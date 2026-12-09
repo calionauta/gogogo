@@ -131,6 +131,10 @@ type ChiStack struct {
 	// presence is the roster seam both collaborative features share (created
 	// at boot, federated by AttachPresenceFederation). Nil = features trimmed.
 	presence *collab.FederatedPresence
+	// Notify is the embedded notify program's mount point. Created here so
+	// the route is composed with the rest of the router; cmd/web installs the
+	// handler once the program (which needs the engine) exists.
+	Notify *NotifyMount
 }
 
 // BootChi boots the flat stack without listening and without JetStream:
@@ -271,6 +275,10 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 	// Console rides the same mount-after-composition rule: the engine listener
 	// is loopback-only, so browsers reach it only through here.
 	mountConsoleProxy(mux, a, cfg)
+	// notify is an embedded dagnats program: the mount is composed here, the
+	// handler arrives from cmd/web once the engine it attaches to is up.
+	notifyMount := &NotifyMount{}
+	mountNotify(mux, a, cfg, notifyMount)
 	mountGraph(mux, a, cfg, roomHost)
 	// Runtime dashboard: opt-in, operator-only, mounted before applyRBAC (internal/server/perf.go).
 	perfH := bootPerf(mux, a, cfg, &shutdown)
@@ -310,6 +318,7 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 		NotificationsHandler: notificationsH,
 		inboxRef:             inboxRef,
 		presence:             federated,
+		Notify:               notifyMount,
 	}, nil
 }
 

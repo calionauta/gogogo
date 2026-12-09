@@ -83,6 +83,15 @@ p, anonymous, /api/auth/password/reset/request, POST
 p, anonymous, /api/security/csp-report, POST
 p, anonymous, /api/auth/totp/login, POST
 p, anonymous, /api/auth/oauth/*, GET
+
+# The embedded notify engine's machine API. Authenticated by notify's own API
+# keys (NOTIFY_API_KEY), never by a gogogo session: the delivery client calls
+# it from the server and a browser cannot forge the key. The console notify
+# also serves stays admin-only through `p, admin, /*, .*` above.
+p, anonymous, /notify, GET
+p, anonymous, /notify/readyz, (GET|HEAD)
+p, anonymous, /notify/metrics, (GET|HEAD)
+p, anonymous, /notify/v1/*, .*
 p, anonymous, /api/session/stream, GET
 p, user, /_ui/demo, .*
 p, user, /_ui/locale, .*

@@ -257,6 +257,10 @@ func BuildPageData(cfg *config.Config) PageData {
 		Name: "Storage",
 		Rows: []Row{
 			row("storage", keyDataDir, cfg.DataDir, "Directory used by goqite, NATS, and DagNats."),
+			row("storage", "NotifyDB", cfg.Notify.DBPath,
+				"The embedded notify engine's own SQLite file (it never shares app.db)."),
+			rowSecret("storage", "NotifyMasterKey", cfg.Notify.MasterKeyHex,
+				"Seals notify's stored provider secrets; generated under DATA_DIR when unset (masked)."),
 		},
 	})
 

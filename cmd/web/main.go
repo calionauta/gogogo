@@ -122,6 +122,12 @@ func run() error {
 	startDagNats(lifecycleCtx, cfg, stack.TodoHandler, stack.NotificationsHandler)
 	defer shutdownDagNats()
 
+	// notify is a dagnats PROGRAM on the engine above, served at /notify. Its
+	// defer is registered AFTER the engine's so it runs FIRST: the program
+	// drains before the engine it is attached to disappears.
+	startNotify(lifecycleCtx, cfg, stack.Notify)
+	defer stopNotify()
+
 	// GoAkt owns the room actor system (standalone, no network). BootChi has
 	// already run the room recipe, which starts its own host and publishes it as
 	// the process default; startGoAkt ADOPTS that one rather than starting a

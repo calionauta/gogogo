@@ -12,8 +12,8 @@ row of the unit you are about to touch.
 
 ## Registry at a glance
 
-- **Units:** 53 — 18 core · 24 servant · 11 feature
-- **Manual removal:** 35 (core units are never removed)
+- **Units:** 54 — 18 core · 25 servant · 11 feature
+- **Manual removal:** 36 (core units are never removed)
 - **Source of truth:** `internal/capabilities/registry.go`; this doc is
   regenerated from it, so the counts above cannot drift.
 
@@ -311,6 +311,16 @@ NATS JetStream: cross-instance broadcast + CRUD proxy + leaf nodes
 - **Owned:** `internal/nats`
 - **Runtime off:** `NATS_ENABLED=false (in-memory fallback)`
 - **Why that class:** 15+ importers carry NATS types in signatures; deletion is a manual refactor, not line strips.
+
+## `notify` — servant
+
+delivery engine: workflows of email/push/chat/sms/delay/digest steps, subscribers and preferences, console
+
+- **Owned:** `cmd/web/notify.go`, `internal/server/notify.go`, `config/notify_env.go`
+- **Runtime off:** `NOTIFY_ENABLED=false`
+- **Depends on:** dagnats
+- **Why that class:** Removal is manual and small: delete the row and the three files, drop the mountNotify/notifyMount pair in internal/server/chi.go, the startNotify/stopNotify calls in cmd/web/main.go and the Notify field in config/types.go. All notify state lives under $DATA_DIR/notify, so the integration leaves no migration behind.
+- **Note:** It is an engine, not an inbox: in_app is written by the notifications feature, and outbound delivery stays behind the delivery seam, so turning notify off still leaves a working app. /notify/console/ is fenced like the engine console; /notify/v1/ authenticates with notify's own API keys.
 
 ## `offline-sync` — servant
 

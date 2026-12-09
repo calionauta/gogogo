@@ -122,7 +122,12 @@ func TestAnonymousPolicyIsMinimal(t *testing.T) {
 	// internal/server). Public account creation (/signup) is the other
 	// deliberate widening, reviewed here so a wildcard cannot widen the block
 	// unnoticed.
-	const maxAnonymousObjects = 23
+	// 27 since the embedded notify engine joined: its machine API is
+	// authenticated by notify's own API keys, not by a gogogo session, so
+	// /notify, /notify/readyz, /notify/metrics and /notify/v1/* are anonymous
+	// HERE on purpose (docs/notify.md, "Two fences"). notify's console is not
+	// among them — it stays on `p, admin, /*, .*`.
+	const maxAnonymousObjects = 27
 	if len(anon) > maxAnonymousObjects {
 		t.Errorf("the anonymous block has %d objects (max %d): is every one still public by intent?\n%v",
 			len(anon), maxAnonymousObjects, anon)

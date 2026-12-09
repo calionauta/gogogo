@@ -76,6 +76,34 @@ topology beyond the planner bounds, multi-tenant operation (namespaces, per-team
 RBAC and audit), or a hosted offering. Anything below that is a new DagNats
 primitive or a worker-side decision, not a new engine.
 
+## notify embedded (and not a separate delivery service)
+
+Delivery workflows — email, push, chat, sms, delay, digest — subscribers with
+per-channel preferences, and a console, all in the binary that already runs
+DagNats. notify attaches as a dagnats *program*: it registers with the engine,
+which grants it storage and its own credentials, so there is no second process,
+no second engine and no extra port. Details: [notify](notify.md).
+
+Rejected: running notify as a separate service over HTTP (a second binary and a
+second engine, which is what a single-artifact template exists to avoid);
+copying its shape into gogogo (the inbox is ours, the provider depth is not —
+the delivery seam is the copyable part, [research](research/notify-2026-10.md));
+leaving it out of the foundation and making it a recipe (it is a servant of the
+inbox, exactly like the engine it runs on).
+
+Cost, measured on the pinned versions (arm64, Go 1.27.4, same commit built
+twice): **+42.4 MB** unstripped (136.5 → 178.9 MB) and **+28.6 MB, +28%**
+stripped the way `deploy/Dockerfile.prod` builds it (102.5 → 131.1 MB). The
+28 new `go.mod` modules carry only ~8 MB of linked code (notify 1.75, ncruces
+2.77, model SDKs 2.20, minio 0.59, parquet 0.52); the rest is Go's own
+pclntab/dynsym/debug tables. Two costs stay real: a second SQLite engine
+(ncruces, its own file, because the two schemas collide on `schema_migrations`
+and `notifications`), and a share of the JetStream store reserved for notify's
+grant. Revisit if the production artifact passes ~150 MB, if notify starts
+needing a build tag for its own analytics lake, or if the program isolation
+model lands (dagnats#909) and with it a reason to run programs as untrusted
+code.
+
 ## JetStream on by default (and not opt-in)
 
 Durable workflows, cross-instance broadcast, and collab sync all assume it, so

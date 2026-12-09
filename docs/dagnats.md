@@ -1,6 +1,6 @@
 # DagNats durable workflows
 
-Pinned: DagNats v0.0.30 (go.mod). Bump procedure: `bin/check-dagnats-pin.sh`
+Pinned: DagNats v0.0.66 (go.mod). Bump procedure: `bin/check-dagnats-pin.sh`
 fails when these drift — then diff upstream `CHANGELOG.md` between the two
 tags, update the capability table below, and move the pin in the same commit.
 
@@ -20,7 +20,7 @@ deliver to the inbox, the durable-delay path described in
 Remove via the `dagnats` row in `internal/capabilities` (package +
 `cmd/web/dagnats.go` + wiring calls).
 
-## Capability table (DagNats v0.0.30)
+## Capability table (DagNats v0.0.66)
 
 Verified against the pinned module, not marketing prose. "Bounded
 dynamism" is the design position (upstream ADRs `adr-001`, `adr-002`,
@@ -43,8 +43,44 @@ dynamism" is the design position (upstream ADRs `adr-001`, `adr-002`,
 | Subworkflows | child runs from KV defs | `dag/subworkflow.go` |
 | Multi-node cluster + leases | replicated JetStream, route/leaf config, `api.leases.*` request/reply, leader-routed loads | `server/config.go`, `internal/lease/`, `dagnatstest/cluster_test.go` |
 | Observability | OpenTelemetry traces/metrics/logs, OTLP export | `internal/observe/`, `server/config.go` (`OTLPEndpoint`) |
+| Embedded programs | a second binary registers over NATS, proves possession of its own NKey, then logs in as a per-program user whose permissions derive from its manifest: declared task types, workflows, its own streams and buckets. The engine grants the storage at registration; `program.Run`/`Attach` do the handshake | `program/run.go`, `programs.UserPermissions`; notify ([notify](notify.md)) runs exactly this way |
+| Host-owned shutdown | `server.Config.IgnoreSignals` stops `Run` from installing its own SIGINT/SIGTERM handler, so the embedding host stops programs first and then the engine | `server/config.go`, upstream #998 |
 | No free-form expressions | comparisons + dotpaths only; no CEL/eval | closed `validOps` set in `dag/condition.go` |
 | No unbounded loops | every loop surface has a static ceiling | `checkLoopBounds`, planner bounds |
+
+## Behavior changes between v0.0.30 and v0.0.66
+
+Same rule as below: verified against `CHANGELOG.md`, and each one changes what a
+running system does without a workflow def changing.
+
+- **Embedding a second binary is a first-class feature (0.0.42–0.0.66).** A
+  program registers over NATS as an anonymous client, is held pending until it
+  proves possession of its NKey, and then logs in as its own user with
+  permissions derived from its manifest on every node. Its worker reaches step
+  events, journal records, checkpoints, signals and agent inputs through the
+  engine relay (`api.p.<name>.*`) instead of writing the engine's buckets, so a
+  program that called the global `api.workflows.register` or `api.runs.*` must
+  move to the scoped subjects. notify is exactly this case; gogogo's own
+  registration is unaffected because it uses root credentials, not a program.
+- **`server.Config.IgnoreSignals` (0.0.63, #998).** `Run` used to install its
+  own SIGINT/SIGTERM handler, so an embedding host and the engine drained
+  concurrently and a deferred cleanup could be skipped. gogogo sets it and owns
+  the order: notify stops, then the engine.
+- **A program refuses to attach to an engine that cannot answer it (0.0.42).**
+  `program.Run` fails with `ErrRelayUnavailable` instead of attaching a worker
+  whose runs would stall — which is why the boot waits for `NATSURL()` and logs
+  the failure instead of hanging.
+- **A run is readable and cancellable as soon as the start returns (0.0.65,
+  #1006).** Before, both answered "not found" for the tens of milliseconds
+  before the orchestrator wrote the snapshot, and a cancel in that window was
+  lost while the run went on to execute.
+- **A program's connection survives a node restart (0.0.47).** The first dial and
+  every reconnect retry through authorization refusals for
+  `Options.AuthRetryWindow` (two minutes) instead of closing for good after two
+  refusals.
+- **Program permissions are guardrails, not isolation (0.0.43, #909).** A program
+  can still write arbitrary data into the account through JetStream reply
+  reflection. Run only trusted programs.
 
 ## Behavior changes between the template's old pin and v0.0.30
 
@@ -100,6 +136,13 @@ down here rather than left to the reader of the release notes:
   `internal/dagnats/workflow.go`.
 - `QueueSnapshotInterval` must be non-zero (upstream panics) — defaulted
   in `NewServer`.
+- **Sharing the JetStream store changes how streams must be ensured.** Adding a
+  stream that already exists is not a no-op: the server checks the storage
+  reservation on `AddStream` BEFORE it notices the stream, so the re-add counts
+  `MaxBytes` twice and fails with "insufficient storage resources" once a
+  program's grant fills the store. `EnsureStreamOn` therefore looks the stream up
+  first and updates an existing one — the red-proof is
+  `internal/nats/stream_ensure_order_test.go`.
 
 ## For LLM agents: how to add a workflow
 

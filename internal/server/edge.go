@@ -43,7 +43,7 @@ func securityHeaders(cfg *config.Config, next http.Handler) http.Handler {
 				append(observability.WithComponent("server", "core"), "error", err)...)
 		} else {
 			r = r.WithContext(templ.WithNonce(r.Context(), nonce))
-			w.Header().Set("Content-Security-Policy", cspPolicy(nonce))
+			w.Header().Set("Content-Security-Policy", cspPolicyFor(r.URL.Path, nonce))
 		}
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -84,6 +84,22 @@ func newCSPNonce() (string, error) {
 // cspPolicy is deliberately strict on scripts and permissive only where the
 // markup needs it: inline style attributes are used throughout the shell,
 // and the whiteboard stores drawing previews as data:/blob: images.
+// cspPolicyFor relaxes the script policy for notify's console and nothing
+// else. notify ships its own single-page console, whose bootstrap is an
+// INLINE <script type="module"> importing its assets; it has no nonce
+// concept, so the strict policy would leave the operator with a page that
+// renders and never runs. The relaxation is 'unsafe-inline' for script-src on
+// that operator-only subtree (session + admin + ADMIN_EMAILS), not
+// 'unsafe-eval', and the console remains same-origin with every other header
+// intact. Shortcut: a nonce-aware console upstream would let this go.
+func cspPolicyFor(path, nonce string) string {
+	if path == NotifyBasePath+"/console" || strings.HasPrefix(path, NotifyBasePath+"/console/") {
+		return strings.Replace(cspPolicy(nonce),
+			"script-src 'self' 'nonce-"+nonce+"'", "script-src 'self' 'unsafe-inline'", 1)
+	}
+	return cspPolicy(nonce)
+}
+
 func cspPolicy(nonce string) string {
 	return "default-src 'self'; " +
 		"script-src 'self' 'nonce-" + nonce + "'; " +
