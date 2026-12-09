@@ -183,17 +183,19 @@ form.
 |---|---|---|
 | `off` (default) | — | Nothing external is sent. A requested channel with no transport is recorded `skipped`, `skip_reason=provider`. |
 | `smtp` | in-process | Reuses the auth stack's SMTP implementation (`SMTP_ADDR`/`SMTP_FROM`); the adapter takes the mailer as a function, so `internal/delivery` never imports `internal/auth`. |
-| `notify` | external | `internal/delivery/notify` triggers `gogogo-delivery` on an external [notify](https://github.com/danmestas/notify) engine over `POST /v1/events/trigger`, carrying the same transaction id, so a retried send is deduped on both sides. |
+| `notify` | embedded (or external) | `internal/delivery/notify` triggers `gogogo-delivery` over `POST /v1/events/trigger`, carrying the same transaction id, so a retried send is deduped on both sides. The [engine ships embedded](notify.md), so the target is the loopback mount and the tenant key is the one `startNotify` provisioned, in `$DATA_DIR/notify/api.key`. `NOTIFY_URL`/`NOTIFY_API_KEY` are still required — the adapter is not auto-wired yet — and are the only thing to set for an external deployment. |
 
 `in_app` is deliberately **not** a provider channel: the inbox row is written
 by the feature, always, before the loop. A provider that could own `in_app`
 would create a second owner of the inbox.
 
 The notify side needs one workflow and one integration before the switch is
-meaningful:
+meaningful. With the engine embedded, "the notify side" is the loopback mount
+of this same process and the key is the file the boot writes:
 
 ```bash
-curl -X POST localhost:3000/v1/workflows \
+KEY=$(cat "$DATA_DIR/notify/api.key")
+curl -X POST "http://127.0.0.1:8090/notify/v1/workflows" \
   -H "Authorization: ApiKey $KEY" -H 'Content-Type: application/json' \
   -d '{"name":"GoGoGo delivery","triggerIdentifier":"gogogo-delivery",
        "steps":[{"stepId":"email","type":"email",
