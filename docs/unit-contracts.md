@@ -316,7 +316,7 @@ NATS JetStream: cross-instance broadcast + CRUD proxy + leaf nodes
 
 delivery engine: workflows of email/push/chat/sms/delay/digest steps, subscribers and preferences, console
 
-- **Owned:** `cmd/web/notify.go`, `internal/server/notify.go`, `config/notify_env.go`
+- **Owned:** `internal/notifyapi`, `cmd/web/notify.go`, `internal/server/notify.go`, `config/notify_env.go`, `internal/notifyapi/client.go`
 - **Runtime off:** `NOTIFY_ENABLED=false`
 - **Depends on:** dagnats
 - **Why that class:** Removal is manual and small: delete the row and those files, drop the mountNotify/notifyMount pair in internal/server/chi.go, the startNotify/stopNotify calls in cmd/web/main.go and the Notify field in config/types.go. All notify state lives under $DATA_DIR/notify, so the integration leaves no migration behind.

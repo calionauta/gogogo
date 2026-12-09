@@ -83,6 +83,11 @@ type Deps struct {
 	// and the deliver funcs so the root can wire the session stream feed
 	// and the DagNats worker without importing the handlers package.
 	InboxRef *InboxRef
+	// Notify is the embedded notify engine's mount, as a plain http.Handler:
+	// the delivery transport calls it in this process rather than looping back
+	// through the router. Nil means "no engine here", which keeps an external
+	// deployment's transport on the URL path and a trimmed build off notify.
+	Notify http.Handler
 	// ChatRef lets the dashboard read per-owner message counts without
 	// importing the chat store. Nil keeps the chat card off.
 	ChatRef *ChatRef

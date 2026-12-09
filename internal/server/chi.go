@@ -226,6 +226,7 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 	// up with two rosters that disagree about the same tab. It is federated
 	// across instances in AttachPresenceFederation once NATS exists.
 	federated := bootPresence(hub)
+	notifyMount := &NotifyMount{} // the handler arrives from cmd/web once the engine is up
 	// One argument per line: a trim drops its features' lines, nothing else.
 	mux := buildChiMux(a,
 		register.Deps{
@@ -236,6 +237,7 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 			TodoRef: todoRef, InboxRef: inboxRef,
 			ChatRef: chatRef, CreditsRef: creditsRef,
 			Panels:  &panels,
+			Notify:  notifyMount,
 			Enabled: recipeEnabledSwitch(bootCtx, cfg, queries),
 			Events:  bus,
 		},
@@ -275,9 +277,6 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 	// Console rides the same mount-after-composition rule: the engine listener
 	// is loopback-only, so browsers reach it only through here.
 	mountConsoleProxy(mux, a, cfg)
-	// notify is an embedded dagnats program: the mount is composed here, the
-	// handler arrives from cmd/web once the engine it attaches to is up.
-	notifyMount := &NotifyMount{}
 	mountNotify(mux, a, cfg, notifyMount)
 	mountGraph(mux, a, cfg, roomHost)
 	// Runtime dashboard: opt-in, operator-only, mounted before applyRBAC (internal/server/perf.go).

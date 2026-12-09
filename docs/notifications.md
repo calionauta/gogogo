@@ -183,24 +183,18 @@ form.
 |---|---|---|
 | `off` (default) | — | Nothing external is sent. A requested channel with no transport is recorded `skipped`, `skip_reason=provider`. |
 | `smtp` | in-process | Reuses the auth stack's SMTP implementation (`SMTP_ADDR`/`SMTP_FROM`); the adapter takes the mailer as a function, so `internal/delivery` never imports `internal/auth`. |
-| `notify` | embedded (or external) | `internal/delivery/notify` triggers `gogogo-delivery` over `POST /v1/events/trigger`, carrying the same transaction id, so a retried send is deduped on both sides. The [engine ships embedded](notify.md), so the target is the loopback mount and the tenant key is the one `startNotify` provisioned, in `$DATA_DIR/notify/api.key`. `NOTIFY_URL`/`NOTIFY_API_KEY` are still required — the adapter is not auto-wired yet — and are the only thing to set for an external deployment. |
+| `notify` | embedded (or external) | `internal/delivery/notify` triggers `gogogo-delivery` over `POST /v1/events/trigger`, carrying the same transaction id, so a retried send is deduped on both sides. The [engine ships embedded](notify.md), so the target is the loopback mount and the tenant key is the one `startNotify` provisioned, in `$DATA_DIR/notify/api.key`. The adapter derives both from that engine — the mount URL from `DAGNATS_HTTP_ADDR`, the key from `$DATA_DIR/notify/api.key`, read on first send because the program provisions it after the features are mounted — and takes `NOTIFY_URL`/`NOTIFY_API_KEY` only when the engine is external. |
 
 `in_app` is deliberately **not** a provider channel: the inbox row is written
 by the feature, always, before the loop. A provider that could own `in_app`
 would create a second owner of the inbox.
 
-The notify side needs one workflow and one integration before the switch is
-meaningful. With the engine embedded, "the notify side" is the loopback mount
-of this same process and the key is the file the boot writes:
-
-```bash
-KEY=$(cat "$DATA_DIR/notify/api.key")
-curl -X POST "http://127.0.0.1:8090/notify/v1/workflows" \
-  -H "Authorization: ApiKey $KEY" -H 'Content-Type: application/json' \
-  -d '{"name":"GoGoGo delivery","triggerIdentifier":"gogogo-delivery",
-       "steps":[{"stepId":"email","type":"email",
-                 "controlValues":{"subject":"{{payload.subject}}","body":"{{payload.body}}"}}]}'
-```
+The adapter creates the workflow `gogogo-delivery` itself on its first send:
+one `email` step carrying `{{payload.subject}}`/`{{payload.body}}`, beside the
+subscriber it upserts per recipient. What remains is the channel's integration,
+configured in notify's console — a tenant without one records the run as failed
+there, which is where the operator looks. The app's row still says `sent`,
+because `sent` is the accept answer, not the arrival.
 
 **Adding a channel is not a gogogo task.** The template ships two: `in_app`
 (written locally) and `email` (the one external channel it configures, reusing

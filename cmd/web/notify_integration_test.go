@@ -14,6 +14,8 @@ import (
 
 	"github.com/calionauta/gogogo/config"
 	"github.com/calionauta/gogogo/internal/dagnats"
+	"github.com/calionauta/gogogo/internal/delivery"
+	"github.com/calionauta/gogogo/internal/delivery/notify"
 	"github.com/calionauta/gogogo/internal/server"
 )
 
@@ -30,7 +32,7 @@ func TestNotifyDeliversThroughTheEmbeddedEngine(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots the engine and a program; -short skips it")
 	}
-	cfg, call := notifyHarness(t)
+	cfg, call, _ := notifyHarness(t)
 
 	// 1. A workflow whose only step is in_app: no provider, no network, the
 	// message lands in notify's own inbox.
@@ -108,11 +110,64 @@ func TestNotifyDeliversThroughTheEmbeddedEngine(t *testing.T) {
 	}
 }
 
+// TestNotifyTransportSendsThroughTheAdapter is the integration proof for the
+// transport itself, not for notify's API: the same client a real send uses —
+// the tenant key read from the file the boot wrote, the derived mount URL —
+// upserts a subscriber, creates the app's workflow and triggers it, and the
+// message the app asked for appears in notify's own inbox. No key is pasted
+// anywhere: enabling the embedded engine is the whole configuration.
+func TestNotifyTransportSendsThroughTheAdapter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots the engine and a program; -short skips it")
+	}
+	cfg, call, mount := notifyHarness(t)
+	sender := notify.NewEmbedded(mount, filepath.Join(filepath.Dir(cfg.Notify.DBPath), "api.key"))
+
+	receipt, err := sender.Send(context.Background(), delivery.Message{
+		RecipientID:   "ada",
+		To:            "ada@example.com",
+		Subject:       "Prazo hoje",
+		Body:          "O item vence hoje.",
+		TransactionID: "reminder:1",
+	})
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if receipt.Status != delivery.StatusSent {
+		t.Fatalf("receipt = %+v, want sent", receipt)
+	}
+
+	// The run is asynchronous: poll the subscriber's feed for the message.
+	deadline := time.Now().Add(60 * time.Second)
+	var last string
+	for time.Now().Before(deadline) {
+		code, body := call(http.MethodGet, "/v1/notifications?subscriberId=ada", "")
+		if code != http.StatusOK {
+			t.Fatalf("GET /v1/notifications = %d %s", code, body)
+		}
+		var feed struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		if uerr := json.Unmarshal([]byte(body), &feed); uerr == nil {
+			for _, item := range feed.Items {
+				_, last = call(http.MethodGet, "/v1/notifications/"+item.ID+"/messages", "")
+				if strings.Contains(last, "Prazo hoje") && strings.Contains(last, "O item vence hoje.") {
+					return
+				}
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	t.Fatalf("no delivery through the adapter within 60s; last messages: %s", truncate(last, 500))
+}
+
 // notifyHarness boots the engine this binary starts, attaches notify to it,
 // and returns a call helper that speaks notify's API through its own mount with
 // the tenant key notify provisioned for the app. Everything is torn down with
 // the test.
-func notifyHarness(t *testing.T) (*config.Config, func(method, path, body string) (int, string)) {
+func notifyHarness(t *testing.T) (*config.Config, func(method, path, body string) (int, string), *server.NotifyMount) {
 	t.Helper()
 
 	// This host has less free disk than dagnats' 20 GiB default guard, and the
@@ -174,7 +229,7 @@ func notifyHarness(t *testing.T) (*config.Config, func(method, path, body string
 		rec := httptest.NewRecorder()
 		mount.ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
-	}
+	}, mount
 }
 
 func truncate(s string, n int) string {

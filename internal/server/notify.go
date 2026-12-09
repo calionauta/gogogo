@@ -26,6 +26,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/calionauta/gogogo/internal/notifyapi"
+
 	"github.com/go-chi/chi/v5"
 
 	"github.com/calionauta/gogogo/config"
@@ -35,7 +37,7 @@ import (
 
 // NotifyBasePath is where notify's handler is mounted, and must equal the
 // BasePath the program is built with: notify strips the prefix itself.
-const NotifyBasePath = "/notify"
+const NotifyBasePath = notifyapi.MountPath
 
 // NotifyMount holds notify's handler across the boot seam. Composition
 // (BootChi) happens before the engine exists, so cmd/web installs the handler

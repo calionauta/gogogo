@@ -58,9 +58,19 @@ func buildRouter(d register.Deps) *delivery.Router {
 		})
 	case "notify":
 		return delivery.NewRouter(map[delivery.Channel]delivery.Sender{
-			delivery.ChannelEmail: notify.New(d.Cfg.Delivery.Notify.URL, d.Cfg.Delivery.Notify.APIKey),
+			delivery.ChannelEmail: notifySender(d),
 		})
 	default:
 		return delivery.NewRouter(nil)
 	}
+}
+
+// notifySender picks the wiring the deployment has: the engine mounted in this
+// process when the root handed one over, an external engine otherwise. Only the
+// first needs the key file, and nothing downstream branches on which it got.
+func notifySender(d register.Deps) delivery.Sender {
+	if d.Notify != nil && d.Cfg.Delivery.Notify.KeyFile != "" {
+		return notify.NewEmbedded(d.Notify, d.Cfg.Delivery.Notify.KeyFile)
+	}
+	return notify.New(d.Cfg.Delivery.Notify.URL, d.Cfg.Delivery.Notify.APIKey)
 }

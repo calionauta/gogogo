@@ -87,6 +87,9 @@ services:
       # volume already carries them. Pin NOTIFY_MASTER_KEY_HEX in
       # /home/deploy/.secrets/gogogo.env to keep the key outside the volume.
       NOTIFY_ENABLED: "true"
+      # Delivery hands a message to that same engine: the mount URL and the
+      # tenant key it writes are derived, so this one variable is the switch.
+      DELIVERY_TRANSPORT: "notify"
       NOTIFY_DB: /var/lib/${APP_NAME:-gogogo}/data/notify/notify.db
       # No store budget or disk floor here, on purpose.
       #
