@@ -102,6 +102,19 @@ upstream — if the file is lost, create a new key in the console.
 "the user was told"; a provider that also wrote `in_app` would give the template
 two owners for one message, which is the failure this split exists to prevent.
 
+## What the app calls
+
+Four calls, all against the mount in this process and all signed with the tenant
+key. The shapes below were read off the running program and are pinned by
+`TestNotifyFeedCallsMatchTheEngine`, which boots it:
+
+| Call | Path | Shape |
+|---|---|---|
+| feed | `GET /v1/notifications?subscriberId=…` | envelope `{items, totalCount}` |
+| messages | `GET /v1/notifications/{id}/messages` | a **bare array**, not an envelope |
+| count | `GET /v1/messages/count?subscriberId=…` | `{count}` — what the badge shows |
+| mark | `POST /v1/messages/{id}/{seen\|read\|archived}` | body carries `subscriberId` |
+
 ## Removing it
 
 `NOTIFY_ENABLED=false` is the runtime path. Deletion is small and leaves no
