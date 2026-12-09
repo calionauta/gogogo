@@ -16,6 +16,7 @@ package nats_test
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -137,5 +138,44 @@ func TestEnsureStreamOnAddsAMissingStream(t *testing.T) {
 	f = &streamFake{addErr: boom}
 	if err := nats.EnsureStreamOn(f, &natsio.StreamConfig{Name: "NEW"}); !errors.Is(err, boom) {
 		t.Fatalf("add failure = %v, want it surfaced", err)
+	}
+}
+
+// TestStreamConfigFieldsAreAccountedFor covers the one way the guard can lie.
+//
+// streamConfigMatches compares the fields a caller here sets. A field it does
+// not compare is silently not applied to an existing stream, so a nats bump
+// that adds a settable field — or a caller that starts setting one — would
+// break an upgrade while the tests stayed green. Every field of the struct must
+// therefore be either compared or named here as not-a-caller's-intent, and a
+// new one fails this test with the decision to make.
+func TestStreamConfigFieldsAreAccountedFor(t *testing.T) {
+	t.Parallel()
+	compared := map[string]bool{
+		"Name": true, "Subjects": true, "Storage": true, "Retention": true,
+		"Discard": true, "MaxAge": true, "MaxBytes": true, "MaxMsgs": true,
+	}
+	// Server-managed or unused by every caller here: the server fills its own
+	// defaults (Replicas 1, Duplicates 2m, MaxMsgSize -1) or the feature is not
+	// part of this template's streams yet.
+	ignored := map[string]bool{
+		"Description": true, "MaxMsgsPer": true, "MaxMsgSize": true,
+		"MaxConsumers": true, "MaxMsgsPerSubject": true, "NoAck": true,
+		"DuplicateWindow": true, "Duplicates": true, "AllowRollup": true,
+		"AllowDirect": true, "DenyDelete": true, "DenyPurge": true,
+		"Replicas": true, "Sealed": true,
+		"Mirror": true, "Sources": true, "Compression": true, "FirstSeq": true,
+		"Placement": true, "AllowMsgTTL": true, "SubjectTransform": true,
+		"RePublish": true, "ConsumerLimits": true, "Metadata": true,
+		"AllowAtomicPublish": true, "Template": true, "DiscardNewPerSubject": true,
+		"MirrorDirect": true, "SubjectDeleteMarkerTTL": true,
+	}
+
+	for field := range reflect.TypeFor[natsio.StreamConfig]().Fields() {
+		name := field.Name
+		if !compared[name] && !ignored[name] {
+			t.Errorf("StreamConfig field %q is neither compared in streamConfigMatches nor listed here as "+
+				"server-managed: a caller that sets it would have the write skipped", name)
+		}
 	}
 }
