@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 // MountPath is where the program is mounted on this process's router. It lives
@@ -67,8 +69,22 @@ type handlerTransport struct{ h http.Handler }
 
 func (t handlerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	rec := httptest.NewRecorder()
-	t.h.ServeHTTP(rec, req)
+	t.h.ServeHTTP(rec, req.WithContext(withoutRoutingState(req.Context())))
 	return rec.Result(), nil
+}
+
+// withoutRoutingState hides a router's routing state from the in-process call.
+//
+// chi keeps its routing context under chi.RouteCtxKey, and a call made from
+// inside one of our handlers inherits it. The engine's router then skips its own
+// setup and routes this request as the caller's: the remind endpoint is a POST,
+// so every read it made arrived at the engine as POST /v1/notifications and came
+// back 405, GET being the method that route allows. The inbox page looked fine
+// because its reads were made from a GET. A nil value shadows the key, so the
+// assertion on the other side fails and the engine routes a new request, which
+// is what this is.
+func withoutRoutingState(ctx context.Context) context.Context {
+	return context.WithValue(ctx, chi.RouteCtxKey, nil)
 }
 
 // normalize accepts a bare host:port and trims the trailing slash.
