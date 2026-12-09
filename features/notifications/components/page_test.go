@@ -173,3 +173,24 @@ func TestInboxDagNatsLinkIsOperatorOnly(t *testing.T) {
 		t.Error("an operator page does not link the DagNats console")
 	}
 }
+
+// TestInboxKeepsItsTitleWhenTheEngineIsOff pins the shape the browser smoke
+// depends on: the patch target, its title and the count stay even when the
+// engine that stores the messages is not running — an element that disappears
+// is worse than one that says why it is empty.
+func TestInboxKeepsItsTitleWhenTheEngineIsOff(t *testing.T) {
+	t.Parallel()
+	data := samplePageData()
+	data.EngineDown = true
+	html := renderPage(context.Background(), t, true, data)
+	for _, want := range []string{`id="inbox"`, `class="ui-title"`, "indicator-item", "engine is not running"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("engine-off inbox missing %q", want)
+		}
+	}
+	for _, gone := range []string{`role="tablist"`, "Mark all read"} {
+		if strings.Contains(html, gone) {
+			t.Errorf("engine-off inbox still renders %q", gone)
+		}
+	}
+}

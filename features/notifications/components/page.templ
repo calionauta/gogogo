@@ -91,16 +91,8 @@ templ body(data PageData) {
 	// patch that re-renders the inbox cannot reset the tab the user picked.
 	<div class="ui-page ui-stack" data-signals='{"notificationFilter":"all"}'>
 		@components.StreamOpener("inbox-stream", "/api/notifications/stream", false)
-		if data.EngineDown {
-			// The stream still works (it only carries the bus); the list does
-			// not, so the region keeps its id and says why it is empty.
-			<div id="inbox" class="ui-stack">
-				<div class="alert alert-warning" role="status">{ i18n.T(ctx, "notifications.engineOff", nil) }</div>
-			</div>
-		} else {
-			@remindForm(data)
-			@Inbox(data)
-		}
+		@remindForm(data)
+		@Inbox(data)
 	</div>
 }
 
@@ -209,6 +201,13 @@ templ Inbox(data PageData) {
 					</span>
 				</h2>
 			</div>
+			if data.EngineDown {
+				// The title and its count stay: the rail's number is a signal
+				// the shell owns, and a patch target that disappears is worse
+				// than an empty one. Only the list and its controls need the
+				// engine that stores the messages.
+				<div class="alert alert-warning" role="status">{ i18n.T(ctx, "notifications.engineOff", nil) }</div>
+			} else {
 			<div class="tabs tabs-box tabs-sm" role="tablist" aria-label="Notifications filter">
 				<button
 					type="button"
@@ -249,6 +248,7 @@ templ Inbox(data PageData) {
 						@itemRow(item)
 					}
 				</ul>
+			}
 			}
 		</div>
 	</section>
