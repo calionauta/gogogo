@@ -284,6 +284,7 @@ See [Scope taxonomy](scope-taxonomy.md) for the full rules.
 
 ## Related
 
+- [Decision log](../ARCHITECTURE.md#decision-log) — the current answers and what would overturn each.
 - [Stack in layers, not silos](stack-layers.md) — what each dependency is for.
 - [Seven async layers](async-layers.md) — the realtime and async topology.
 - [Configuration](configuration.md) — where constants live and why.

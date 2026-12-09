@@ -22,6 +22,118 @@
 
 > **Native boundary (not a layer).** `native` is a reserved implementation boundary, not a fourth removal class. There is no Zig code or toolchain in this repo. If a justified case ever arrives, the Go API lives in its normal package (`internal/<thing>/` with its capability row) and Zig sources stay inside it behind a small C ABI — see `docs/exception-to-go.md`. Do not create a top-level `native/` directory speculatively.
 
+## Decision log
+
+Decisions that were expensive to reach and would be expensive to re-derive.
+Each entry says what was decided, why, what it now constrains, what it costs,
+and the condition that would overturn it. **Delete an entry when it stops being
+true** — a stale decision is worse than no decision. The narrative history stays
+in [docs/architecture-decision.md](docs/architecture-decision.md) and
+[docs/stack-tradeoffs.md](docs/stack-tradeoffs.md); this log is the current
+answer.
+
+### The notification engine stores the messages; the app keeps no second row
+
+**Why** two rows for one fact drift apart, and only the store can dedupe a
+retried trigger by `transactionId`. **Constrains** every read and write of the
+inbox goes through `features/notifications.Inbox`; there is no `notifications`
+table, and the slice declares no table-backed metric. **Costs** the list is
+feed + one message call per item, and delivering `in_app` now means running a
+notify workflow. **Revisit if** the engine grows a feed that carries read flags
+and bodies in one answer.
+
+### The notify client talks to the mount in this process
+
+**Why** the mount is a handler on this app's router, not a listener; loopback
+would need a URL, a port and a second HTTP stack to be correct.
+**Constrains** the engine must live in the same binary as the mount;
+`NOTIFY_URL` is the only door for a different engine. **Costs** the client and
+the engine share a process, so a panic in one is a panic in both. **Revisit if**
+the engine becomes a separate deployment for one product.
+
+### Delivery stays a three-transport seam, and `off` is the default
+
+**Why** a channel that did not happen must stay visible as "not sent" rather
+than be silently delivered by a template default. **Constrains** a new channel
+is a `Sender` implementation plus one row in the recipe's declared channels.
+**Costs** two ways to send email (`smtp` here, `notify` in the engine) that
+differ in who owns the retry. **Revisit if** every product ends up on
+`notify`, at which point `smtp` is dead weight.
+
+### A metric may read a fact this app does not store
+
+**Why** mirroring the engine's counts into a local table would recreate the
+second writer the storage rule forbids. **Constrains** `recipe.Count` may set
+`Source: api` with a relative path; the slice that owns the surface fills
+`register.APIRef`, resolved at render because registration order is
+alphabetical. **Costs** a dashboard card that disappears when the engine is off,
+and a metric that is only as fresh as its endpoint. **Revisit if** a reading
+needs to survive the engine being off.
+
+### An opt-out layer degrades in the page, never into a 500
+
+**Why** `NATS_ENABLED=false` and friends are documented ways to run this
+template; a route that 500s turns a supported configuration into a broken one.
+**Constrains** every slice that depends on an engine renders the "not running"
+state and keeps its region id, title and patch targets intact. **Costs** each
+such slice carries a degraded branch and its own copy in two locales. **Revisit
+if** a layer becomes non-optional in every shape.
+
+### Two surfaces, and the evolution one never ships
+
+**Why** an operator rewriting a checkout and a product's user asking a question
+are different trust boundaries. **Constrains** `cmd/gogogo` + `cmd/gogogo-mcp`
+are developer-only; product access is `cmd/product-mcp`, the web routes and
+`POST /api/ext/invoke`, fenced by session and RBAC. `cmd/check-product-boundary`
+fails if either half imports the other. **Costs** the product surface needs its
+own descriptors and tests. **Revisit if** a product ships the toolchain to its
+users, which the boundary check exists to prevent.
+
+### One schema, a driver chosen by target, one loader
+
+**Why** two engines would need two migrations and two ways to be wrong.
+**Constrains** tursogo for web/desktop, ncruces for gui/mobile; all driver
+loading, cache repair and the cross-process lock live in `internal/dbload`.
+**Costs** a driver swap is a DSN plus one build-tagged file, not a config knob.
+**Revisit if** a target's engine cannot express the schema.
+
+### A recipe is read before it is installed, and its receipt pins what it copies
+
+**Why** a slice that is copied blind stops being upgradable and its declaration
+drifts from the file. **Constrains** `recipe source <id>` prints without
+writing; installing writes a receipt with content hashes, and editing a
+recipe-owned file requires `recipe receipts --write`. **Costs** a deliberate
+two-step for every reuse. **Revisit if** receipts become generated at build
+time instead of committed.
+
+### Auth is owned, not delegated
+
+**Why** a template that outsources identity cannot state what it audits.
+**Constrains** sessions, Casbin policies, step-up proof for sensitive mutations
+and the audit columns (event, reason, subject, actor) are this repo's.
+**Costs** password/TOTP/reset flows are code we maintain. **Revisit if** a
+deployment must federate, which is an addition, not a replacement.
+
+### i18n is on, and the default language is data
+
+**Why** a literal default in Go drifts from the catalog and silently ships
+English. **Constrains** strings come from `internal/i18n.T`, catalogs are named
+after the tag, and the default is the first tag of `locales.yml`. **Costs** two
+catalog entries for every new string. **Revisit if** a shape ships with one
+language and no switcher — the switch stays, the default is still data.
+
+### The two consoles stay separate, both operator-fenced
+
+**Why** notify's console answers delivery questions (workflows it owns,
+subscribers, integrations, analytics) and DagNats' answers engine questions
+(runs, steps, the app's own DAGs). Neither is a superset: notify's runs appear
+in both, the reminder DAG appears only in DagNats. **Constrains** each console
+is fenced by session + admin + `ADMIN_EMAILS`, and neither is a product feature.
+**Costs** two operator URLs and two audit surfaces. **Revisit if** notify's
+console grows a full engine view, or the app's own DAGs move into notify.
+
+---
+
 ## Layer taxonomy
 
 Every component belongs to one of three removal classes, declared by its capability row:
