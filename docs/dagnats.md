@@ -143,6 +143,16 @@ down here rather than left to the reader of the release notes:
   program's grant fills the store. `EnsureStreamOn` therefore looks the stream up
   first and updates an existing one — the red-proof is
   `internal/nats/stream_ensure_order_test.go`.
+- **That update must not happen when nothing changed.** nats-server's stream
+  update rewrites the file store's config without the lock its consumer-create
+  path holds, so an unconditional update at boot races a consumer being created
+  on the same stream, which the race detector reports inside nats-server
+  (`fileStore.UpdateConfig` vs `fileStore.ConsumerStore`). `EnsureStreamOn`
+  compares the stored config first and writes only when a field a caller sets
+  differs; zero means "the caller said nothing", because the server answers an
+  unset bound as `-1` and fills its own defaults. A field added to the struct
+  without a corresponding comparison is a skipped write, which
+  `TestStreamConfigFieldsAreAccountedFor` fails on.
 
 ## For LLM agents: how to add a workflow
 
