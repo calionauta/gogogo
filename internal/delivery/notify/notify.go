@@ -85,11 +85,17 @@ func (c *Client) Send(ctx context.Context, m delivery.Message) (delivery.Receipt
 	return receipt(delivery.StatusSent, nil), nil
 }
 
-// ensureWorkflow creates the app's workflow once per process.
+// ensureWorkflow creates the app's workflow once per client.
+//
+// The create runs outside the lock: two concurrent first sends may both create,
+// and notify answers the loser with the duplicate outcome EnsureWorkflow already
+// treats as success. Holding the mutex across the call would serialize every
+// send behind one HTTP round trip for no gain.
 func (c *Client) ensureWorkflow(ctx context.Context) error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.ensured {
+	ensured := c.ensured
+	c.mu.Unlock()
+	if ensured {
 		return nil
 	}
 	if err := c.api.EnsureWorkflow(ctx, notifyapi.Workflow{
@@ -99,7 +105,9 @@ func (c *Client) ensureWorkflow(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	c.mu.Lock()
 	c.ensured = true
+	c.mu.Unlock()
 	return nil
 }
 

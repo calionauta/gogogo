@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -47,7 +46,7 @@ func (cfg *Config) loadDeliveryEnv() {
 	// different engine.
 	if cfg.Delivery.Notify.URL == "" && cfg.Notify.Enabled &&
 		cfg.Delivery.Notify.KeyFile == "" && cfg.Delivery.Notify.APIKey == "" {
-		cfg.Delivery.Notify.KeyFile = filepath.Join(cfg.DataDir, "notify", "api.key")
+		cfg.Delivery.Notify.KeyFile = cfg.Notify.APIKeyPath
 	}
 }
 

@@ -52,6 +52,7 @@ func TestNotifyTransportDerivesTheEmbeddedTarget(t *testing.T) {
 	t.Setenv("NOTIFY_ENABLED", "true")
 	cfg := &Config{DataDir: t.TempDir()}
 	cfg.Notify.Enabled = true
+	cfg.Notify.APIKeyPath = cfg.DataDir + "/notify/api.key" // what loadNotifyEnv derives
 	cfg.loadDeliveryEnv()
 
 	if cfg.Delivery.Notify.URL != "" {

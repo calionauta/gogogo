@@ -36,6 +36,11 @@ type NotifyConfig struct {
 	// the engine is on by default: a required secret would fail the boot of
 	// every existing deployment on upgrade.
 	MasterKeyPath string
+	// APIKeyPath is where the program leaves the app's own tenant key (mode
+	// 0600). The app is the only client that needs it: it signs its calls with
+	// it, and the console broker exchanges it for an operator session, so no
+	// human ever pastes a key into the console.
+	APIKeyPath string
 	// SeedPath is notify's NKey seed. The program creates it on first start
 	// (mode 0600) and the engine identifies it by that key on every later
 	// boot, so a restart re-attaches instead of registering again.
@@ -52,6 +57,7 @@ func (cfg *Config) loadNotifyEnv() {
 	cfg.Notify.DBPath = getEnv("NOTIFY_DB", filepath.Join(dir, "notify.db"))
 	cfg.Notify.MasterKeyHex = os.Getenv("NOTIFY_MASTER_KEY_HEX")
 	cfg.Notify.MasterKeyPath = getEnv("NOTIFY_MASTER_KEY_FILE", filepath.Join(dir, "master.key"))
+	cfg.Notify.APIKeyPath = getEnv("NOTIFY_API_KEY_FILE", filepath.Join(dir, "api.key"))
 	cfg.Notify.SeedPath = getEnv("NOTIFY_SEED", filepath.Join(dir, "notify.seed"))
 	cfg.Notify.ConsoleURL = getEnv("NOTIFY_CONSOLE_URL", "/console/")
 }

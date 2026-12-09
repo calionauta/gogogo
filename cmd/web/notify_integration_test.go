@@ -137,6 +137,20 @@ func TestNotifyTransportSendsThroughTheAdapter(t *testing.T) {
 		t.Fatalf("receipt = %+v, want sent", receipt)
 	}
 
+	// A restarted process builds a fresh client, so the workflow and the
+	// subscriber it ensured are already there: the second client must treat
+	// that as success instead of failing every send after the first boot.
+	restarted := notify.NewEmbedded(mount, filepath.Join(filepath.Dir(cfg.Notify.DBPath), "api.key"))
+	if _, err := restarted.Send(context.Background(), delivery.Message{
+		RecipientID:   "ada",
+		To:            "ada@example.com",
+		Subject:       "Segundo aviso",
+		Body:          "O segundo envio.",
+		TransactionID: "reminder:2",
+	}); err != nil {
+		t.Fatalf("Send after a restart: %v", err)
+	}
+
 	// The run is asynchronous: poll the subscriber's feed for the message.
 	deadline := time.Now().Add(60 * time.Second)
 	var last string

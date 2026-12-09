@@ -82,21 +82,42 @@ func normalize(baseURL string) string {
 // auth resolves the key, caching only a successful read. A missing file is an
 // ordinary error, never a cached verdict: the program writes the file during its
 // own boot, so the first send can lose that race and the next one must not.
-func (c *Client) auth() (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.key != "" {
-		return c.key, nil
-	}
-	raw, err := os.ReadFile(c.keyPath)
+// ReadTenantKey reads the tenant key file the engine writes. It is the one
+// place this repo opens that file: the client signs with it, and the console
+// broker exchanges it for an operator session, so both get the same validation
+// (and internal/server stays free of raw filesystem sinks).
+func ReadTenantKey(path string) (string, error) {
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("notify: read tenant key %s: %w", c.keyPath, err)
+		return "", fmt.Errorf("notify: read the tenant key: %w", err)
 	}
 	key := strings.TrimSpace(string(raw))
 	if key == "" {
-		return "", fmt.Errorf("notify: tenant key %s is empty", c.keyPath)
+		return "", errors.New("notify: the tenant key file is empty")
 	}
+	return key, nil
+}
+
+// auth returns the tenant key, reading the file once. The read happens outside
+// the lock: it is I/O, and a send that loses the race simply reads the same
+// file again.
+func (c *Client) auth() (string, error) {
+	c.mu.Lock()
+	key := c.key
+	c.mu.Unlock()
+	if key != "" {
+		return key, nil
+	}
+	if c.keyPath == "" {
+		return "", errors.New("notify: no tenant key")
+	}
+	key, err := ReadTenantKey(c.keyPath)
+	if err != nil {
+		return "", err
+	}
+	c.mu.Lock()
 	c.key = key
+	c.mu.Unlock()
 	return key, nil
 }
 
