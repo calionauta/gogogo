@@ -64,6 +64,10 @@ Just want to see it run: `curl … | sh -s -- --run`, or scaffold by hand with
 |---|---|
 | **Todo & Whiteboard** | <https://gogogo.calionauta.com/> |
 | **DagNats console** | <https://gogogo.calionauta.com/dagnats/> |
+| **Notify console** | <https://gogogo.calionauta.com/notify/console/> |
+
+Both consoles sit behind the operator fence. The notify one then asks for its
+tenant API key, the file the boot writes to `$DATA_DIR/notify/api.key`.
 
 ## What ships
 
