@@ -17,6 +17,7 @@ package nats_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	natsio "github.com/nats-io/nats.go"
 
@@ -25,16 +26,25 @@ import (
 
 type streamFake struct {
 	exists  bool
+	config  natsio.StreamConfig
 	addErr  error
+	infoErr error
 	added   int
 	updated int
 }
 
 func (f *streamFake) StreamInfo(name string, _ ...natsio.JSOpt) (*natsio.StreamInfo, error) {
+	if f.infoErr != nil {
+		return nil, f.infoErr
+	}
 	if !f.exists {
 		return nil, natsio.ErrStreamNotFound
 	}
-	return &natsio.StreamInfo{Config: natsio.StreamConfig{Name: name}}, nil
+	cfg := f.config
+	if cfg.Name == "" {
+		cfg.Name = name
+	}
+	return &natsio.StreamInfo{Config: cfg}, nil
 }
 
 func (f *streamFake) AddStream(cfg *natsio.StreamConfig, _ ...natsio.JSOpt) (*natsio.StreamInfo, error) {
@@ -66,6 +76,48 @@ func TestEnsureStreamOnUpdatesAnExistingStream(t *testing.T) {
 	}
 	if f.updated != 1 {
 		t.Errorf("UpdateStream called %d time(s), want 1", f.updated)
+	}
+}
+
+// The guard that keeps a restart from rewriting the config: the server's
+// stream-update path writes the file store without the lock the consumer-create
+// path holds, so a redundant update at boot is a data race inside nats-server.
+// It reached CI as one, from features/todo/handlers' bridge fixture, before
+// anyone could see the stream write it came from. A match must cost zero
+// writes, including the fields the server normalises on the way back (an unset
+// bound answers -1, replicas 1).
+func TestEnsureStreamOnWritesNothingWhenTheStreamAlreadyMatches(t *testing.T) {
+	t.Parallel()
+	want := natsio.StreamConfig{
+		Name: "APP_CRUD", Subjects: []string{"crud.>"},
+		Storage: natsio.FileStorage, MaxAge: 7 * 24 * time.Hour, MaxBytes: 512 << 20,
+	}
+	stored := want
+	stored.MaxMsgs, stored.MaxMsgSize, stored.Replicas = -1, -1, 1
+	stored.Duplicates = 2 * time.Minute
+	f := &streamFake{exists: true, config: stored}
+
+	if err := nats.EnsureStreamOn(f, &want); err != nil {
+		t.Fatalf("unchanged stream: %v", err)
+	}
+	if f.updated != 0 {
+		t.Errorf("UpdateStream called %d time(s) for an unchanged stream — that write is the race", f.updated)
+	}
+	if f.added != 0 {
+		t.Errorf("AddStream called %d time(s) for a stream that exists", f.added)
+	}
+}
+
+// A StreamInfo failure is neither an add nor an update: nothing is written.
+func TestEnsureStreamOnPassesAStreamInfoErrorThrough(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("nats: connection closed")
+	f := &streamFake{infoErr: boom}
+	if err := nats.EnsureStreamOn(f, &natsio.StreamConfig{Name: "NEW"}); !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want the StreamInfo error", err)
+	}
+	if f.added+f.updated != 0 {
+		t.Errorf("wrote after a StreamInfo failure: added=%d updated=%d", f.added, f.updated)
 	}
 }
 
