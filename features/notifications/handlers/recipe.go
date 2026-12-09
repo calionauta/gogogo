@@ -35,7 +35,10 @@ func (p recipeProvider) Declaration() recipe.Declaration {
 		// rule forbids; the unread split is the rail badge's job, not a metric.
 		Metrics: []recipe.Metric{
 			{
-				Label:  "Messages",
+				// The engine's total for this subscriber counts notifications
+				// (one per trigger), not the per-channel messages, so the label
+				// says what the number is.
+				Label:  "Notifications",
 				Source: recipe.CountSourceAPI,
 				URL:    "/v1/notifications?subscriberId={owner}",
 			},

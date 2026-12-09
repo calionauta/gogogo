@@ -181,6 +181,14 @@ const readBodyLimit = 1 << 20
 // the same rule the other opt-out layers follow.
 var ErrEngineDown = errors.New("notify engine is not running")
 
+// IsNotFound reports the engine's 404: the message is not this subscriber's, or
+// it is gone. Moving a message that is not there is not a failure — the state
+// the caller asked for already holds.
+func IsNotFound(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.Status == http.StatusNotFound
+}
+
 // IsEngineDown reports either state. Callers that render a page check this
 // before treating the error as a failure.
 func IsEngineDown(err error) bool {

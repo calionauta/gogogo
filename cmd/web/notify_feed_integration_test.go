@@ -75,9 +75,7 @@ func TestNotifyFeedCallsMatchTheEngine(t *testing.T) {
 	if terr := client.TriggerEvent(ctx, trigger); terr != nil {
 		t.Fatalf("TriggerEvent: %v", terr)
 	}
-	if unread := waitForUnread(t, client, "ada"); unread != 1 {
-		t.Fatalf("UnreadCount = %d, want the one in-app message just triggered", unread)
-	}
+	waitForUnread(t, client, "ada", 1) // the one in-app message just triggered
 
 	if msg.Read {
 		t.Fatal("the message starts read; the flag below would prove nothing")
@@ -105,6 +103,19 @@ func TestNotifyFeedCallsMatchTheEngine(t *testing.T) {
 	if err := client.MarkMessage(ctx, msg.ID, "ada", notifyapi.MessageState("nonsense")); err == nil {
 		t.Fatal("an unknown state was accepted")
 	}
+
+	// Ownership is the store's, not the caller's: the same id under another
+	// subscriber answers 404, which is what lets the app treat a stale or
+	// foreign id as "nothing to move" instead of a failure.
+	if err := client.MarkMessage(ctx, msg.ID, "bob", notifyapi.MessageRead); !notifyapi.IsNotFound(err) {
+		t.Fatalf("marking someone else's message = %v, want not-found", err)
+	}
+
+	// The bulk route is the page's read-all: one call, scoped by subscriber.
+	if err := client.MarkAllRead(ctx, "ada"); err != nil {
+		t.Fatalf("MarkAllRead: %v", err)
+	}
+	waitForUnread(t, client, "ada", 0) // read-all is one call, and it reached the count
 }
 
 func waitForMessages(t *testing.T, client *notifyapi.Client, notificationID string) []notifyapi.Message {
@@ -139,17 +150,20 @@ func waitForFeed(t *testing.T, client *notifyapi.Client, subscriberID string) no
 
 // waitForUnread polls the engine's badge count: the run that writes the message
 // is asynchronous, so the reading lags the trigger.
-func waitForUnread(t *testing.T, client *notifyapi.Client, subscriberID string) int {
+func waitForUnread(t *testing.T, client *notifyapi.Client, subscriberID string, want int) {
 	t.Helper()
 	ctx := context.Background()
 	const deadline = 15 * time.Second
+	last := -1
 	for start := time.Now(); time.Since(start) < deadline; {
 		n, err := client.UnreadCount(ctx, subscriberID)
-		if err == nil && n > 0 {
-			return n
+		if err == nil {
+			if n == want {
+				return
+			}
+			last = n
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond) // waits on the engine's run, not on a caller
 	}
-	t.Fatalf("no unread message for %q after %s", subscriberID, deadline)
-	return 0
+	t.Fatalf("unread count for %q = %d after %s, want %d", subscriberID, last, deadline, want)
 }

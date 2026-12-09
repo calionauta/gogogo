@@ -24,8 +24,8 @@ const inboxWorkflow = "gogogo-inbox"
 // messages of a notification belong to a provider, not to this page.
 const channelInApp = "in_app"
 
-// whenLayout is the inbox's timestamp format; friendlyTime falls back to the raw
-// string for data that came from the old table.
+// whenLayout is the inbox's timestamp format: the engine stores an instant, the
+// page shows a short local one.
 const whenLayout = "02 Jan 15:04"
 
 // notifyInbox is notifications.Inbox backed by the embedded engine.
@@ -146,28 +146,21 @@ func (n *notifyInbox) MarkRead(ctx context.Context, owner, itemID string, read b
 	if read {
 		state = notifyapi.MessageRead
 	}
-	return n.client.MarkMessage(ctx, itemID, owner, state)
+	err := n.client.MarkMessage(ctx, itemID, owner, state)
+	if notifyapi.IsNotFound(err) {
+		// Not this owner's message, or already gone: nothing to move, which is
+		// what the old owner-scoped UPDATE did — it matched no row and said so
+		// with a zero count nobody read.
+		return nil
+	}
+	return err
 }
 
-// MarkAllRead moves every unread message of one owner.
-//
-// shortcut: one mark per message, because the engine's bulk route is not proven
-// here and a wrong body would move nothing silently. The page lists at most
-// listLimit items, so this is bounded by the same number.
+// MarkAllRead moves every unread message of one owner, in one engine call. The
+// engine's bulk route scopes by subscriber itself, so this touches nothing of
+// anyone else's and does not have to read the page first.
 func (n *notifyInbox) MarkAllRead(ctx context.Context, owner string) error {
-	items, err := n.List(ctx, owner, listLimit)
-	if err != nil {
-		return err
-	}
-	for _, item := range items {
-		if !item.Unread {
-			continue
-		}
-		if mErr := n.MarkRead(ctx, owner, item.ID, true); mErr != nil {
-			return mErr
-		}
-	}
-	return nil
+	return n.client.MarkAllRead(ctx, owner)
 }
 
 // whenOf renders the engine's timestamp the way the page shows it.
