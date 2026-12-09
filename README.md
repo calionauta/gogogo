@@ -66,8 +66,9 @@ Just want to see it run: `curl … | sh -s -- --run`, or scaffold by hand with
 | **DagNats console** | <https://gogogo.calionauta.com/dagnats/> |
 | **Notify console** | <https://gogogo.calionauta.com/notify/console/> |
 
-Both consoles sit behind the operator fence. The notify one then asks for its
-tenant API key, the file the boot writes to `$DATA_DIR/notify/api.key`.
+Both consoles sit behind the operator fence. The notify one signs a signed-in
+admin in itself (it brokers the session with the tenant key the boot writes to
+`$DATA_DIR/notify/api.key`), so there is no key to paste.
 
 ## What ships
 
@@ -82,6 +83,7 @@ it and the binary still builds.
 | **Access control** | Casbin v3 policy over `users.role` | `RBAC_ENABLED=false` (prod) |
 | **Background jobs** | goqite + retry, queue-backed | — |
 | **Durable workflows** | DagNats over NATS JetStream | `DAGNATS_ENABLED=false` |
+| **Notifications** | Inbox + email inside the embedded notify engine (its own store, workflow and console) | `NOTIFY_ENABLED=false` |
 | **Realtime fan-out** | SSE Hub + NATS JetStream | `NATS_ENABLED=false` |
 | **Offline writes** | Write-ahead outbox, app-shell cache, leaf node | `OFFLINE_SYNC_ENABLED=false` |
 | **Collaboration** | Loro CRDT (notes, whiteboard) | delete by hand |
@@ -104,7 +106,7 @@ language   Go 1.27
 frontend   Templ · Datastar (SSE) · Tailwind v4 + DaisyUI v5
 data       Turso/SQLite · sqlc · DB-backed sessions
 security   argon2id · Casbin RBAC · security_events audit trail
-async      goqite · DagNats · NATS JetStream · GoAkt · Loro CRDT
+async      goqite · DagNats · NATS JetStream · GoAkt · Loro CRDT · notify
 ai         GoAI (any provider) · Genkit flows · jev-like classifier seam
 shipping   one binary · make build · env-var opt-outs
 ```
