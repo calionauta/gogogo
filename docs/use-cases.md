@@ -192,7 +192,7 @@ the implementation reference; delete it manually when done reading.
 
 ### `notifications` — inbox + durable reminders (feature, manual removal)
 
-What: owner-scoped delivery rows and a Datastar SSE inbox. The delay is a
+What: owner-scoped messages owned by the embedded engine, and a Datastar SSE inbox. The delay is a
 DagNats `sleep` (`seed` → `wait` → `deliver`), so it survives a restart.
 External channels go through `delivery`; `in_app` is written here and is never
 a transport.

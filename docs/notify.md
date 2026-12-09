@@ -8,7 +8,7 @@ owns, which grants it storage and its own credentials — so there is no second
 process, no second engine and no extra port.
 
 The **inbound** half stays gogogo's: the local inbox
-([Notifications](notifications.md)) owns `in_app` and the delivery row. notify
+([Notifications](notifications.md)) owns the page, the stream and the reminder; the messages and their read flags are notify’s. notify
 is an engine behind the [delivery seam](#the-delivery-seam), never a second
 owner of the inbox.
 
