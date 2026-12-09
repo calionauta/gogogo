@@ -38,7 +38,10 @@ func (f inboxShellFeed) Unread(ctx context.Context, owner string) (int, error) {
 // answers may fill the ref after composition (the generated order is
 // alphabetical), and an unwired inbox reads as zero messages rather than as an
 // error every page and frame would log.
-func inboxCount(ref *register.InboxRef) func(ctx context.Context, owner string) (int, error) {
+// UnreadFunc reads one owner's unread count.
+type UnreadFunc func(ctx context.Context, owner string) (int, error)
+
+func inboxCount(ref *register.InboxRef) UnreadFunc {
 	return func(ctx context.Context, owner string) (int, error) {
 		if ref.Unread == nil {
 			return 0, nil
@@ -62,7 +65,7 @@ func (f inboxShellFeed) Subscribe(owner string, onChange func()) func() {
 // inboxBadgeMiddleware seeds ui.WithInboxUnread for page navigations. It skips
 // the API and asset subtrees, where no rail exists to render, and a missing or
 // expired session means there is nothing to count.
-func inboxBadgeMiddleware(a *auth.Auth, unread func(ctx context.Context, owner string) (int, error)) func(http.Handler) http.Handler {
+func inboxBadgeMiddleware(a *auth.Auth, unread UnreadFunc) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !pageRequest(r) {

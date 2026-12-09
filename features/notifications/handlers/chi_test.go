@@ -186,7 +186,7 @@ func TestAnonymousRequestsAreRefused(t *testing.T) {
 func TestDeliverSendsEmailThroughTheProvider(t *testing.T) {
 	sender := &fakeSender{receipt: delivery.Receipt{Provider: "fake", Status: delivery.StatusSent}}
 	router := delivery.NewRouter(map[delivery.Channel]delivery.Sender{delivery.ChannelEmail: sender})
-	h, inbox, q, _ := newFixtureWith(t, router)
+	h, inbox, q := newFixtureWith(t, router)
 	owner := createUser(t, q, "ada@demo.app").ID
 
 	d := Delivery{
@@ -227,7 +227,7 @@ func TestDeliverSendsEmailThroughTheProvider(t *testing.T) {
 // path: asking for email with no transport configured still reaches the inbox
 // (the user has the message) instead of failing the whole delivery.
 func TestDeliverWithoutProviderStillFillsTheInbox(t *testing.T) {
-	h, inbox, q, _ := newFixtureWith(t, delivery.NewRouter(nil))
+	h, inbox, q := newFixtureWith(t, delivery.NewRouter(nil))
 	owner := createUser(t, q, "bob@demo.app").ID
 
 	if err := h.Deliver(context.Background(), Delivery{
@@ -266,7 +266,7 @@ func TestDeliverChannelGuards(t *testing.T) {
 		delivery.ChannelEmail:   sender,
 		delivery.Channel("sms"): sender,
 	})
-	h, inbox, q, _ := newFixtureWith(t, router)
+	h, inbox, q := newFixtureWith(t, router)
 	owner := createUser(t, q, "guard@demo.app").ID
 
 	if err := h.Deliver(context.Background(), Delivery{

@@ -60,8 +60,10 @@ func TestNotifyFeedCallsMatchTheEngine(t *testing.T) {
 	// unread, one call, no page walk.
 	if uerr := client.EnsureWorkflow(ctx, notifyapi.Workflow{
 		Name: "gogogo-inbox", TriggerIdentifier: "gogogo-inbox",
-		Steps: []notifyapi.Step{{StepID: "in_app", Type: "in_app",
-			ControlValues: map[string]any{"subject": "{{payload.subject}}", "body": "{{payload.body}}"}}},
+		Steps: []notifyapi.Step{{
+			StepID: "in_app", Type: "in_app",
+			ControlValues: map[string]any{"subject": "{{payload.subject}}", "body": "{{payload.body}}"},
+		}},
 	}); uerr != nil {
 		t.Fatalf("EnsureWorkflow: %v", uerr)
 	}

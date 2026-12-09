@@ -47,20 +47,19 @@ type Message struct {
 	TransactionID string
 }
 
-// Receipt is what a provider reports. Status mirrors the row vocabulary
-// (sent/error/skipped) so the feature can record it without translating.
+// Receipt is what a provider reports: who carried it, what it answered, and why
+// it failed. A channel that did not happen gets no receipt — the transport
+// records that itself now, so there is no "skipped" row to keep vocabulary for.
 type Receipt struct {
-	Provider   string
-	Status     string
-	SkipReason string
-	Err        error
+	Provider string
+	Status   string
+	Err      error
 }
 
 // Statuses a provider may report.
 const (
-	StatusSent    = "sent"
-	StatusError   = "error"
-	StatusSkipped = "skipped"
+	StatusSent  = "sent"
+	StatusError = "error"
 )
 
 // Sender is one transport. Name is for the row's `provider` evidence and for

@@ -16,7 +16,7 @@ import (
 // per-channel delivery accounting left for the engine's console, so the page
 // must not pretend to own it any more — that is the assertion, not a layout.
 func TestInboxStatePanelDescribesTheEngine(t *testing.T) {
-	h, _, _, _ := newFixtureWith(t, delivery.NewRouter(nil))
+	h, _, _ := newFixtureWith(t, delivery.NewRouter(nil))
 	server, cookie := signedInServer(t, h, "panel@demo.app")
 
 	req, rerr := http.NewRequestWithContext(context.Background(), http.MethodGet,

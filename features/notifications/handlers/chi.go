@@ -9,8 +9,9 @@ package handlers
 
 import (
 	"context"
-	"github.com/calionauta/gogogo/internal/notifyapi"
 	"net/http"
+
+	"github.com/calionauta/gogogo/internal/notifyapi"
 
 	"github.com/go-chi/chi/v5"
 	sdk "github.com/starfederation/datastar-go/datastar"

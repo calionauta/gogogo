@@ -10,7 +10,6 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -28,11 +27,11 @@ import (
 
 // fakeInbox is notifications.Inbox in memory.
 type fakeInbox struct {
-	mu    sync.Mutex
-	next  int
-	items map[string][]notifications.Item // owner -> newest first
-	taken map[string]bool                 // owner + transaction, the engine's dedupe
-	posts []notifications.Post
+	mu       sync.Mutex
+	next     int
+	items    map[string][]notifications.Item // owner -> newest first
+	taken    map[string]bool                 // owner + transaction, the engine's dedupe
+	posts    []notifications.Post
 	attempts int
 }
 
@@ -129,14 +128,14 @@ func (f *fakeInbox) sent() []notifications.Post {
 // the read path.
 func newFixture(t *testing.T) (*Handler, *fakeInbox, *dbgen.Queries) {
 	t.Helper()
-	h, inbox, q, _ := newFixtureWith(t, delivery.NewRouter(nil))
+	h, inbox, q := newFixtureWith(t, delivery.NewRouter(nil))
 	return h, inbox, q
 }
 
 // newFixtureWith is the same fixture with a chosen transport.
 func newFixtureWith(
 	t *testing.T, router *delivery.Router,
-) (*Handler, *fakeInbox, *dbgen.Queries, *sql.DB) {
+) (*Handler, *fakeInbox, *dbgen.Queries) {
 	t.Helper()
 	sqlDB, err := dbpkg.OpenAt(filepath.Join(t.TempDir(), "notifications.db"))
 	if err != nil {
@@ -155,7 +154,7 @@ func newFixtureWith(
 	inbox := newFakeInbox()
 	h := NewHandler(a, &config.Config{AppName: "gogogo"}, bus, router)
 	h.SetInbox(inbox)
-	return h, inbox, q, sqlDB
+	return h, inbox, q
 }
 
 // createUser writes a real user row, because a session needs one.
