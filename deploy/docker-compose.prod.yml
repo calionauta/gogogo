@@ -88,13 +88,17 @@ services:
       # /home/deploy/.secrets/gogogo.env to keep the key outside the volume.
       NOTIFY_ENABLED: "true"
       NOTIFY_DB: /var/lib/${APP_NAME:-gogogo}/data/notify/notify.db
-      # Store budget and disk guard. The default budget (10 GiB) is larger than
-      # this host's free space, and dagnats' disk guard defaults to 20 GiB free:
-      # left alone the engine logs "disk space low" on every boot. 3 GiB still
-      # covers notify's ~650 MB registration; 1 GiB is the guard this box can
-      # honour. Both are accounting thresholds, not reservations.
-      DAGNATS_MAX_STORE_BYTES: "3221225472"
-      DAGNATS_DISK_FREE_MIN_BYTES: "1073741824"
+      # No store budget or disk floor here, on purpose.
+      #
+      # The budget cannot shrink below what the existing streams already
+      # reserve, and this data dir carries ~9.1 GiB of ceilings: setting 3 GiB
+      # made dagnats refuse to boot ("cannot shrink these ceilings under the
+      # new budget"), which took the whole engine down on 0.74.0. Leave the
+      # default (10 GiB); DAGNATS_MAX_STORE_BYTES is for fresh installs.
+      #
+      # The low-disk threshold is max(DAGNATS_DISK_FREE_MIN_BYTES, 2x budget),
+      # so it is 20 GiB at the default and no floor can lower it. The warning
+      # at boot on a small host is expected and does not stop JetStream.
       # Demo affordance: the keyless "Suggest (simulated)" button
       # uses an in-process fake LLM that scripts 500 -> 200 + delay
       # so visitors can watch the full queue + retry + SSE pipeline
