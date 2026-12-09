@@ -1,5 +1,5 @@
-// Inbox page surfaces at the handler level: the State panel's
-// accounting and the shell patches a read/schedule writes outside #inbox.
+// Inbox page surfaces at the handler level: the State panel and the shell
+// patches a read/schedule writes outside #inbox.
 package handlers
 
 import (
@@ -9,44 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	dbgen "github.com/calionauta/gogogo/internal/db/sqlcgen"
-	"github.com/calionauta/gogogo/internal/dbschema"
-
 	"github.com/calionauta/gogogo/internal/delivery"
 )
 
-// TestInboxStatePanelCountsEveryChannel pins the panel's accounting end to end:
-// the list is in_app-only by design, so the email row never appears there, and
-// the State panel is the surface that shows it (sent/skipped is the delivery
-// record, not a second copy of the message).
-func TestInboxStatePanelCountsEveryChannel(t *testing.T) {
-	h, q, _, _ := newFixtureWith(t, delivery.NewRouter(nil))
+// TestInboxStatePanelDescribesTheEngine pins the panel's remaining rows. The
+// per-channel delivery accounting left for the engine's console, so the page
+// must not pretend to own it any more — that is the assertion, not a layout.
+func TestInboxStatePanelDescribesTheEngine(t *testing.T) {
+	h, _, _, _ := newFixtureWith(t, delivery.NewRouter(nil))
 	server, cookie := signedInServer(t, h, "panel@demo.app")
-	u, err := q.GetUserByEmail(context.Background(), "panel@demo.app")
-	if err != nil {
-		t.Fatalf("get user: %v", err)
-	}
-	if err := h.Deliver(context.Background(), Delivery{
-		Owner: u.ID, TransactionID: "panel:1", Workflow: "reminder",
-		Subject: "S", Body: "B",
-		Channels:   []delivery.Channel{delivery.ChannelEmail},
-		Recipients: map[delivery.Channel]string{delivery.ChannelEmail: "panel@demo.app"},
-	}); err != nil {
-		t.Fatalf("deliver: %v", err)
-	}
-	// Another owner's rows must not reach this page: the count query is
-	// owner-scoped, and the panel would otherwise aggregate every account's
-	// deliveries into one bucket.
-	other := createUser(t, q, "other@demo.app").ID
-	for _, txn := range []string{"other:1", "other:2", "other:3"} {
-		if _, cerr := q.CreateNotification(context.Background(), dbgen.CreateNotificationParams{
-			ID: dbschema.NewID(), Owner: other, Workflow: "reminder",
-			TransactionID: txn, Channel: "email", Status: delivery.StatusSent,
-			Provider: "fake", Subject: "S", Body: "B", Created: dbschema.Now(),
-		}); cerr != nil {
-			t.Fatalf("create other row: %v", cerr)
-		}
-	}
 
 	req, rerr := http.NewRequestWithContext(context.Background(), http.MethodGet,
 		server.URL+"/notifications", nil)
@@ -67,19 +38,11 @@ func TestInboxStatePanelCountsEveryChannel(t *testing.T) {
 		t.Fatalf("GET /notifications status = %d", resp.StatusCode)
 	}
 	html := string(raw)
-	for _, want := range []string{"Delivery pipeline", "In-app · sent", "Email · skipped"} {
-		if !strings.Contains(html, want) {
-			t.Errorf("state panel missing %q", want)
-		}
+	if !strings.Contains(html, "Delivery pipeline") {
+		t.Error("state panel is gone: the page no longer says who stores the message")
 	}
-	// The email row is the panel's evidence, never a second inbox item.
-	// Rows carry a data-show filter binding after the class, so count the
-	// class prefix, not the full tag.
-	if strings.Count(html, `<li class="flex items-start gap-3 py-3"`) != 1 {
-		t.Errorf("inbox list rendered more than the in-app row")
-	}
-	if strings.Contains(html, "Email · sent") {
-		t.Error("the panel counted another owner's deliveries (query is not owner-scoped)")
+	if strings.Contains(html, "Delivery rows") {
+		t.Error("the page still owns the per-channel accounting the engine records")
 	}
 }
 
@@ -88,7 +51,7 @@ func TestInboxStatePanelCountsEveryChannel(t *testing.T) {
 // that confirms a scheduled reminder. Both are easy to drop in a refactor
 // because the page still renders without them.
 func TestReadAndRemindPatchTheShellSurfaces(t *testing.T) {
-	h, q, _ := newFixture(t)
+	h, inbox, q := newFixture(t)
 	h.SetRunStarter(stubRunStarter{})
 	server, cookie := signedInServer(t, h, "surfaces@demo.app")
 	u, err := q.GetUserByEmail(context.Background(), "surfaces@demo.app")
@@ -112,14 +75,12 @@ func TestReadAndRemindPatchTheShellSurfaces(t *testing.T) {
 		}
 	}
 
-	// Mark-unread reverses the read: the same row returns to the unread pile,
-	// the count goes back to one, and the patch carries it. The query is
-	// owner-scoped, so this also proves the route cannot resurrect another
-	// account's row (verified in the store test; here the owner's own row).
-	rows, lerr := q.ListNotificationsForOwner(context.Background(),
-		dbgen.ListNotificationsForOwnerParams{Owner: u.ID, Limit: 10})
+	// Mark-unread reverses the read: the same message returns to the unread
+	// pile and the count goes back to one. The write is scoped by the session
+	// owner, so the route cannot move another account's message.
+	rows, lerr := inbox.List(context.Background(), u.ID, 10)
 	if lerr != nil || len(rows) != 1 {
-		t.Fatalf("list inbox rows = %+v, %v, want exactly one row", rows, lerr)
+		t.Fatalf("inbox rows = %+v, %v, want exactly one", rows, lerr)
 	}
 	unread := postForm(t, server, cookie, "/api/notifications/"+rows[0].ID+"/unread?clientID=tab-test", "")
 	for _, want := range []string{

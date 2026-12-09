@@ -19,8 +19,8 @@ type recipeProvider struct{ h *Handler }
 
 func (p recipeProvider) ID() string { return RecipeID }
 
-// signalInboxUnread is the inbox unread count signal, shared by the badge
-// patch (chi.go) and the declared dashboard metric (recipe.go).
+// signalInboxUnread is the inbox unread count signal: the badge patch and the
+// page render move the same number (chi.go).
 const signalInboxUnread = "inboxUnread"
 
 func (p recipeProvider) Declaration() recipe.Declaration {
@@ -29,13 +29,16 @@ func (p recipeProvider) Declaration() recipe.Declaration {
 		post = "POST"
 	)
 	return recipe.Declaration{
+		// The messages live in the embedded engine, not in a table here, so the
+		// reading is an api count over the feed this slice owns (see
+		// feedReading). A local mirror would be the second writer the storage
+		// rule forbids; the unread split is the rail badge's job, not a metric.
 		Metrics: []recipe.Metric{
 			{
-				Label:  "Unread",
-				Query:  "SELECT COUNT(*) FROM notifications WHERE owner = ? AND read_at IS NULL",
-				Signal: signalInboxUnread,
+				Label:  "Messages",
+				Source: recipe.CountSourceAPI,
+				URL:    "/v1/notifications?subscriberId={owner}",
 			},
-			{Label: "Total", Query: "SELECT COUNT(*) FROM notifications WHERE owner = ?", Signal: "totalInbox"},
 		},
 		Panel: &recipe.PanelSpec{
 			Component: "inbox_list",

@@ -1,25 +1,22 @@
 // Notifications: the inbox page and its actions.
 //
-// Delivery records live in `notifications` (owner-scoped, deduped by
-// transaction id). This file owns the HTTP surface: the page, the live stream,
-// scheduling a reminder, and marking rows read. The durable delay and the write
-// live elsewhere (internal/dagnats for the workflow, remind.go for the worker
-// body), so a handler failure can never lose a scheduled reminder.
+// The inbox lives in the notify engine (the same program that carries the
+// external channels), so this file is only the HTTP surface: the page, the live
+// stream, scheduling a reminder, and moving read flags. It reads and writes
+// through notifications.Inbox, which the composition root points at the engine
+// — the feature owns no storage of its own.
 package handlers
 
 import (
 	"context"
-	"database/sql"
+	"github.com/calionauta/gogogo/internal/notifyapi"
 	"net/http"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	sdk "github.com/starfederation/datastar-go/datastar"
 
 	"github.com/calionauta/gogogo/config"
 	dshelpers "github.com/calionauta/gogogo/internal/datastar"
-	dbgen "github.com/calionauta/gogogo/internal/db/sqlcgen"
-	"github.com/calionauta/gogogo/internal/dbschema"
 	"github.com/calionauta/gogogo/internal/delivery"
 	"github.com/calionauta/gogogo/internal/demo"
 
@@ -28,9 +25,9 @@ import (
 	"github.com/calionauta/gogogo/internal/auth"
 )
 
-// listLimit bounds the inbox page. A template demo does not paginate; the row
-// count is small enough that a second page would be interface noise.
-const listLimit = 50
+// listLimit bounds the inbox page. Each listed notification costs one call to
+// the engine (see notifyInbox.List), so the number is also a latency budget.
+const listLimit = 20
 
 // RunStarter is an alias for the shared contract so existing imports keep
 // working; the canonical type lives in features/notifications.
@@ -40,17 +37,18 @@ type RunStarter = notifications.RunStarter
 type Handler struct {
 	auth     *auth.Auth
 	cfg      *config.Config
-	q        *dbgen.Queries
 	bus      *notifications.Bus
 	delivery *delivery.Router
+	inbox    notifications.Inbox
 	runs     RunStarter
 }
 
 // NewHandler builds the chi handler. Nil deps panic: wire errors surface at
-// boot, not per request. The workflow client is injected later through
-// SetRunStarter, because it is built where the engine is (cmd/web).
+// boot, not per request. The engine-backed inbox and the workflow client are
+// injected later (SetInbox, SetRunStarter) because both are built where the
+// engine is, in cmd/web.
 func NewHandler(
-	a *auth.Auth, cfg *config.Config, q *dbgen.Queries,
+	a *auth.Auth, cfg *config.Config,
 	bus *notifications.Bus, router *delivery.Router,
 ) *Handler {
 	if a == nil {
@@ -59,17 +57,19 @@ func NewHandler(
 	if cfg == nil {
 		panic("notifications chi: NewHandler with nil config")
 	}
-	if q == nil {
-		panic("notifications chi: NewHandler with nil queries")
-	}
 	if bus == nil {
 		panic("notifications chi: NewHandler with nil bus")
 	}
 	if router == nil {
 		panic("notifications chi: NewHandler with nil delivery router")
 	}
-	return &Handler{auth: a, cfg: cfg, q: q, bus: bus, delivery: router}
+	return &Handler{auth: a, cfg: cfg, bus: bus, delivery: router}
 }
+
+// SetInbox points the feature at the store the inbox lives in. Without it the
+// page renders nothing and Deliver refuses, which is what a trimmed build
+// should show instead of an inbox that silently loses messages.
+func (h *Handler) SetInbox(inbox notifications.Inbox) { h.inbox = inbox }
 
 // SetRunStarter wires the workflow client. Without it the reminder form is not
 // rendered and the endpoint refuses, which is what keeps a trimmed engine from
@@ -116,39 +116,27 @@ func (h *Handler) handlePage(w http.ResponseWriter, r *http.Request) {
 		Render(r.Context(), w)
 }
 
-// handleRead marks one row read and patches the inbox region. A row that
-// belongs to someone else updates nothing (the query is owner-scoped).
+// handleRead marks one message read and patches the inbox region. A message
+// that belongs to someone else moves nothing: the engine scopes by subscriber,
+// and that subscriber is the session owner, never a client-supplied id.
 func (h *Handler) handleRead(w http.ResponseWriter, r *http.Request) {
 	h.mutate(w, r, "read", func(ctx context.Context, owner string) error {
-		_, err := h.q.MarkNotificationRead(ctx, dbgen.MarkNotificationReadParams{
-			ReadAt: sql.NullString{String: dbschema.Now(), Valid: true},
-			ID:     chi.URLParam(r, "id"),
-			Owner:  owner,
-		})
-		return err
+		return h.inbox.MarkRead(ctx, owner, chi.URLParam(r, "id"), true)
 	})
 }
 
-// handleUnread is the reverse of handleRead: it clears read_at on one row so
-// a misread item returns to the unread pile. Same owner scoping, same patch.
+// handleUnread is the reverse of handleRead: it clears the read flag so a
+// misread item returns to the unread pile. Same owner scoping, same patch.
 func (h *Handler) handleUnread(w http.ResponseWriter, r *http.Request) {
 	h.mutate(w, r, "unread", func(ctx context.Context, owner string) error {
-		_, err := h.q.MarkNotificationUnread(ctx, dbgen.MarkNotificationUnreadParams{
-			ID:    chi.URLParam(r, "id"),
-			Owner: owner,
-		})
-		return err
+		return h.inbox.MarkRead(ctx, owner, chi.URLParam(r, "id"), false)
 	})
 }
 
-// handleReadAll marks every in-app row read for the session owner.
+// handleReadAll marks every unread message read for the session owner.
 func (h *Handler) handleReadAll(w http.ResponseWriter, r *http.Request) {
 	h.mutate(w, r, "read-all", func(ctx context.Context, owner string) error {
-		_, err := h.q.MarkAllNotificationsRead(ctx, dbgen.MarkAllNotificationsReadParams{
-			ReadAt: sql.NullString{String: dbschema.Now(), Valid: true},
-			Owner:  owner,
-		})
-		return err
+		return h.inbox.MarkAllRead(ctx, owner)
 	})
 }
 
@@ -161,14 +149,18 @@ func (h *Handler) handleBadge(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "auth required", http.StatusUnauthorized)
 		return
 	}
-	n, cerr := h.q.CountUnreadInApp(r.Context(), sess.User.ID)
+	if h.inbox == nil {
+		http.Error(w, "inbox engine not running", http.StatusServiceUnavailable)
+		return
+	}
+	n, cerr := h.inbox.Unread(r.Context(), sess.User.ID)
 	if cerr != nil {
 		h.logError(r, "notifications: count unread", cerr)
 		http.Error(w, "count unavailable", http.StatusInternalServerError)
 		return
 	}
 	sse := sdk.NewSSE(w, r)
-	if perr := dshelpers.MergeSignals(sse, map[string]any{signalInboxUnread: int(n)}); perr != nil {
+	if perr := dshelpers.MergeSignals(sse, map[string]any{signalInboxUnread: n}); perr != nil {
 		h.logError(r, "notifications: patch badge", perr)
 	}
 }
@@ -185,6 +177,10 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, action string,
 		return
 	}
 	owner := sess.User.ID
+	if h.inbox == nil {
+		http.Error(w, "inbox engine not running", http.StatusServiceUnavailable)
+		return
+	}
 	if werr := write(r.Context(), owner); werr != nil {
 		h.logError(r, "notifications: mark "+action, werr)
 		http.Error(w, "write failed", http.StatusInternalServerError)
@@ -207,48 +203,37 @@ func (h *Handler) mutate(w http.ResponseWriter, r *http.Request, action string,
 	h.bus.Publish(notifications.Event{Owner: owner, Except: r.URL.Query().Get("clientID")})
 }
 
-// pageData reads the rows and the unread count for one owner. The two reads
-// are deliberately separate: the count is a cheap index lookup and the list
-// is bounded, so a large inbox never changes the badge's cost.
+// pageData reads the rows and the unread count for one owner. Both come from
+// the engine, which counts and lists the same store, so the badge cannot drift
+// from the rows the page shows.
 func (h *Handler) pageData(ctx context.Context, owner string) (components.PageData, error) {
-	rows, err := h.q.ListNotificationsForOwner(ctx, dbgen.ListNotificationsForOwnerParams{
-		Owner: owner, Limit: listLimit,
-	})
+	if h.inbox == nil {
+		// No engine in this build: the page says so instead of 500ing, which is
+		// the same rule the rest of the app follows for an opt-out layer.
+		return components.PageData{Wired: h.Wired(), EngineDown: true}, nil
+	}
+	items, err := h.inbox.List(ctx, owner, listLimit)
+	if notifyapi.IsEngineDown(err) {
+		return components.PageData{Wired: h.Wired(), EngineDown: true}, nil
+	}
 	if err != nil {
 		return components.PageData{}, err
 	}
-	unread, err := h.q.CountUnreadInApp(ctx, owner)
+	unread, err := h.inbox.Unread(ctx, owner)
 	if err != nil {
 		return components.PageData{}, err
 	}
-	items := make([]components.Item, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, components.Item{
-			ID:      row.ID,
-			Subject: row.Subject,
-			Body:    row.Body,
-			When:    friendlyTime(row.Created),
-			Unread:  !row.ReadAt.Valid,
+	rows := make([]components.Item, 0, len(items))
+	for _, it := range items {
+		rows = append(rows, components.Item{
+			ID:      it.ID,
+			Subject: it.Subject,
+			Body:    it.Body,
+			When:    it.When,
+			Unread:  it.Unread,
 		})
 	}
-	counts, err := h.q.CountNotificationsByChannelStatus(ctx, owner)
-	if err != nil {
-		return components.PageData{}, err
-	}
-	deliveries := make([]components.DeliveryCount, 0, len(counts))
-	for _, c := range counts {
-		deliveries = append(deliveries, components.DeliveryCount{
-			Channel: c.Channel,
-			Status:  c.Status,
-			Count:   int(c.N),
-		})
-	}
-	return components.PageData{
-		Items:      items,
-		Unread:     int(unread),
-		Wired:      h.Wired(),
-		Deliveries: deliveries,
-	}, nil
+	return components.PageData{Items: rows, Unread: unread, Wired: h.Wired()}, nil
 }
 
 // offeredChannels is the form's channel list: configured in the router AND
@@ -276,14 +261,4 @@ func (h *Handler) patchInboxData(sse *sdk.ServerSentEventGenerator, data compone
 		return err
 	}
 	return dshelpers.MergeSignals(sse, map[string]any{signalInboxUnread: data.Unread})
-}
-
-// friendlyTime keeps the raw timestamp when it cannot be parsed. A broken
-// clock should not blank the page.
-func friendlyTime(raw string) string {
-	t, err := time.Parse(dbschema.TimeFormat, raw)
-	if err != nil {
-		return raw
-	}
-	return t.Local().Format("02 Jan 15:04")
 }

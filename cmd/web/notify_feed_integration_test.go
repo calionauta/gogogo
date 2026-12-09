@@ -45,12 +45,36 @@ func TestNotifyFeedCallsMatchTheEngine(t *testing.T) {
 	messages := waitForMessages(t, client, first.ID)
 	msg := messages[0]
 
+	// The count defaults to the in-app channel, so the email-only send above
+	// does not move it — that default is what keeps a badge from counting
+	// delivery records for every channel.
 	count, err := client.MessageCount(ctx, "ada")
 	if err != nil {
 		t.Fatalf("MessageCount: %v", err)
 	}
-	if count < 1 {
-		t.Fatalf("MessageCount = %d, want at least the one just sent", count)
+	if count != 0 {
+		t.Fatalf("MessageCount = %d, want 0 for an email-only send", count)
+	}
+
+	// The badge reading is the engine's own cheap count: in-app rows still
+	// unread, one call, no page walk.
+	if uerr := client.EnsureWorkflow(ctx, notifyapi.Workflow{
+		Name: "gogogo-inbox", TriggerIdentifier: "gogogo-inbox",
+		Steps: []notifyapi.Step{{StepID: "in_app", Type: "in_app",
+			ControlValues: map[string]any{"subject": "{{payload.subject}}", "body": "{{payload.body}}"}}},
+	}); uerr != nil {
+		t.Fatalf("EnsureWorkflow: %v", uerr)
+	}
+	trigger := notifyapi.Trigger{
+		Name: "gogogo-inbox", TransactionID: "feed:badge",
+		Payload: map[string]any{"subject": "Badge", "body": "Count me"},
+	}
+	trigger.To.SubscriberID = "ada"
+	if terr := client.TriggerEvent(ctx, trigger); terr != nil {
+		t.Fatalf("TriggerEvent: %v", terr)
+	}
+	if unread := waitForUnread(t, client, "ada"); unread != 1 {
+		t.Fatalf("UnreadCount = %d, want the one in-app message just triggered", unread)
 	}
 
 	if msg.Read {
@@ -65,6 +89,16 @@ func TestNotifyFeedCallsMatchTheEngine(t *testing.T) {
 	}
 	if !marked[0].Read {
 		t.Fatal("MarkMessage(read) left the message unread")
+	}
+	// The engine's own vocabulary, proven in both directions: read is not
+	// monotonic, and "archived" is NOT an action (the engine names five).
+	if err := client.MarkMessage(ctx, msg.ID, "ada", notifyapi.MessageUnread); err != nil {
+		t.Fatalf("MarkMessage(unread): %v", err)
+	}
+	for _, state := range []notifyapi.MessageState{notifyapi.MessageArchive, notifyapi.MessageUnarchive} {
+		if err := client.MarkMessage(ctx, msg.ID, "ada", state); err != nil {
+			t.Fatalf("MarkMessage(%s): %v", state, err)
+		}
 	}
 	if err := client.MarkMessage(ctx, msg.ID, "ada", notifyapi.MessageState("nonsense")); err == nil {
 		t.Fatal("an unknown state was accepted")
@@ -99,4 +133,21 @@ func waitForFeed(t *testing.T, client *notifyapi.Client, subscriberID string) no
 	}
 	t.Fatalf("the feed for %q stayed empty after %s", subscriberID, deadline)
 	return notifyapi.Feed{}
+}
+
+// waitForUnread polls the engine's badge count: the run that writes the message
+// is asynchronous, so the reading lags the trigger.
+func waitForUnread(t *testing.T, client *notifyapi.Client, subscriberID string) int {
+	t.Helper()
+	ctx := context.Background()
+	const deadline = 15 * time.Second
+	for start := time.Now(); time.Since(start) < deadline; {
+		n, err := client.UnreadCount(ctx, subscriberID)
+		if err == nil && n > 0 {
+			return n
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("no unread message for %q after %s", subscriberID, deadline)
+	return 0
 }

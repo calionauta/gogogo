@@ -7,7 +7,6 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 	"strings"
@@ -15,7 +14,6 @@ import (
 
 	sdk "github.com/starfederation/datastar-go/datastar"
 
-	dbgen "github.com/calionauta/gogogo/internal/db/sqlcgen"
 	"github.com/calionauta/gogogo/internal/dbschema"
 	"github.com/calionauta/gogogo/internal/delivery"
 	"github.com/calionauta/gogogo/internal/observability"
@@ -157,77 +155,9 @@ type Delivery = notifications.Delivery
 // statusPending is the external-channel state between "row written" and "the
 // provider answered". A crash in that window leaves a visible pending row
 // instead of a lost message.
-const statusPending = "pending"
-
-// providerLocal is the evidence recorded for the always-on in-app channel.
-const providerLocal = "local"
-
-// Deliver is the worker body: it writes the in-app row, wakes the owner's open
-// streams, and hands the message to every requested external channel.
-//
-// A duplicate in-app row (same owner, transaction, channel) means the run was
-// retried and the user already has the notification, so it publishes nothing
-// and does not send a second external copy.
-func (h *Handler) Deliver(ctx context.Context, d Delivery) error {
-	_, created, err := h.record(ctx, d, "in_app", providerLocal, delivery.StatusSent, "")
-	if err != nil {
-		return err
-	}
-	if !created {
-		return nil
-	}
-	h.bus.Publish(notifications.Event{Owner: d.Owner})
-	for _, ch := range d.Channels {
-		if !delivery.External(ch) {
-			continue
-		}
-		h.deliverChannel(ctx, d, ch)
-	}
-	return nil
-}
-
-// deliverChannel is best-effort by design: the in-app row is the contract, and
-// an external failure is recorded as `error` (never retried in a loop) so the
-// user still has the message. The provider's own delivery record is the deeper
-// evidence; this row is the app's side of the story.
-func (h *Handler) deliverChannel(ctx context.Context, d Delivery, ch delivery.Channel) {
-	sender, ok := h.delivery.For(ch)
-	if !ok {
-		// The transport vanished between scheduling and delivery (config
-		// change, or a trimmed build). Record it instead of dropping it.
-		_, _, _ = h.record(ctx, d, string(ch), "", delivery.StatusSkipped, "provider")
-		return
-	}
-	addr := d.Recipients[ch]
-	if addr == "" {
-		_, _, _ = h.record(ctx, d, string(ch), "", delivery.StatusSkipped, "no_address")
-		return
-	}
-	row, created, err := h.record(ctx, d, string(ch), sender.Name(), statusPending, "")
-	if err != nil || !created {
-		return
-	}
-	// The provider sees a per-channel transaction id. A provider that dedupes
-	// on transaction+recipient (notify does) would otherwise treat the second
-	// channel of the same delivery as a retry and drop it.
-	txID := d.TransactionID + ":" + string(ch)
-	receipt, serr := sender.Send(ctx, delivery.Message{
-		RecipientID:   d.Owner,
-		To:            addr,
-		Subject:       d.Subject,
-		Body:          d.Body,
-		TransactionID: txID,
-	})
-	if serr != nil {
-		h.setStatus(ctx, d.Owner, row.ID, delivery.StatusError, "", serr.Error())
-		return
-	}
-	h.setStatus(ctx, d.Owner, row.ID, receipt.Status, receipt.SkipReason, "")
-}
-
 // selectedChannels maps the form's checked values to the channels the router
 // can actually serve, with the address taken from the session. An unconfigured
-// or unaddressable channel is dropped here, not recorded later as a skip.
+// or unaddressable channel is dropped here, not logged later as a skip.
 func (h *Handler) selectedChannels(raw []string, email string) ([]string, map[string]string) {
 	var channels []string
 	recipients := map[string]string{}
@@ -253,52 +183,83 @@ func (h *Handler) selectedChannels(raw []string, email string) ([]string, map[st
 // channel needs a place to read its address (a column or a table), which is the
 // one piece the transport seam cannot invent.
 func (h *Handler) addressFor(ch delivery.Channel, email string) string {
-	switch ch {
-	case delivery.ChannelEmail:
+	if ch == delivery.ChannelEmail {
 		return email
-	default:
-		return ""
 	}
+	return ""
 }
 
-// record writes one channel row. created is false on a duplicate, which is the
-// dedupe contract, not an error.
-func (h *Handler) record(
-	ctx context.Context, d Delivery, channel, provider, status, skipReason string,
-) (dbgen.Notification, bool, error) {
-	row, err := h.q.CreateNotification(ctx, dbgen.CreateNotificationParams{
-		ID:            dbschema.NewID(),
+// Deliver is the worker body: it puts the message in the owner's inbox, wakes
+// the owner's open streams, and hands the message to every requested external
+// channel.
+//
+// The engine dedupes on (subscriber, transaction), so a retried run posts
+// nothing twice — the app keeps no row to remember that any more.
+func (h *Handler) Deliver(ctx context.Context, d Delivery) error {
+	if h.inbox == nil {
+		// A build without the engine has nowhere to put the message. Failing is
+		// the honest answer: the worker retries, and nothing is silently lost.
+		return errors.New("notifications: no inbox is wired")
+	}
+	if err := h.inbox.Post(ctx, notifications.Post{
 		Owner:         d.Owner,
-		Workflow:      d.Workflow,
+		Email:         d.Recipients[delivery.ChannelEmail],
 		TransactionID: d.TransactionID,
-		Channel:       channel,
-		Status:        status,
-		SkipReason:    skipReason,
-		Provider:      provider,
 		Subject:       d.Subject,
 		Body:          d.Body,
-		Created:       dbschema.Now(),
-	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return dbgen.Notification{}, false, nil
+	}); err != nil {
+		return err
 	}
-	if err != nil {
-		return dbgen.Notification{}, false, err
+	h.bus.Publish(notifications.Event{Owner: d.Owner})
+	for _, ch := range d.Channels {
+		if !delivery.External(ch) {
+			continue
+		}
+		h.deliverChannel(ctx, d, ch)
 	}
-	return row, true, nil
+	return nil
 }
 
-// setStatus closes the external row. A failure here is logged, not returned:
-// the send already happened and the user's inbox row is the contract.
-func (h *Handler) setStatus(ctx context.Context, owner, id, status, reason, errorText string) {
-	if _, err := h.q.SetNotificationStatus(ctx, dbgen.SetNotificationStatusParams{
-		Status:     status,
-		SkipReason: reason,
-		ErrorText:  errorText,
-		ID:         id,
-		Owner:      owner,
-	}); err != nil {
-		observability.Error(ctx, "notifications: update delivery status",
-			append(observability.WithComponent("notifications", "feature"), "error", err)...)
+// deliverChannel is best-effort by design: the inbox copy is the contract, and
+// the engine records the channel's own run — status and error included — so the
+// app keeps no second ledger of a send.
+func (h *Handler) deliverChannel(ctx context.Context, d Delivery, ch delivery.Channel) {
+	sender, ok := h.delivery.For(ch)
+	if !ok {
+		h.logDelivery(ctx, "no transport for the channel", ch, nil)
+		return
 	}
+	addr := d.Recipients[ch]
+	if addr == "" {
+		h.logDelivery(ctx, "no address for the channel", ch, nil)
+		return
+	}
+	// A provider that dedupes on transaction+recipient would otherwise treat the
+	// second channel of the same delivery as a retry and drop it.
+	receipt, serr := sender.Send(ctx, delivery.Message{
+		RecipientID:   d.Owner,
+		To:            addr,
+		Subject:       d.Subject,
+		Body:          d.Body,
+		TransactionID: d.TransactionID + ":" + string(ch),
+	})
+	if serr != nil {
+		h.logDelivery(ctx, "send failed", ch, serr)
+		return
+	}
+	if receipt.Status == delivery.StatusError || receipt.Err != nil {
+		h.logDelivery(ctx, "provider reported an error", ch, receipt.Err)
+	}
+}
+
+// logDelivery is the app's own trace of an external send. It is not a store:
+// the engine's console is where an operator reads the run.
+func (h *Handler) logDelivery(ctx context.Context, msg string, ch delivery.Channel, err error) {
+	fields := append(observability.WithComponent("notifications", "feature"), "channel", string(ch))
+	if err != nil {
+		fields = append(fields, "error", err)
+		observability.Error(ctx, "notifications: "+msg, fields...)
+		return
+	}
+	observability.Warn(ctx, "notifications: "+msg, fields...)
 }

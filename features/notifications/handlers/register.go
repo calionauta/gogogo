@@ -20,10 +20,16 @@ import (
 // package (the self-mounting gate).
 func Register(reg *recipe.Registry, d register.Deps) {
 	bus := notifications.NewBus()
-	h := NewHandler(d.Auth, d.Cfg, d.Queries, bus, buildRouter(d))
+	h := NewHandler(d.Auth, d.Cfg, bus, buildRouter(d))
 	reg.Add(h.Recipe())
-	if d.Panels != nil {
-		*d.Panels = append(*d.Panels, NewInboxPanel(d.Queries))
+	// The inbox belongs to the engine. Without one (trimmed build, or a
+	// deployment that never started notify) the page renders nothing and
+	// Deliver refuses, rather than the app growing a second store.
+	if d.Notify != nil {
+		h.SetInbox(newNotifyInbox(notifyapi.NewInProcess(d.Notify, notifyapi.MountPath, d.Cfg.Notify.APIKeyPath)))
+	}
+	if d.Panels != nil && h.inbox != nil {
+		*d.Panels = append(*d.Panels, NewInboxPanel(h.inbox))
 	}
 	if d.InboxRef != nil {
 		d.InboxRef.Bus = bus
@@ -42,6 +48,9 @@ func Register(reg *recipe.Registry, d register.Deps) {
 			h.SetRunStarter(rs)
 		}
 		d.InboxRef.Wired = func() bool { return h.Wired() }
+		if h.inbox != nil {
+			d.InboxRef.Unread = h.inbox.Unread
+		}
 	}
 	// A declared `source: api` reading names a path on the engine's machine
 	// API; this slice owns that surface, so it is the one that decodes it.

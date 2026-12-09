@@ -14,8 +14,8 @@ import (
 
 	"github.com/calionauta/gogogo/features/notifications"
 	"github.com/calionauta/gogogo/internal/auth"
-	dbgen "github.com/calionauta/gogogo/internal/db/sqlcgen"
 	"github.com/calionauta/gogogo/internal/observability"
+	"github.com/calionauta/gogogo/internal/recipe/register"
 	"github.com/calionauta/gogogo/internal/ui"
 )
 
@@ -24,13 +24,27 @@ import (
 // imports the feature, and a tree without the inbox leaves the feed nil.
 type inboxShellFeed struct {
 	bus *notifications.Bus
-	q   *dbgen.Queries
+	// unread is the inbox slice's own count: the root never names the store it
+	// reads, and the feed and the page cannot disagree.
+	unread func(ctx context.Context, owner string) (int, error)
 }
 
 // Unread returns the owner's unread in-app count.
 func (f inboxShellFeed) Unread(ctx context.Context, owner string) (int, error) {
-	n, err := f.q.CountUnreadInApp(ctx, owner)
-	return int(n), err
+	return f.unread(ctx, owner)
+}
+
+// inboxCount reads the ref's count at request time, not at boot: the slice that
+// answers may fill the ref after composition (the generated order is
+// alphabetical), and an unwired inbox reads as zero messages rather than as an
+// error every page and frame would log.
+func inboxCount(ref *register.InboxRef) func(ctx context.Context, owner string) (int, error) {
+	return func(ctx context.Context, owner string) (int, error) {
+		if ref.Unread == nil {
+			return 0, nil
+		}
+		return ref.Unread(ctx, owner)
+	}
 }
 
 // Subscribe wakes the leader stream on any change to the owner's inbox. The
@@ -48,7 +62,7 @@ func (f inboxShellFeed) Subscribe(owner string, onChange func()) func() {
 // inboxBadgeMiddleware seeds ui.WithInboxUnread for page navigations. It skips
 // the API and asset subtrees, where no rail exists to render, and a missing or
 // expired session means there is nothing to count.
-func inboxBadgeMiddleware(a *auth.Auth, q *dbgen.Queries) func(http.Handler) http.Handler {
+func inboxBadgeMiddleware(a *auth.Auth, unread func(ctx context.Context, owner string) (int, error)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !pageRequest(r) {
@@ -60,7 +74,7 @@ func inboxBadgeMiddleware(a *auth.Auth, q *dbgen.Queries) func(http.Handler) htt
 				next.ServeHTTP(w, r)
 				return
 			}
-			n, cerr := q.CountUnreadInApp(r.Context(), sess.User.ID)
+			n, cerr := unread(r.Context(), sess.User.ID)
 			if cerr != nil {
 				// A count is decoration, not the page: a store hiccup renders
 				// the rail without a bubble instead of failing the navigation.

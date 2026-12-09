@@ -8,18 +8,17 @@ package server
 import (
 	"github.com/calionauta/gogogo/features/notifications"
 	"github.com/calionauta/gogogo/internal/auth"
-	dbgen "github.com/calionauta/gogogo/internal/db/sqlcgen"
 	"github.com/calionauta/gogogo/internal/recipe/register"
 )
 
 // mountInbox wires the inbox bus into the leader session stream.
-func mountInbox(a *auth.Auth, q *dbgen.Queries, ref *register.InboxRef) {
-	if ref == nil || ref.Bus == nil {
+func mountInbox(a *auth.Auth, ref *register.InboxRef) {
+	if ref == nil || ref.Bus == nil || ref.Unread == nil {
 		return
 	}
 	bus, ok := ref.Bus.(*notifications.Bus)
 	if !ok {
 		return
 	}
-	a.SetSessionStreamExtras(inboxShellFeed{bus: bus, q: q})
+	a.SetSessionStreamExtras(inboxShellFeed{bus: bus, unread: inboxCount(ref)})
 }

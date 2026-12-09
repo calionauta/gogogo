@@ -15,17 +15,13 @@ import (
 // TriggerName is the workflow's triggerIdentifier in notify. It is a constant
 // rather than a setting: a configurable name would fail at the first send
 // instead of at review time.
-const TriggerName = "gogogo-delivery"
+const TriggerName = "gogogo-email"
 
-// deliverySteps are the steps the app's workflow carries: the inbox, which no
-// provider can own, and the one channel the router registered this sender for.
-// notify decides per subscriber whether the channel runs (its preferences), so
-// the definition always names both and the wiring never guesses.
-//
-// shortcut: in_app here duplicates the row the app writes locally until the
-// inbox reads notify's feed; that slice deletes the local copy, and the step
-// stays because by then it is the inbox.
-var deliverySteps = []notifyapi.Step{step("in_app", "in_app"), step("email", "email")}
+// deliverySteps are the steps this workflow carries: the one channel the router
+// registered this sender for. The inbox is NOT here — it has its own workflow
+// and its own owner (features/notifications), because a step that writes the
+// inbox and a table that writes it too were two writers of one truth.
+var deliverySteps = []notifyapi.Step{step("email", "email")}
 
 // step renders the app's message as the workflow's own variables, so the
 // definitions differ only in the channel they name.

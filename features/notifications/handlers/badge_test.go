@@ -14,7 +14,7 @@ import (
 // opening a second SSE connection. The response is a Datastar signal frame,
 // owner-scoped like every other read.
 func TestBadgeEndpointAnswersTheOwnerCount(t *testing.T) {
-	h, q, _ := newFixture(t)
+	h, _, q := newFixture(t)
 	server, cookie := signedInServer(t, h, "badge@demo.app")
 	u, err := q.GetUserByEmail(context.Background(), "badge@demo.app")
 	if err != nil {

@@ -4,8 +4,8 @@
 // the schema, not about the recipe package: a plugin layer that embeds the core's
 // table names is a stale copy of a fact it does not own. The copy this replaces
 // had drifted twice — it named `magic_links` and `config`, which no migration
-// creates, and it omitted `notes`, `boards`, `notifications` and `op_receipts`,
-// which are real, so a recipe could declare one of those and pass every gate.
+// creates, and it omitted `notes`, `boards` and `op_receipts`, which are real,
+// so a recipe could declare one of those and pass every gate.
 //
 // tables_test.go compares this list to a migrated database in both directions, so
 // a migration that adds a table without an ownership statement fails the build,
@@ -20,7 +20,6 @@ var coreTables = []string{
 	"doc_snapshots",
 	"magic_tokens",
 	"notes",
-	"notifications",
 	"oauth_accounts",
 	"op_receipts",
 	// recipe_state is the runtime enable/disable switch the admin toggle writes

@@ -12,12 +12,12 @@
 package server
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/calionauta/gogogo/config"
 	"github.com/calionauta/gogogo/internal/analytics"
 	"github.com/calionauta/gogogo/internal/auth"
-	dbgen "github.com/calionauta/gogogo/internal/db/sqlcgen"
 	"github.com/calionauta/gogogo/internal/rbac"
 	"github.com/calionauta/gogogo/internal/ui"
 )
@@ -26,13 +26,13 @@ import (
 // count and the operator flag — so the composition root states the order once
 // and every shell render gets both before the page runs.
 func shellMiddleware(
-	cfg *config.Config, a *auth.Auth, q *dbgen.Queries, engine engineWired,
-	nav []ui.NavEntry, next http.Handler,
+	cfg *config.Config, a *auth.Auth, unread func(ctx context.Context, owner string) (int, error),
+	engine engineWired, nav []ui.NavEntry, next http.Handler,
 ) http.Handler {
 	// One statement per layer, innermost first: every line belongs to exactly
 	// one capability, so a trim drops its line and leaves a valid chain (the
 	// same rule the composition root follows for its mounts).
-	next = inboxBadgeMiddleware(a, q)(next)
+	next = inboxBadgeMiddleware(a, unread)(next)
 	next = navPageMiddleware(nav)(next)
 	next = operatorPageMiddleware(cfg, a, engine)(next)
 	next = perfPageMiddleware(cfg)(next)

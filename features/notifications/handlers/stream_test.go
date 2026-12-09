@@ -19,7 +19,7 @@ import (
 // tab opens the stream, a delivery written by the worker reaches the bus, and
 // the tab receives the inbox patch with the new row — no reload, no polling.
 func TestStreamPushesADeliveryToTheOpenTab(t *testing.T) {
-	h, q, _ := newFixture(t)
+	h, _, q := newFixture(t)
 
 	// Sign up over the real auth routes so the stream carries a real session
 	// cookie, not a fabricated one.
@@ -187,7 +187,7 @@ func (g *gatedSSE) String() string {
 // only then is it released. A subscription created after the handshake misses
 // that event; one created before it buffers the wake and patches the row.
 func TestStreamSubscribesBeforeTheHandshake(t *testing.T) {
-	h, q, _ := newFixture(t)
+	h, _, q := newFixture(t)
 	_, cookie := signedInServer(t, h, "order@demo.app")
 	u, err := q.GetUserByEmail(context.Background(), "order@demo.app")
 	if err != nil {

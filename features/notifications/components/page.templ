@@ -27,22 +27,17 @@ type ChannelOption struct {
 // PageData is everything the inbox renders. Wired gates the reminder form:
 // without a workflow client there is no durable delay, so offering the form
 // would be a control that always fails. Channels lists the external channels
-// the form offers; empty means "in-app only". Deliveries is the State panel's
-// accounting: one bucket per channel/status, including the external rows the
-// list deliberately hides.
+// the form offers; empty means "in-app only". The per-channel delivery
+// accounting lives in the engine's console now, not on this page.
 type PageData struct {
-	Items      []Item
-	Unread     int
-	Wired      bool
-	Channels   []ChannelOption
-	Deliveries []DeliveryCount
-}
-
-// DeliveryCount is one (channel, status) bucket of the owner's delivery rows.
-type DeliveryCount struct {
-	Channel string
-	Status  string
-	Count   int
+	Items []Item
+	// EngineDown says the inbox engine is not running in this build, so the
+	// page owes the reader that fact instead of an empty list that reads as
+	// "you have no messages".
+	EngineDown bool
+	Unread   int
+	Wired    bool
+	Channels []ChannelOption
 }
 
 // Page renders /notifications inside the shared shell. `demo` docks the
@@ -70,9 +65,9 @@ templ Page(email string, role string, buildLabel string, buildCommit string, dem
 func notificationsStack() []components.TechItem {
 	return []components.TechItem{
 		{Name: "DagNats workflows", Note: "the reminder delay is a durable sleep step"},
-		{Name: "delivery router", Note: "in-app row first, then one row per channel"},
+		{Name: "notify", Note: "one workflow run per message, deduped by transaction id"},
 		{Name: "SSE hub", Note: "a new delivery patches the inbox without a reload"},
-		{Name: "Turso", Note: "owner-scoped rows, deduped by transaction id"},
+		{Name: "Turso", Note: "this app's own users and sessions; messages live in notify"},
 		{Name: "Datastar", Note: "the inbox patch and the rail count move together"},
 	}
 }
@@ -96,8 +91,16 @@ templ body(data PageData) {
 	// patch that re-renders the inbox cannot reset the tab the user picked.
 	<div class="ui-page ui-stack" data-signals='{"notificationFilter":"all"}'>
 		@components.StreamOpener("inbox-stream", "/api/notifications/stream", false)
-		@remindForm(data)
-		@Inbox(data)
+		if data.EngineDown {
+			// The stream still works (it only carries the bus); the list does
+			// not, so the region keeps its id and says why it is empty.
+			<div id="inbox" class="ui-stack">
+				<div class="alert alert-warning" role="status">{ i18n.T(ctx, "notifications.engineOff", nil) }</div>
+			</div>
+		} else {
+			@remindForm(data)
+			@Inbox(data)
+		}
 	</div>
 }
 

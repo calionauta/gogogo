@@ -282,7 +282,7 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 	// Runtime dashboard: opt-in, operator-only, mounted before applyRBAC (internal/server/perf.go).
 	perfH := bootPerf(mux, a, cfg, &shutdown)
 	// Inbox bus feed (the inbox itself mounted via the seam).
-	mountInbox(a, queries, inboxRef)
+	mountInbox(a, inboxRef)
 	notificationsH := &inboxHandle{ref: inboxRef}
 
 	// RBAC is wired, not optional plumbing: one enforcer built here and the
@@ -296,7 +296,7 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 	}
 	mux.invokeOut = handler // invoke re-serves THROUGH this handler (see extinvoke.go)
 	// The edge wrappers sit above RBAC on purpose: a 403 and a router 404 carry the same headers.
-	handler = rateLimit(cfg.RateLimitRPM, shellMiddleware(cfg, a, queries, notificationsH, shellNav(slots), handler))
+	handler = rateLimit(cfg.RateLimitRPM, shellMiddleware(cfg, a, inboxCount(inboxRef), notificationsH, shellNav(slots), handler))
 	// Inside the edge wrappers (headers/log still apply) and outside the router: every route is gated.
 	handler = applyLicenseGate(cfg, licStore, handler)
 	handler = applyI18N(cfg, mux.recipes.TranslationSets(), handler)

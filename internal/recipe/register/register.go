@@ -167,6 +167,9 @@ type InboxRef struct {
 	Deliver       func(ctx context.Context, d any) error
 	SetRunStarter func(r any)
 	Wired         func() bool
+	// Unread answers the rail's count from the store the page lists, so a
+	// badge cannot drift from the rows. Nil leaves the rail without a bubble.
+	Unread func(ctx context.Context, owner string) (int, error)
 }
 
 // ChatRef is the chat handle the dashboard reads message counts through.

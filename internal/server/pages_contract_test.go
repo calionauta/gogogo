@@ -102,10 +102,13 @@ var pagesUnderTest = []pageUnderTest{
 		`id="room-leave"`,
 		`id="room-crash"`,
 	}},
+	// This boot has no engine, so the page owes the reader that instead of the
+	// empty list it shows when the engine runs. The list and its empty state are
+	// pinned by the components tests, which render the page directly.
 	{name: "notifications", route: "/notifications", must: []string{
 		`id="inbox"`,
 		`id="inbox-stream"`,
-		"Nothing here yet.",
+		"engine is not running",
 	}},
 	// net-status lives on the DOC page (/notes/{id}), not the list: the list
 	// only carries notes-list + the resync affordance.

@@ -89,7 +89,7 @@ func normalize(baseURL string) string {
 func ReadTenantKey(path string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("notify: read the tenant key: %w", err)
+		return "", fmt.Errorf("notify: read the tenant key: %w", errors.Join(ErrEngineDown, err))
 	}
 	key := strings.TrimSpace(string(raw))
 	if key == "" {
@@ -174,6 +174,19 @@ func (c *Client) request(ctx context.Context, method, path string, body any) (*h
 
 // readBodyLimit bounds a slice's answer: a reading is a number, not a page.
 const readBodyLimit = 1 << 20
+
+// ErrEngineDown marks the two states that mean "no engine in this build": an
+// engine that never wrote its tenant key, and the mount's 503 while the program
+// is not running. It is a state the app renders, not an error it shouts about —
+// the same rule the other opt-out layers follow.
+var ErrEngineDown = errors.New("notify engine is not running")
+
+// IsEngineDown reports either state. Callers that render a page check this
+// before treating the error as a failure.
+func IsEngineDown(err error) bool {
+	var se *StatusError
+	return errors.Is(err, ErrEngineDown) || (errors.As(err, &se) && se.Status == http.StatusServiceUnavailable)
+}
 
 // StatusError is a non-2xx answer. Callers that treat one status as success
 // (a 409 on an idempotent create) match on it rather than parsing text.

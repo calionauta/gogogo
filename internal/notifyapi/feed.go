@@ -49,10 +49,14 @@ type Message struct {
 // invent them.
 type MessageState string
 
+// The five the engine names in its own 400: moving a flag is not monotonic,
+// which is what lets an inbox offer "mark unread" at all.
 const (
-	MessageSeen     MessageState = "seen"
-	MessageRead     MessageState = "read"
-	MessageArchived MessageState = "archived"
+	MessageSeen      MessageState = "seen"
+	MessageRead      MessageState = "read"
+	MessageUnread    MessageState = "unread"
+	MessageArchive   MessageState = "archive"
+	MessageUnarchive MessageState = "unarchive"
 )
 
 // Notifications lists a subscriber's feed, newest first. limit<=0 leaves the
@@ -87,13 +91,27 @@ func (c *Client) MessageCount(ctx context.Context, subscriberID string) (int, er
 	return out.Count, nil
 }
 
+// UnreadCount is the rail badge's reading: the subscriber's in-app messages
+// still unread. The engine defaults channel to in_app, so this is one cheap
+// call — the page walk that List does would cost one call per message.
+func (c *Client) UnreadCount(ctx context.Context, subscriberID string) (int, error) {
+	query := url.Values{paramSubscriberID: {subscriberID}, "unread": {"true"}}
+	var out struct {
+		Count int `json:"count"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/v1/messages/count?"+query.Encode(), nil, &out); err != nil {
+		return 0, err
+	}
+	return out.Count, nil
+}
+
 // MarkMessage moves one of the engine's flags on a message: the inbox's "read"
 // and "seen" are the engine's state, so the app asks instead of storing a
 // second copy of it. The subscriber travels with the call because the engine
 // refuses to move a flag without knowing whose copy it is.
 func (c *Client) MarkMessage(ctx context.Context, messageID, subscriberID string, state MessageState) error {
 	switch state {
-	case MessageSeen, MessageRead, MessageArchived:
+	case MessageSeen, MessageRead, MessageUnread, MessageArchive, MessageUnarchive:
 	default:
 		return fmt.Errorf("notify: unknown message state %q", state)
 	}
