@@ -137,6 +137,18 @@ Two costs stay real:
   boot instead of evicting app streams. Size it above what the app already
   holds plus notify's reserve.
 
+  It cannot go *below* what the existing streams already reserve, and it fails
+  hard rather than trimming: a data dir whose 11 streams reserve 9.1 GiB makes
+  a 3 GiB budget refuse to boot (`cannot shrink these ceilings under the new
+  budget`), and with the engine down notify never attaches — the console
+  answers `notify is not running`. The knob is for a fresh install, not for
+  tightening a running one.
+
+  The low-disk warning threshold is `max(DAGNATS_DISK_FREE_MIN_BYTES, 2x
+  budget)`, so it is 20 GiB at the default and no floor lowers it. The
+  "disk space low" error on a small host is expected and does not stop
+  JetStream; the engine shipped without one for months.
+
 ## Proving it works
 
 Two tests, two different questions.
