@@ -15,6 +15,19 @@ merge commit and the branch commit. The `github` type takes its entries from the
 Pull Requests API instead (one entry per PR), which is why v0.43.0–v0.50.0 have
 no duplicates; `default` parsed raw commits and reintroduced them in 0.51.0.
 
+## 0.74.2 (2026-12-09)
+
+## What's Changed
+* docs(readme): link the notify console next to the engine console by @calionauta in https://github.com/calionauta/gogogo/pull/494
+* refactor(notifications): the inbox is the engine's feed, not a table of ours by @calionauta in https://github.com/calionauta/gogogo/pull/496
+* fix(inbox): read-all is one engine call, and a stale id is not an error by @calionauta in https://github.com/calionauta/gogogo/pull/497
+* docs: one decision log, with a rule that deletes entries by @calionauta in https://github.com/calionauta/gogogo/pull/498
+* fix(notify): the delivery row is gone; the receipt, the registry and the docs say so by @calionauta in https://github.com/calionauta/gogogo/pull/499
+* docs: notify is in the stack, the ships table and the console note by @calionauta in https://github.com/calionauta/gogogo/pull/500
+
+
+**Full Changelog**: https://github.com/calionauta/gogogo/compare/v0.74.1...v0.74.2
+
 ## 0.74.1 (2026-12-09)
 
 ## What's Changed
