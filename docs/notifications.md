@@ -23,7 +23,7 @@ could disagree about what had been read.
 | `/api/notifications/remind` | POST | Schedule one reminder (`text`, `delay` of `1m`/`1h`/`24h`); answers with the inbox patch plus a toast |
 | `/api/notifications/{id}/read` | POST | Mark one message read; patches `#inbox` and the rail count |
 | `/api/notifications/{id}/unread` | POST | Clear the read flag (the engine's `unread` action); same patch |
-| `/api/notifications/read-all` | POST | Mark every unread message read; same patch |
+| `/api/notifications/read-all` | POST | Mark every unread message read, in one engine call; same patch |
 
 Every route checks the session itself. RBAC can be off, so a policy row is
 never the only guard. The reads and writes go through
@@ -83,7 +83,9 @@ a button without hover. With the Unread tab selected and nothing unread, the
 list shows an "All caught up." empty state.
 
 Read is not monotonic: the engine names both directions (`read` and `unread`),
-which is the only reason a "Mark unread" action can exist.
+which is the only reason a "Mark unread" action can exist. Marking a message
+that is not this owner's — or no longer there — is a no-op, not an error: the
+engine answers 404 and the adapter reads that as "nothing to move".
 
 ## Panels: State and Stack
 

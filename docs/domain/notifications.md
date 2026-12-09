@@ -25,6 +25,8 @@ declaration that says all of it (routes, actions, the one api metric).
   from someone else moves nothing.
 - A repeated trigger with the same `transactionId` is one message; the engine
   answers the retry with the same notification.
+- A read/unread move names the session owner; the engine answers 404 for a
+  message that is not theirs, which the slice treats as "nothing to move".
 - The badge is the engine's cheap unread count (`channel=in_app&unread=true`),
   never a walk over the feed.
 - External channels key on `transactionId:<channel>`, so a provider that

@@ -86,34 +86,38 @@ upstream would let this go.
 
 ## The delivery seam
 
-`DELIVERY_TRANSPORT` stays the seam's switch, and notify can back it:
+`DELIVERY_TRANSPORT` stays the seam's switch, and notify backs it with one
+value — the client talks to the mount in this process, so there is no URL or
+key to paste:
 
 ```sh
-NOTIFY_URL=http://127.0.0.1:3005/notify
-NOTIFY_API_KEY=$(cat "$DATA_DIR/notify/api.key")
+DELIVERY_TRANSPORT=notify
 ```
 
-The key file is written on the first boot that provisions a tenant: the app
-makes itself notify's first tenant (`EnsureTenant`, idempotent), so a fresh
-clone needs no CLI bootstrap step. The key is shown once and stored hashed
-upstream — if the file is lost, create a new key in the console.
+The key file (`$DATA_DIR/notify/api.key`) is written on the first boot that
+provisions a tenant: the app makes itself notify's first tenant
+(`EnsureTenant`, idempotent), so a fresh clone needs no CLI step. `NOTIFY_URL`
+still wins when a deployment points the transport at a *different* engine.
 
-`in_app` is never delivered through notify. The inbox row is gogogo's record of
-"the user was told"; a provider that also wrote `in_app` would give the template
-two owners for one message, which is the failure this split exists to prevent.
+`in_app` is delivered through notify too. The inbox slice triggers the
+`gogogo-inbox` workflow with the delivery's `transactionId`, and the engine
+stores the message the page renders — there is no second record here. The table
+this app used to keep was dropped (`0019_drop_notifications.sql`) because two
+rows for one message is exactly the drift the split exists to prevent.
 
 ## What the app calls
 
-Four calls, all against the mount in this process and all signed with the tenant
+Five calls, all against the mount in this process and all signed with the tenant
 key. The shapes below were read off the running program and are pinned by
 `TestNotifyFeedCallsMatchTheEngine`, which boots it:
 
 | Call | Path | Shape |
 |---|---|---|
-| feed | `GET /v1/notifications?subscriberId=…` | envelope `{items, totalCount}` |
+| feed | `GET /v1/notifications?subscriberId=…&limit=…` | envelope `{items, totalCount}`, newest first |
 | messages | `GET /v1/notifications/{id}/messages` | a **bare array**, not an envelope |
-| count | `GET /v1/messages/count?subscriberId=…` | `{count}` — what the badge shows |
-| mark | `POST /v1/messages/{id}/{seen\|read\|archived}` | body carries `subscriberId` |
+| count | `GET /v1/messages/count?subscriberId=…&unread=true` | `{count}` — what the badge shows; the channel defaults to `in_app` |
+| mark | `POST /v1/messages/{id}/{seen\|read\|unread\|archive\|unarchive}` | body carries `subscriberId`; a foreign id answers **404** |
+| mark-all | `POST /v1/messages/mark` | `{subscriberId, all:true, as:"read"}` — the page's read-all, one call |
 
 ## Removing it
 

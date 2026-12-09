@@ -105,6 +105,15 @@ func (c *Client) UnreadCount(ctx context.Context, subscriberID string) (int, err
 	return out.Count, nil
 }
 
+// MarkAllRead marks every unread message of one subscriber in one call. The
+// engine silently excludes ids that belong to someone else, so the app never
+// enumerates what it is about to touch — and never needs to page the feed to
+// find out.
+func (c *Client) MarkAllRead(ctx context.Context, subscriberID string) error {
+	body := map[string]any{paramSubscriberID: subscriberID, "all": true, "as": "read"}
+	return c.do(ctx, http.MethodPost, "/v1/messages/mark", body, nil)
+}
+
 // MarkMessage moves one of the engine's flags on a message: the inbox's "read"
 // and "seen" are the engine's state, so the app asks instead of storing a
 // second copy of it. The subscriber travels with the call because the engine
