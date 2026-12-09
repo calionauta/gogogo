@@ -12,7 +12,7 @@
 - **Deciding to use gogogo at all, or adopting it** — skills/gogogo-adopt/SKILL.md: the ask-before-scaffolding rule (name, owner, directory, shape, languages are the operator's call), what this is NOT for (a static/landing/conversion page — `GET /` is a redirect to /login), MCP vs CLI, and the port path for an existing app. Read it before proposing a scaffold.
 - AGENTS.md — commands, don'ts, architecture seams (20-30 lines, normative)
 - docs/glossary.md — the ubiquitous language: ONE meaning per term (recipe, receipt, declaration, capability, kind, unit, slot, metric, outcome, panel, drift, catalog) and the words that were retired. A term not listed there has no agreed meaning yet; a new term is defined there in the same commit.
-- ARCHITECTURE.md — module layout and seams
+- ARCHITECTURE.md — module layout, seams, and the decision log (`#decision-log`: what was decided, why, the trade-off, and what would overturn it — the current answer, not history)
 - skills/gogogo-coding-standards/SKILL.md — Go + template rules (read when editing .go; on a .templ edit also read the UI skill below for the Datastar/backend gate)
 - skills/gogogo-ui/SKILL.md — template UI rules over the vendored DaisyUI vocabulary (read before any .templ/CSS edit, with docs/ui-themes.md)
 - skills/gogogo-recipe-authoring/SKILL.md — extension authoring contract (read before creating a feature, installing/editing a recipe, filling a slot, or declaring routes/tables/jobs/metrics)
@@ -36,7 +36,7 @@
 - Languages (what the product ships; one tracked record read by the boot, `new feature` and `recipe check`; `gogogo locales --set en,pt-BR`; metric labels translated in the declaration's `translations:` block; gate `make check-locales`): docs/configuration.md (SUPPORTED_LOCALES / DEFAULT_LOCALE) and skills/gogogo-recipe-authoring/SKILL.md § Strings
 - Choosing a shape, or explaining why a target is absent (closed enum, one record, gate): docs/shape.md
 - Removing a unit, or deciding what is safe to delete (removal class core/servant/feature — the registry's `Kind`; features via `recipe uninstall`, servants by hand, core never): docs/scope-taxonomy.md
-- Architecture details: docs/architecture.md, docs/architecture-decision.md
+- Architecture details: docs/architecture.md; the narrative of the flat-stack decision: docs/architecture-decision.md (history — current decisions are in ARCHITECTURE.md#decision-log)
 - Config and env vars: docs/configuration.md
 - Local CI and gates: docs/local-ci.md
 - Keeping a scaffolded project current (base marker, --check-update, migrate, `migrate --files` for which files apply to you, `advise --intent update`; installed recipes: `recipe outdated` against the reviewed catalog): docs/upgrading.md
@@ -109,7 +109,7 @@ without the whole site.
 **Async**
 - [async-layers](https://calionauta.github.io/gogogo/docs/async-layers/) — The seven async layers, SSE Hub record-sync vs ephemeral signals, cross-instance and offline sync. (`docs/async-layers.md`)
 - [realtime-recipe](https://calionauta.github.io/gogogo/docs/realtime-recipe/) — How to add live UI: client/server patterns, checklist, no invented transports. (`docs/realtime-recipe.md`)
-- [notifications](https://calionauta.github.io/gogogo/docs/notifications/) — The inbox slice: a DagNats sleep for the delay, and messages/read flags owned by the embedded notify engine rather than a table of ours. (`docs/notifications.md`)
+- [notifications](https://calionauta.github.io/gogogo/docs/notifications/) — The inbox slice: a DagNats sleep for the delay, one owner-scoped delivery row, and the dedupe that makes a retry safe. (`docs/notifications.md`)
 - [notify-engine](https://calionauta.github.io/gogogo/docs/notify-engine/) — The embedded delivery engine: workflows of email/push/chat/sms steps, subscribers, a console, the two fences at /notify, and the measured cost. (`docs/notify.md`)
 - [dagnats](https://calionauta.github.io/gogogo/docs/dagnats/) — DagNats capability table, version bounds, learned gotchas, and the add-a-workflow path for LLM agents. (`docs/dagnats.md`)
 
@@ -167,7 +167,7 @@ without the whole site.
 - [upgrading](https://calionauta.github.io/gogogo/docs/upgrading/) — Keeping a scaffolded project current: the recorded base revision, --check-update's two halves, and migrate as a list plus gates — never a merge. (`docs/upgrading.md`)
 - [local-ci](https://calionauta.github.io/gogogo/docs/local-ci/) — The five-tier feedback loop and make signoff. (`docs/local-ci.md`)
 - [ci-triage](https://calionauta.github.io/gogogo/docs/ci-triage/) — When CI fails on something variable: the 60-second triage, flake diagnosis, quarantine with an expiry, and why 100% is not the target. (`docs/ci-triage.md`)
-- [code-quality](https://calionauta.github.io/gogogo/docs/code-quality/) — The linter set (including `exhaustive`, which makes a missing state a build failure), why `./...` hides findings instead of reporting them, how to scope, the Datastar-specific rules, and the ruleguard rules that encode project footguns as CI failures. (`docs/code-quality.md`)
+- [code-quality](https://calionauta.github.io/gogogo/docs/code-quality/) — The linter set, how to scope it, the Datastar-specific rules, and the ruleguard rules that encode project footguns as CI failures. (`docs/code-quality.md`)
 - [troubleshooting](https://calionauta.github.io/gogogo/docs/troubleshooting/) — Symptoms and where they actually come from. (`docs/troubleshooting.md`)
 - [duckdb](https://calionauta.github.io/gogogo/docs/duckdb/) — Query JSONL logs and the Turso file with DuckDB: local operator recipe. (`docs/duckdb.md`)
 - [doctor-generate](https://calionauta.github.io/gogogo/docs/doctor-generate/) — Doctor (read-only preflight, JSON for agents) and deterministic generate (templ+sqlc+css+docs) — the LLM-era determinism layer. (`docs/doctor-generate.md`)

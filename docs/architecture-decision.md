@@ -2,6 +2,9 @@
 
 Status: accepted (2026-10-11), routing revised 2026-10-21. How this record is
 written and stamped: [research hub](research/index.md#decision-records-and-status).
+This page is the narrative history of that one decision; the **current** list of
+consequential decisions — with the rule to delete an entry once it stops being
+true — is the [decision log](../ARCHITECTURE.md#decision-log).
 
 ## Decision
 
