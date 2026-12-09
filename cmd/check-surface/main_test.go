@@ -291,6 +291,13 @@ func TestStaleEntryIsReported(t *testing.T) {
 // runs scripts/check-surface-indexed.sh against the staged tree. When this test
 // fails, trust it about the working tree only.
 func TestThisTreeIsClean(t *testing.T) {
+	if raceEnabled {
+		// go/types races with x/tools' parallel loader once both are
+		// instrumented (Named.unpack vs Checker.isComplete). Upstream, not
+		// ours, and it takes the whole package down with it. The non-race
+		// shard runs this check on every PR.
+		t.Skip("x/tools' parallel loader races inside go/types under -race")
+	}
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
