@@ -141,7 +141,7 @@ is just `go build ./cmd/web` and includes everything.
 
 ## `go build` fails with "disallowed LTO section __LLVM,__bitcode"
 
-The `loro-go` archives are Rust fat-LTO objects, and Go 1.27.4 refuses to hand
+The `loro-go` archives are Rust fat-LTO objects, and Go 1.27.5 refuses to hand
 LTO IR to the C linker (the cgo hardening in that release). The requirement
 itself points at a fork whose archives carry the same machine code without the
 bitcode — the fork declares its **own** module path, so there is no `replace`
@@ -165,7 +165,7 @@ records what was changed, how to reproduce it, and how to stop using it.
 ## Scaffolding refuses: "this tree needs go X, but GOTOOLCHAIN pins go Y"
 
 The `go` directive in `go.mod` is enforced at **patch** level: a go1.27.2
-toolchain will not build a tree that declares `go 1.27.4`. The Go default
+toolchain will not build a tree that declares `go 1.27.5`. The Go default
 (`GOTOOLCHAIN=auto`) downloads whatever the tree asks for, so this only bites
 when the setting is pinned:
 
