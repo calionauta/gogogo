@@ -1,6 +1,6 @@
 module github.com/calionauta/gogogo
 
-go 1.27.4
+go 1.27.5
 
 tool (
 	github.com/a-h/templ/cmd/templ
@@ -19,7 +19,7 @@ require (
 	github.com/calionauta/ai-credits v0.7.0
 	github.com/calionauta/daisyui-lint v0.2.1
 	// loro-go: a forked module path, not upstream, because upstream ships
-	// fat-LTO archives that Go 1.27.4 refuses to hand the C linker
+	// fat-LTO archives that Go 1.27.5 refuses to hand the C linker
 	// (CVE-2026-97033..97043 hardening). Same Go code; only the archives
 	// differ. See the fork's PATCHED.md.
 	//

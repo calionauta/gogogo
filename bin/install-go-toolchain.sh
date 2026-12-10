@@ -17,12 +17,12 @@
 # after an integrity check, never on the strength of its name.
 #
 # Usage (CI): bash bin/install-go-toolchain.sh   # needs sudo for the prefix
-#   GO_VERSION=1.27.4 is the default; GITHUB_PATH is appended when present.
+#   GO_VERSION=1.27.5 is the default; GITHUB_PATH is appended when present.
 #   GO_INSTALL_PREFIX=/usr/local is the install root, overridable so the
 #   contract test can install into a temp dir instead of the real /usr/local.
 set -uo pipefail
 
-VERSION="${GO_VERSION:-1.27.4}"
+VERSION="${GO_VERSION:-1.27.5}"
 NAME="go${VERSION}.linux-amd64.tar.gz"
 URL="https://go.dev/dl/${NAME}"
 CACHE="${GO_TARBALL_CACHE:-}"
