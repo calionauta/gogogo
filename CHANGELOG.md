@@ -15,6 +15,20 @@ merge commit and the branch commit. The `github` type takes its entries from the
 Pull Requests API instead (one entry per PR), which is why v0.43.0–v0.50.0 have
 no duplicates; `default` parsed raw commits and reintroduced them in 0.51.0.
 
+## 0.74.3 (2026-12-10)
+
+## What's Changed
+* fix(nats): a boot that changes no stream bound writes no stream by @calionauta in https://github.com/calionauta/gogogo/pull/501
+* test(nats): a field the guard does not compare is now a failing test by @calionauta in https://github.com/calionauta/gogogo/pull/503
+* docs(dagnats): the reconcile write is conditional, and why by @calionauta in https://github.com/calionauta/gogogo/pull/504
+* fix(notify): an in-process call is a new request, not the caller's by @calionauta in https://github.com/calionauta/gogogo/pull/505
+* test(surface): the real-tree scan skips under -race, like its sibling by @calionauta in https://github.com/calionauta/gogogo/pull/506
+* fix(ci): publish the image for amd64 as well as arm64 by @calionauta in https://github.com/calionauta/gogogo/pull/508
+* chore(go): bump the pinned toolchain to 1.27.5 by @github-actions[bot] in https://github.com/calionauta/gogogo/pull/507
+
+
+**Full Changelog**: https://github.com/calionauta/gogogo/compare/v0.74.2...v0.74.3
+
 ## 0.74.2 (2026-12-09)
 
 ## What's Changed
