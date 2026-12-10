@@ -246,10 +246,11 @@ jobs:
           echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
-        # Required only when BUILD_RUNNER points at an amd64 runner (see runs-on):
-        # buildx cannot produce a linux/arm64 image on amd64 without binfmt
-        # registered, and it fails with "exec format error" rather than something
-        # that names the cause. Harmless on a native arm64 runner.
+        # ALWAYS required now, not only on an amd64 runner. The build produces
+        # linux/amd64 AND linux/arm64 from a single runner, so whichever arch the
+        # runner is NOT has to be emulated: buildx cannot cross-build without
+        # binfmt registered, and it fails with "exec format error" rather than
+        # something that names the cause.
         uses: docker/setup-qemu-action@v4
 
       - uses: docker/setup-buildx-action@v4
@@ -266,7 +267,20 @@ jobs:
         with:
           context: .
           file: deploy/Dockerfile.prod
-          platforms: linux/arm64
+          # BOTH platforms, not just arm64. The image was arm64-only because the
+          # build ran on a native arm64 runner, and `platforms:` mirrored that
+          # instead of being independent of it. The consequence was invisible
+          # until an x86 host tried to pull: `docker pull` SUCCEEDS (a
+          # single-arch manifest is a valid manifest), then the container dies at
+          # start with "exec format error" -- which names neither the platform nor
+          # the image. Measured: an amd64 host pulled the tag cleanly and could
+          # not run it.
+          #
+          # Multi-arch costs the amd64 leg a QEMU build (the runner is arm64, and
+          # setup-qemu above registers binfmt for exactly this). Slower, same
+          # result. `make docker-image` has always produced both -- this file was
+          # the outlier.
+          platforms: linux/amd64,linux/arm64
           push: true
           # Tags are labels for humans. Nothing deploys by tag.
           tags: |
