@@ -403,6 +403,14 @@ func TestJudgeRunsBeforeTheAllowlist(t *testing.T) {
 // tree IS the fixture for this rule — internal/queue/jobattrs_test.go calls Job
 // with no qualifier.
 func TestOwnPackageUseIsCredited(t *testing.T) {
+	if raceEnabled {
+		// Same upstream race as TestThisTreeIsClean, and the same reason it
+		// cannot be worked around here: the fan-out is INSIDE one load, so
+		// serialising loads does not touch it (Named.unpack vs
+		// Checker.isComplete, ~1 run in 6 under -race). The non-race shard runs
+		// this rule on every PR.
+		t.Skip("x/tools' parallel loader races inside go/types under -race")
+	}
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
