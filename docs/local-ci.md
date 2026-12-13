@@ -177,6 +177,30 @@ if you need to reproduce a shard locally: `TEST_PKGS_FILE` (the scope
 `scripts/test-web.sh` runs) and `SHARD_UNIVERSE_FILE` (the list
 `scripts/ci-shard-packages.sh` splits).
 
+### A required check that never dispatches
+
+`BLOCKED` on the merge box with **no checks listed at all** is not a broken
+workflow file. On 2026-12-10 (`test/surface-real-tree-skip-race`) the push
+created the branch and the PR, GitHub dispatched no workflow for that sha, and
+the required `ci` status therefore never appeared:
+
+```
+mergeable=MERGEABLE  mergeStateStatus=BLOCKED  checks: (none)
+gh api .../actions/runs?branch=<branch> → total_count: 0
+```
+
+Confirm it before acting: `total_count: 0` for the branch means no event was
+delivered (nothing in `ci.yml` filters on path or branch, so a filter cannot be
+the explanation). A non-zero count with no check reported is a different
+failure — a filter, a concurrency cancel, or a job that never started — and
+closing and reopening would hide it.
+
+When it is zero, `gh pr close <n> && gh pr reopen <n>` emits a fresh
+`pull_request` event against the same sha, CI runs, and the merge proceeds. No
+content changes, and no root cause was ever established, so the event simply is
+not delivered sometimes: treat it as rare, not as a reason to close/reopen
+every stalled PR.
+
 ### When the fast gate stops being fast
 
 A shared-file change (`go.mod`, `go.sum`, `Makefile`, `config/`,
