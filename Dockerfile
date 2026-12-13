@@ -79,8 +79,12 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
 # Alpine, not scratch: the app dlopens the tursogo Rust library at
 # first DB open, which needs musl's dynamic loader plus libgcc_s.
 # ca-certificates for HTTPS to LLM providers (OpenAI, Groq, etc.).
+# apk upgrade, not just add: the base tag carries whatever apk versions were
+# current when it was cut, so a rebuild could still ship an openssl/alpine
+# package that the SBOM scan already flags (apk puts the patched build in the
+# same branch, the tag keeps the old one). Rebuild = patched.
 FROM alpine:3.22
-RUN apk add --no-cache ca-certificates libgcc
+RUN apk add --no-cache ca-certificates libgcc && apk upgrade --no-cache
 
 # The dynamically-linked Go binary (CGO_ENABLED=1, musl).
 COPY --from=builder /out/app /app
