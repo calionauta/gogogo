@@ -15,6 +15,15 @@ merge commit and the branch commit. The `github` type takes its entries from the
 Pull Requests API instead (one entry per PR), which is why v0.43.0–v0.50.0 have
 no duplicates; `default` parsed raw commits and reintroduced them in 0.51.0.
 
+## 0.74.4 (2026-12-13)
+
+## What's Changed
+* fix(deps): bump golang.org/x/net to v0.65.0 for GO-2026-7051 by @calionauta in https://github.com/calionauta/gogogo/pull/511
+* docs(local-ci): a required check that never dispatches is not a broken workflow by @calionauta in https://github.com/calionauta/gogogo/pull/512
+
+
+**Full Changelog**: https://github.com/calionauta/gogogo/compare/v0.74.3...v0.74.4
+
 ## 0.74.3 (2026-12-10)
 
 ## What's Changed
