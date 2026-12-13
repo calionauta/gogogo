@@ -70,7 +70,7 @@ go build -ldflags "-X github.com/calionauta/gogogo/internal/installer.Version=$b
 step "scaffolding a tree from $base"
 git clone -q --depth 1 --branch "$base" "https://github.com/$repo" "$work/proj"
 (cd "$work" && ./gogogo --name proj --owner e2eorg --no-tui --yes \
-  --features none --dir proj) || fail "scaffold from $base failed"
+  --recipes none --dir proj) || fail "scaffold from $base failed"
 
 marker=$(sed -n 's/^scaffolded-from:[[:space:]]*//p' "$work/proj/AGENTS.md" | head -1)
 [ "$marker" = "$repo@$base" ] ||
