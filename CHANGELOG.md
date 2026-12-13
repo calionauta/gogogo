@@ -15,6 +15,14 @@ merge commit and the branch commit. The `github` type takes its entries from the
 Pull Requests API instead (one entry per PR), which is why v0.43.0–v0.50.0 have
 no duplicates; `default` parsed raw commits and reintroduced them in 0.51.0.
 
+## 0.74.5 (2026-12-13)
+
+## What's Changed
+* fix(docker): upgrade apk packages in the runtime stage so a rebuild ships patched openssl by @calionauta in https://github.com/calionauta/gogogo/pull/514
+
+
+**Full Changelog**: https://github.com/calionauta/gogogo/compare/v0.74.4...v0.74.5
+
 ## 0.74.4 (2026-12-13)
 
 ## What's Changed
