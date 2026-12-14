@@ -400,7 +400,6 @@ func rewriteRenameFile(
 	// builder (`cmd/gogogo` -> `cmd/<product>`) frees, which is why
 	// removeEvolutionPair must run first.
 	text = strings.ReplaceAll(text, shapekit.CmdProductCLIBase, newName)
-	text = strings.ReplaceAll(text, oldName, newName)
 	// TOOL names carry the same placeholder: `product_describe` and
 	// `product_invoke` are what an MCP client sees in its tool list. Left
 	// alone, two products an agent connects to would advertise identically
@@ -410,8 +409,25 @@ func rewriteRenameFile(
 	// name — no `-mcp` suffix — so it is rewritten from the placeholder and
 	// not from whatever the CmdProductMCP pass produced above.
 	text = strings.ReplaceAll(text, `Name:    "product"`, `Name:    "`+newName+`"`)
+	// The bare-name pass below runs LAST, so a newName that ENDS in oldName
+	// (`gogogo` -> `bussola-coletiva-gogogo`) would have its own suffix
+	// rewritten a second time — the module path and every reference written
+	// above would come out doubled. Mask the finished newName, run the pass,
+	// restore it. For a newName that does not contain oldName this is a no-op.
+	finished := map[string]string{}
+	if strings.Contains(newName, oldName) {
+		const token = "\x00NEWNAME\x00"
+		if strings.Contains(text, newName) {
+			finished[token] = newName
+			text = strings.ReplaceAll(text, newName, token)
+		}
+	}
+	text = strings.ReplaceAll(text, oldName, newName)
 	for token, repo := range placeholders {
 		text = strings.ReplaceAll(text, token, repo)
+	}
+	for token, name := range finished {
+		text = strings.ReplaceAll(text, token, name)
 	}
 	if text != orig {
 		if err := t.WriteFile(path, []byte(text), scaffoldFileMode); err != nil {
