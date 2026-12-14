@@ -119,7 +119,13 @@ func gofmtRenamedFiles(t *treeFS, root string, files []string) error {
 		if !strings.HasSuffix(p, ".go") {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+		// collectRenameFiles walks with an absolute root, so p is absolute; a
+		// relative p still resolves under root.
+		abs := p
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(root, filepath.FromSlash(p))
+		}
+		raw, err := t.ReadFile(abs)
 		if err != nil {
 			continue
 		}
@@ -127,7 +133,7 @@ func gofmtRenamedFiles(t *treeFS, root string, files []string) error {
 		if ferr != nil || bytes.Equal(out, raw) {
 			continue
 		}
-		if err := t.WriteFile(p, out, sourceFileMode); err != nil {
+		if err := t.WriteFile(abs, out, sourceFileMode); err != nil {
 			return err
 		}
 	}

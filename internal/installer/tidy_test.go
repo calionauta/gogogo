@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"go/format"
 	"os"
 	"path/filepath"
 	"strings"
@@ -264,5 +265,36 @@ func TestTidyDroppedSurfacesIsANoOpOnACleanTree(t *testing.T) {
 	got, _ := os.ReadFile(filepath.Join(root, "web/resources/static/chrome.css"))
 	if string(got) != css {
 		t.Fatalf("clean stylesheet rewritten: %q", got)
+	}
+}
+
+// TestRenameFormatsWidenedLiterals is the guard for the gofumpt failure the
+// rename itself used to cause: a map literal aligned under `gogogo` stops
+// lining up when the product name is longer, and the scaffolded tree failed its
+// own lint gate on a file the installer had just rewritten.
+func TestRenameFormatsWidenedLiterals(t *testing.T) {
+	requireTemplateIdentity(t)
+	root := t.TempDir()
+	writeTidyFixture(t, root, "go.mod", "module github.com/calionauta/gogogo\n\ngo 1.27\n")
+	writeTidyFixture(t, root, "app.go", `package app
+
+var m = map[string]string{
+	"a":                            "1",
+	"github.com/calionauta/gogogo": "2",
+}
+`)
+	if err := renameTree(root, "bussola-coletiva-gogogo", "calionauta"); err != nil {
+		t.Fatalf("renameTree: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "app.go"))
+	if err != nil {
+		t.Fatalf("read app.go: %v", err)
+	}
+	want, err := format.Source(raw)
+	if err != nil {
+		t.Fatalf("renamed app.go does not parse: %v", err)
+	}
+	if string(want) != string(raw) {
+		t.Fatalf("renamed app.go is not gofmt-clean:\n%s", raw)
 	}
 }
