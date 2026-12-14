@@ -205,13 +205,27 @@ func (q *Queue) handle() (gq *goqite.Queue, unlock func(), ok bool) {
 // Enqueue wraps goqite.Send with a typed body. The data must already be
 // a marshalled queue.Job envelope when going through HandlerRegistry.
 func (q *Queue) Enqueue(ctx context.Context, data []byte) error {
+	return q.enqueueWithDelay(ctx, data, 0)
+}
+
+// EnqueueWithDelay enqueues data so workers receive it only after delay
+// elapses (negative delays clamp to zero). Useful for debouncing bursty
+// async jobs or scheduling deferred notifications without external timers.
+func (q *Queue) EnqueueWithDelay(ctx context.Context, data []byte, delay time.Duration) error {
+	return q.enqueueWithDelay(ctx, data, delay)
+}
+
+func (q *Queue) enqueueWithDelay(ctx context.Context, data []byte, delay time.Duration) error {
+	if delay < 0 {
+		delay = 0
+	}
 	gq, unlock, ok := q.handle()
 	if !ok {
 		return ErrQueueClosed
 	}
 	defer unlock()
-	slog.Info("queue: Enqueue called", "body_len", len(data))
-	err := gq.Send(ctx, goqite.Message{Body: data})
+	slog.Info("queue: Enqueue called", "body_len", len(data), "delay", delay)
+	err := gq.Send(ctx, goqite.Message{Body: data, Delay: delay})
 	slog.Info("queue: Enqueue result", "err", err)
 	return err
 }

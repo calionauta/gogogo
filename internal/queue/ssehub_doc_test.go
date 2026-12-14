@@ -7,6 +7,7 @@
 package queue
 
 import (
+	"sync"
 	"testing"
 )
 
@@ -63,4 +64,78 @@ func TestSSEHubDocBroadcastToDoc(t *testing.T) {
 		t.Fatalf("cross-doc leak: docB stream received %q", got)
 	default:
 	}
+}
+
+func TestSSEHubByDocIndexMoveCleanupAndNotifyDoc(t *testing.T) {
+	h := NewSSEHub()
+	ch1 := make(chan []byte, 8)
+	ch2 := make(chan []byte, 8)
+	chMove := make(chan []byte, 8)
+
+	h.Register("cli1", "", ch1)
+	h.SetDoc("cli1", "docA")
+	h.Register("cli2", "", ch2)
+	h.SetDoc("cli2", "docB")
+	h.Register("cliMove", "", chMove)
+	h.SetDoc("cliMove", "docA")
+	h.SetDoc("cliMove", "docB")
+
+	h.NotifyDoc("docA")
+	if got := string(<-ch1); got != "refresh" {
+		t.Fatalf("cli1 got %q, want refresh", got)
+	}
+	select {
+	case got := <-chMove:
+		t.Fatalf("moved client still received old docA notify: %q", got)
+	case got := <-ch2:
+		t.Fatalf("docB client received docA notify: %q", got)
+	default:
+	}
+
+	h.NotifyDoc("docB")
+	if got := string(<-ch2); got != "refresh" {
+		t.Fatalf("cli2 got %q, want refresh", got)
+	}
+	if got := string(<-chMove); got != "refresh" {
+		t.Fatalf("cliMove got %q on docB, want refresh", got)
+	}
+
+	// UnregisterIfCurrent removes from byDoc index only if channel matches current.
+	h.UnregisterIfCurrent("cliMove", make(chan []byte, 1))
+	h.mu.RLock()
+	_, stillDocB := h.byDoc["docB"]["cliMove"]
+	h.mu.RUnlock()
+	if !stillDocB {
+		t.Fatal("stale UnregisterIfCurrent deleted active byDoc entry")
+	}
+
+	h.UnregisterIfCurrent("cliMove", chMove)
+	h.Unregister("cli1")
+	h.Unregister("cli2")
+	h.mu.RLock()
+	docCount := len(h.byDoc)
+	h.mu.RUnlock()
+	if docCount != 0 {
+		t.Fatalf("byDoc leaked %d doc buckets after unregister", docCount)
+	}
+}
+
+func TestSSEHubByDocConcurrentRace(t *testing.T) {
+	h := NewSSEHub()
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			cid := string(rune('a' + id))
+			ch := make(chan []byte, 16)
+			h.Register(cid, "", ch)
+			h.SetDoc(cid, "doc1")
+			h.SetDoc(cid, "doc2")
+			h.NotifyDoc("doc1")
+			h.NotifyDoc("doc2")
+			h.Unregister(cid)
+		}(i)
+	}
+	wg.Wait()
 }

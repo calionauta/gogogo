@@ -222,3 +222,31 @@ func TestQueueSlowJobExecutesOnce(t *testing.T) {
 		t.Fatalf("slow job executed %d times, want exactly 1", got)
 	}
 }
+
+func TestQueueEnqueueWithDelay(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	q, err := New(&config.Config{DataDir: dir})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer q.Close()
+
+	body := mustMarshal(t, Job{Type: "delayed", Payload: json.RawMessage(`{"ok":true}`)})
+	if err := q.EnqueueWithDelay(context.Background(), body, 150*time.Millisecond); err != nil {
+		t.Fatalf("EnqueueWithDelay: %v", err)
+	}
+
+	earlyCtx, earlyCancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer earlyCancel()
+	if msg, err := q.ReceiveAndWait(earlyCtx, 20*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) || msg != nil {
+		t.Fatalf("received delayed message too early: msg=%+v err=%v", msg, err)
+	}
+
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer waitCancel()
+	msg, err := q.ReceiveAndWait(waitCtx, 20*time.Millisecond)
+	if err != nil || msg == nil {
+		t.Fatalf("ReceiveAndWait after delay: msg=%+v err=%v", msg, err)
+	}
+}

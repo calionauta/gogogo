@@ -81,7 +81,11 @@ import (
 // APIKey + a model; expanded in internal/llm as more knobs
 // (GOAI_BASE_URL, GOAI_MODEL, etc.) are read from env.
 type GoAIConfig struct {
-	APIKey string
+	APIKey          string
+	BaseURL         string
+	Model           string
+	ProvidersJSON   string
+	DefaultProvider string
 }
 
 // Load builds the Config. Order matters: secrets must be decrypted
@@ -152,7 +156,11 @@ func Load() *Config {
 		RateLimitRPM:  int(envInt("RATE_LIMIT_RPM", defaultRateLimitRPM)),
 		AdminToken:    os.Getenv("ADMIN_UNLOCK_TOKEN"),
 		GoAI: GoAIConfig{
-			APIKey: os.Getenv("GOAI_API_KEY"),
+			APIKey:          os.Getenv("GOAI_API_KEY"),
+			BaseURL:         os.Getenv("GOAI_BASE_URL"),
+			Model:           os.Getenv("GOAI_MODEL"),
+			ProvidersJSON:   os.Getenv("AI_PROVIDERS"),
+			DefaultProvider: os.Getenv("AI_DEFAULT"),
 		},
 	}
 

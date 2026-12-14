@@ -120,15 +120,16 @@ func (h *SSEHub) publishDocBridge(docID, except string, data []byte) bool {
 }
 
 // deliverDocLocal is the receiving half: the same doc-scoped fan-out the
-// pre-bridge methods performed, run on every instance.
+// pre-bridge methods performed, scanning only subscribers indexed on docID.
 func (h *SSEHub) deliverDocLocal(docID, except string, data []byte) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	for id, ch := range h.clients {
+	for id := range h.byDoc[docID] {
 		if id == except {
 			continue
 		}
-		if h.docOf[id] != docID {
+		ch, ok := h.clients[id]
+		if !ok {
 			continue
 		}
 		h.deliverOrDrop(id, ch, data, "slow-client-broadcast-doc")
