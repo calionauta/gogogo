@@ -230,17 +230,19 @@ func (q *Queue) enqueueWithDelay(ctx context.Context, data []byte, delay time.Du
 	return err
 }
 
-// ReceiveAndWait blocks for up to timeout waiting for a message. It returns
-// ErrQueueClosed when the queue is closed, including when Close runs WHILE the
-// call is parked: the handle stays valid until this call returns, so Close
-// waits for it instead of closing the database underneath it.
-func (q *Queue) ReceiveAndWait(ctx context.Context, timeout time.Duration) (*goqite.Message, error) {
+// ReceiveAndWait polls every interval until a message arrives or ctx ends. The
+// interval is goqite's poll tick, NOT a deadline: with a live ctx and an empty
+// queue it never returns. It returns ErrQueueClosed when the queue is closed,
+// including when Close runs WHILE the call is parked: the handle stays valid
+// until this call returns, so Close waits for it instead of closing the
+// database underneath it.
+func (q *Queue) ReceiveAndWait(ctx context.Context, interval time.Duration) (*goqite.Message, error) {
 	gq, unlock, ok := q.handle()
 	if !ok {
 		return nil, ErrQueueClosed
 	}
 	unlock() // see the two-tier rule on handle(): do not hold across the poll
-	return gq.ReceiveAndWait(ctx, timeout)
+	return gq.ReceiveAndWait(ctx, interval)
 }
 
 // Hub returns the SSEHub for streaming to browser clients.
