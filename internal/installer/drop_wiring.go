@@ -179,6 +179,7 @@ func dropLinesContaining(tree *treeFS, relPath string, substrs []string) error {
 			continue
 		}
 		changed = true
+		kept = dropNolintAbove(kept)
 		// Balance the braces the removed line carried: a block that opened on a
 		// line we just deleted must not leave its body and `}` behind.
 		depth := countBraceDelta(lines[i])
@@ -236,7 +237,7 @@ func stripMarkedBlock(tree *treeFS, relPath string, r stripRule) error {
 		return nil
 	}
 	out := make([]string, 0, len(lines)-(end-start))
-	out = append(out, lines[:start]...)
+	out = append(out, dropNolintAbove(lines[:start])...)
 	out = append(out, lines[end+1:]...)
 	return writeSourceLines(tree, path, out)
 }

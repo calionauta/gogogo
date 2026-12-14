@@ -2,7 +2,9 @@
 package installer
 
 import (
+	"bytes"
 	"fmt"
+	"go/format"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -95,12 +97,41 @@ func renameTree(root, newName, newOwner string) error {
 	if err := repointRenameSymlinks(t, root, oldName, newName); err != nil {
 		return err
 	}
+	// The rename changes string widths: a map or struct literal written to line
+	// up under `gogogo` no longer lines up under a longer name, and the tree
+	// ships gofumpt-dirty (the lint gate reads it). Format what the pass wrote.
+	if err := gofmtRenamedFiles(t, root, files); err != nil {
+		return err
+	}
 	// The receipts record a hash per copied file. Every rewrite above changed
 	// those bytes, so a tree that skipped this step ships receipts whose hashes
 	// no longer describe anything — and then `recipe install` copies wrong,
 	// `--recipes` prunes wrong and `recipe test` derives the wrong scope. The
 	// template's own receipts had rotted this way in 82 of 276 files.
 	return rehashReceipts(root)
+}
+
+// gofmtRenamedFiles re-formats the Go files the rename rewrote. A file that no
+// longer parses is left alone: go vet is the right gate to name that, not a
+// formatter that quietly drops the error.
+func gofmtRenamedFiles(t *treeFS, root string, files []string) error {
+	for _, p := range files {
+		if !strings.HasSuffix(p, ".go") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+		if err != nil {
+			continue
+		}
+		out, ferr := format.Source(raw)
+		if ferr != nil || bytes.Equal(out, raw) {
+			continue
+		}
+		if err := t.WriteFile(p, out, sourceFileMode); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // rehashReceipts rewrites the recorded hashes of the files that still exist.
