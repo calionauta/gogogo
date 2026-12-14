@@ -167,3 +167,45 @@ func ByID(id string) (Module, bool) {
 	}
 	return Module{}, false
 }
+
+const maxDockModules = 3
+
+func dockModules(role string) []Module {
+	visible := Visible(role)
+	byID := make(map[string]Module, len(visible))
+	for _, m := range visible {
+		byID[m.ID] = m
+	}
+	third := "chat"
+	if rbac.IsViewer(role) {
+		third = "notes"
+	}
+	out := make([]Module, 0, maxDockModules)
+	picked := make(map[string]bool, maxDockModules)
+	for _, id := range []string{"todo", "whiteboard", third} {
+		if m, ok := byID[id]; ok {
+			out = append(out, dockModuleTitle(m))
+			picked[id] = true
+		}
+	}
+	for _, pinnedPass := range []bool{false, true} {
+		for _, m := range visible {
+			if len(out) >= maxDockModules {
+				return out
+			}
+			if picked[m.ID] || m.Pinned != pinnedPass {
+				continue
+			}
+			out = append(out, dockModuleTitle(m))
+			picked[m.ID] = true
+		}
+	}
+	return out
+}
+
+func dockModuleTitle(m Module) Module {
+	if m.ID == "whiteboard" {
+		m.Title = "Board"
+	}
+	return m
+}

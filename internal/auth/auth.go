@@ -160,9 +160,12 @@ type Auth struct {
 	// magicBindBrowser forces a magic link to be completed in the requesting
 	// browser. Off by default; cross-device is the expected UX.
 	magicBindBrowser bool
+	// magicAutoSignup provisions an unpassworded verified user when a
+	// magic link is requested for an unknown valid email. Opt-in (false by default).
+	magicAutoSignup bool
 	// magicConfirm renders the read-only email-link landing. Nil falls back
 	// to completing directly (package tests without the server UI).
-	magicConfirm func(w http.ResponseWriter, r *http.Request, email, token, bind, errMsg string)
+	magicConfirm func(w http.ResponseWriter, r *http.Request, email, token, bind, next, errMsg string)
 	// passwordResetPage renders the set-a-new-password form.
 	passwordResetPage func(w http.ResponseWriter, r *http.Request, email, token, errMsg string)
 	// mailer delivers verification/reset messages. Nil disables those flows.

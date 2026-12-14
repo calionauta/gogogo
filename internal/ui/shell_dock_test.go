@@ -76,3 +76,29 @@ func TestAppDockViewerSwapsChatForNotes(t *testing.T) {
 		}
 	}
 }
+
+func TestAppDockOmitsPrunedModules(t *testing.T) {
+	orig := Modules
+	t.Cleanup(func() { Modules = orig })
+	Modules = []Module{
+		{ID: ModuleInbox, Title: "Inbox", Pinned: true, Icon: "material-symbols:notifications", URL: "/notifications"},
+		{ID: "dashboard", Title: "Dashboard", Pinned: true, Icon: "material-symbols:grid-view", URL: "/dashboard"},
+		{ID: "rooms", Title: "Rooms", Group: GroupCollab, Icon: "material-symbols:groups", URL: "/rooms"},
+	}
+
+	var buf bytes.Buffer
+	if err := AppDock("rooms", "user").Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render trimmed dock: %v", err)
+	}
+	html := buf.String()
+	for _, want := range []string{`href="/rooms"`, `href="/notifications"`, `href="/dashboard"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("trimmed dock missing %q:\n%s", want, html)
+		}
+	}
+	for _, gone := range []string{`href="/todo"`, `href="/whiteboard"`, `href="/notes"`, `href="/chat"`} {
+		if strings.Contains(html, gone) {
+			t.Errorf("trimmed dock kept pruned link %q:\n%s", gone, html)
+		}
+	}
+}

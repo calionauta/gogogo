@@ -27,6 +27,7 @@ type SMTPConfig struct {
 
 func (cfg *Config) loadAuthEnv() {
 	cfg.Auth.MagicLinkBindBrowser = envBool("MAGIC_LINK_BIND_BROWSER", false)
+	cfg.Auth.MagicLinkAutoSignup = envBool("MAGIC_LINK_AUTO_SIGNUP", false)
 	cfg.Auth.RequireEmailVerification = envBool("REQUIRE_EMAIL_VERIFICATION", false)
 	cfg.Auth.SessionIdleTimeout = envDuration("SESSION_IDLE_TIMEOUT", 0)
 	cfg.Auth.SMTP = SMTPConfig{

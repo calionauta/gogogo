@@ -52,6 +52,7 @@ func (a *Auth) handleMagicRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Email string `json:"email"`
+		Next  string `json:"next"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		http.Error(w, "invalid request", http.StatusBadRequest)
@@ -88,8 +89,12 @@ func (a *Auth) handleMagicRequest(w http.ResponseWriter, r *http.Request) {
 			SameSite: http.SameSiteLaxMode,
 		})
 	}
+	next := SanitizeNext(body.Next)
+	if next == "/" && r.URL.Query().Get("next") != "" {
+		next = SanitizeNext(r.URL.Query().Get("next"))
+	}
 	// Always 200: success and unknown addresses are indistinguishable.
-	if err := a.RequestMagicLink(r.Context(), body.Email, base, bind, sender); err != nil {
+	if err := a.requestMagicLink(r.Context(), body.Email, base, bind, next, sender); err != nil {
 		http.Error(w, "request failed", http.StatusInternalServerError)
 		return
 	}
@@ -102,6 +107,7 @@ func (a *Auth) handleMagicRequest(w http.ResponseWriter, r *http.Request) {
 // (which prefetch links) from spending it and makes cross-device links work.
 func (a *Auth) handleMagicVerify(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
+	next := SanitizeNext(r.URL.Query().Get("next"))
 	email, ok := a.LookupMagicToken(r.Context(), token)
 	if !ok {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -113,14 +119,14 @@ func (a *Auth) handleMagicVerify(w http.ResponseWriter, r *http.Request) {
 		if bind == "" || cerr != nil ||
 			subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(bind)) != 1 {
 			a.secReject(r.Context(), evMagicRejected, reasonBrowserMismatch, "", "")
-			a.renderMagicConfirm(w, r, email, token, bind,
+			a.renderMagicConfirm(w, r, email, token, bind, next,
 				"Open this link in the browser where you requested it, or request a new link.")
 			return
 		}
 	} else {
 		bind = ""
 	}
-	a.renderMagicConfirm(w, r, email, token, bind, "")
+	a.renderMagicConfirm(w, r, email, token, bind, next, "")
 }
 
 // handleMagicComplete consumes the token after the user submits the
@@ -134,6 +140,7 @@ func (a *Auth) handleMagicComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	token := r.PostFormValue("token")
 	bind := r.PostFormValue("bind")
+	next := SanitizeNext(r.PostFormValue("next"))
 	email, ok := a.LookupMagicToken(r.Context(), token)
 	if !ok {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -144,7 +151,7 @@ func (a *Auth) handleMagicComplete(w http.ResponseWriter, r *http.Request) {
 		if bind == "" || cerr != nil ||
 			subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(bind)) != 1 {
 			a.secReject(r.Context(), evMagicRejected, reasonBrowserMismatch, "", "")
-			a.renderMagicConfirm(w, r, email, token, bind,
+			a.renderMagicConfirm(w, r, email, token, bind, next,
 				"Open this link in the browser where you requested it, or request a new link.")
 			return
 		}
@@ -160,14 +167,15 @@ func (a *Auth) handleMagicComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, a.sessionCookie(session))
-	http.Redirect(w, r, "/todo", http.StatusSeeOther)
+	// #nosec G710 — SanitizeNext guarantees a safe relative same-origin path.
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 // renderMagicConfirm renders the read-only landing. No renderer is a boot
 // wiring error: fail closed instead of silently completing from a GET.
-func (a *Auth) renderMagicConfirm(w http.ResponseWriter, r *http.Request, email, token, bind, errMsg string) {
+func (a *Auth) renderMagicConfirm(w http.ResponseWriter, r *http.Request, email, token, bind, next, errMsg string) {
 	if page := a.magicConfirmPage(); page != nil {
-		page(w, r, email, token, bind, errMsg)
+		page(w, r, email, token, bind, next, errMsg)
 		return
 	}
 	http.Error(w, "magic link confirmation unavailable", http.StatusInternalServerError)

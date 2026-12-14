@@ -9,7 +9,7 @@ import (
 // GET never consumes the token; the user has to submit this form, which also
 // makes email-scanner prefetches harmless and keeps cross-device links
 // usable. `bind` is present only in strict same-browser mode.
-templ MagicConfirmPage(email, token, bind, errMsg string) {
+templ MagicConfirmPage(email, token, bind, next, errMsg string) {
 	<!DOCTYPE html>
 	<html lang="en" { ThemeRootAttrs(ctx, "")... }>
 		<head>
@@ -35,6 +35,9 @@ templ MagicConfirmPage(email, token, bind, errMsg string) {
 						<input type="hidden" name="token" value={ token }/>
 						if bind != "" {
 							<input type="hidden" name="bind" value={ bind }/>
+						}
+						if next != "" && next != "/" {
+							<input type="hidden" name="next" value={ next }/>
 						}
 						<button type="submit" class="btn btn-primary w-full">
 							Continue

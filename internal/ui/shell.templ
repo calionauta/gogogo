@@ -478,24 +478,14 @@ templ Shell(d Data, head templ.Component, sound templ.Component, actions templ.C
 	</html>
 }
 
-// AppDock is the mobile webapp bottom bar: the three daily destinations
+// AppDock is the mobile webapp bottom bar: up to three visible destinations
 // plus the drawer, one tap instead of two. Desktop never sees it (CSS shows
-// it ≤720px only). It stays on every module, including Chat: the composer
-// is lifted above the bar there rather than the bar disappearing. Icons
-// reuse the registry's own names so the dock and the drawer can never
-// disagree about artwork.
-//
-// Viewers get Notes as the third destination instead of Chat: the viewer
-// policy denies /chat, so offering it would render a destination that 403s
-// on open (same rule as the drawer via Visible, and the palette).
+// it ≤720px only). It reads Visible(role) through dockModules so a product
+// that trims demo slices never renders a dead /todo or /chat link.
 templ AppDock(module string, role string) {
 	<nav class="app-dock dock" aria-label="Primary">
-		@dockLink(module, "todo", "/todo", "material-symbols:checklist", "Todo")
-		@dockLink(module, "whiteboard", "/whiteboard", "material-symbols:draw", "Board")
-		if rbac.IsViewer(role) {
-			@dockLink(module, "notes", "/notes", "material-symbols:description", "Notes")
-		} else {
-			@dockLink(module, "chat", "/chat", "material-symbols:forum", "Chat")
+		for _, m := range dockModules(role) {
+			@dockLink(module, m.ID, m.URL, m.Icon, m.Title)
 		}
 		<button
 			type="button"

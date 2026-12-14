@@ -43,8 +43,8 @@ type Config struct {
 
 	// SignupEnabled opens public account creation: the password signup
 	// route and first-login OAuth provisioning. It defaults to true in
-	// development and false in production. Magic links never provision
-	// accounts (they only log existing users in).
+	// development and false in production. Magic links only provision
+	// accounts when MAGIC_LINK_AUTO_SIGNUP=true.
 	SignupEnabled bool
 
 	// PerfEnabled mounts the optional runtime dashboard (statsviz) at
@@ -195,6 +195,8 @@ type Config struct {
 		TOTPEncKey []byte
 		// MagicLinkBindBrowser forces same-browser magic links.
 		MagicLinkBindBrowser bool
+		// MagicLinkAutoSignup provisions verified users on unknown-email magic links.
+		MagicLinkAutoSignup bool
 		// RequireEmailVerification gates password login.
 		RequireEmailVerification bool
 		// SecureCookies marks the session cookie Secure (HTTPS-only).
