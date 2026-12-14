@@ -217,6 +217,7 @@ func TestRenameNamesTheConsumerMCPAfterTheProduct(t *testing.T) {
 // connecting to two products must be able to tell their tools apart, so the
 // placeholder `product_describe` cannot survive a scaffold.
 func TestRenameConsumerMCPToolNames(t *testing.T) {
+	requireTemplateIdentity(t)
 	dir := t.TempDir()
 	// renameIdentity reads the module path from go.mod, so the tree must look
 	// like a checkout for the rename to have a name to substitute.

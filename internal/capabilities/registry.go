@@ -321,6 +321,9 @@ var baseUnits = []Capability{
 			// of unused JS.
 			"web/resources/static/pele.global.js",
 			"web/resources/static/diagram.js",
+			// The pin test asserts the bundle's banner and diagram.js's mount
+			// helper: with both assets gone it can only fail.
+			"web/resources/pele_version_test.go",
 		},
 		Warns: []string{
 			"ci-local smoke: export SMOKE_FEATURES without genui " +

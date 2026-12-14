@@ -16,6 +16,11 @@ func TestMCPToolsAreReadFromTheCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A product checkout has no builder MCP catalog: the consumer surface is
+	// served from internal/productapi instead.
+	if _, statErr := os.Stat(filepath.Join(root, filepath.FromSlash(mcpToolsFile))); statErr != nil {
+		t.Skip("no builder catalog in this checkout: it is a product")
+	}
 	tools, err := mcpTools(root)
 	if err != nil {
 		t.Fatalf("read the catalog: %v", err)

@@ -86,6 +86,7 @@ func collectStripDecls() []stripDecl {
 // TestDeclaredStripMarkersExist proves every block marker a unit declares is
 // still in the file that unit names.
 func TestDeclaredStripMarkersExist(t *testing.T) {
+	requireTemplateIdentity(t)
 	root := repoRoot(t)
 	cache := map[string]string{}
 	read := func(rel string) (string, bool) {
@@ -123,6 +124,7 @@ func TestDeclaredStripMarkersExist(t *testing.T) {
 // reports success, the wiring stays, and nothing fails until someone builds the
 // dropped tree and finds a call to a deleted package.
 func TestDeclaredDropLinesExist(t *testing.T) {
+	requireTemplateIdentity(t)
 	root := repoRoot(t)
 	gomod, ok := readRepoFile(root, "go.mod")
 	if !ok {
@@ -174,6 +176,7 @@ func TestDeclaredDropLinesExist(t *testing.T) {
 // TestDeclaredReplacesExist proves every fileReplace declaration still matches
 // a real line and substring in the target file.
 func TestDeclaredReplacesExist(t *testing.T) {
+	requireTemplateIdentity(t)
 	root := repoRoot(t)
 	for _, u := range builtinUnits {
 		for _, r := range u.replaces {

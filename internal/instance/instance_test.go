@@ -13,7 +13,7 @@ func TestSanitize(t *testing.T) {
 		"a..b":              "a-b",
 		"-x-":               "x",
 		"":                  "",
-		"gogogo-7f9c4d-abc": "gogogo-7f9c4d-abc",
+		"myapp-7f9c4d-abc":  "myapp-7f9c4d-abc",
 	}
 	for in, want := range cases {
 		if got := sanitize(in); got != want {

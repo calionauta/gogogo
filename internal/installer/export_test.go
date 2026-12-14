@@ -197,6 +197,7 @@ func TestExportRoutesAreRealRoutes(t *testing.T) {
 
 // TestExportJSONShape pins the machine contract the MCP tool hands back.
 func TestExportJSONShape(t *testing.T) {
+	requireTemplateIdentity(t)
 	root := templateRootDir(t)
 	to := filepath.Join(t.TempDir(), "bundle")
 	bundle, err := exportUnit(exportArgs{unit: "sounds", from: root, to: to})

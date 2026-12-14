@@ -14,6 +14,7 @@ import (
 // while the bare name in prose, paths and module-qualified strings still takes
 // the product name as written.
 func TestReplaceBareNameKeepsIdentifiersValid(t *testing.T) {
+	requireTemplateIdentity(t)
 	in := strings.Join([]string{
 		"package gogogofullstacktemplate",
 		"window.__gogogoClientID",
@@ -105,6 +106,8 @@ func tidyFixture(t *testing.T, root string) {
 	writeTidyFixture(t, root, "features/kept/components/row.templ", `<div class="ui-row"></div>`)
 	writeTidyFixture(t, root, "features/kept/handlers/chi.go", "package handlers\n")
 	writeTidyFixture(t, root, "internal/queue/queue.go", "package queue\n")
+	writeTidyFixture(t, root, "cmd/check-secrets-env/main.go",
+		"package main\n\nvar ownerFiles = []string{\n\t\"internal/queue/queue.go\",\n\t\"cmd/gui/main.go\",\n}\n")
 	writeTidyFixture(t, root, "docs/kit.md",
 		"`is-kept` and `app-live` are named by the docs, so they stay live\n")
 	writeTidyFixture(t, root, "internal/ui/registry.json", `{
@@ -209,6 +212,10 @@ func assertTidyResult(t *testing.T, root string) {
 		if !strings.Contains(css, live) {
 			t.Fatalf("live rule %q dropped:\n%s", live, css)
 		}
+	}
+	ownerGate := read("cmd/check-secrets-env/main.go")
+	if strings.Contains(ownerGate, "cmd/gui/main.go") || !strings.Contains(ownerGate, "internal/queue/queue.go") {
+		t.Fatalf("secrets-env owner list not pruned to the files that exist:\n%s", ownerGate)
 	}
 	gate := read("cmd/check-flatdeps/main.go")
 	if strings.Contains(gate, "features/gone") {

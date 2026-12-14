@@ -97,6 +97,7 @@ func TestPruneOfflineSyncStripsAssetsAndShell(t *testing.T) {
 }
 
 func TestScaffoldWebRecipesNoneWithoutBuildProof(t *testing.T) {
+	requireTemplateIdentity(t)
 	if testing.Short() {
 		t.Skip("real scaffold build proof")
 	}

@@ -51,6 +51,12 @@ var perfBuiltinUnit = []builtinUnit{
 				path:    rbacIntentFile,
 				substrs: []string{"/debug/statsviz", "/debug/pprof"},
 			},
+			{
+				// The server's escape-hatch test pins the set of MountInfra
+				// owners exactly: the unit's row goes with its call site.
+				path:    "internal/server/mount_infra_test.go",
+				substrs: []string{`"perf":`},
+			},
 		},
 		extraStrips: []fileStrip{
 			{

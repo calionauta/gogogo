@@ -16,6 +16,7 @@ import (
 // missing fetcher (a trimmed build) both leave the reading off the grid: the
 // number is either produced by its owner or it is not a number.
 func TestDashboardRendersAPIDeclaredReading(t *testing.T) {
+	requireTodoDemo(t)
 	f := newFixture(t)
 	cookie := f.signup(t, "api-metric@example.com")
 	owner := f.ownerOf(t, cookie)

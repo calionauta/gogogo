@@ -13,6 +13,7 @@ import (
 // gate accepts. Without the prune the record would claim a removal that did not
 // happen — exactly what `make check-shape` refuses.
 func TestApplyShapePrunesEntrypointsAndChecks(t *testing.T) {
+	requireTemplateIdentity(t)
 	root := t.TempDir()
 	for _, ep := range shapeEntrypoints {
 		dir := filepath.Join(root, filepath.FromSlash(ep))
@@ -63,6 +64,7 @@ func TestApplyShapePrunesEntrypointsAndChecks(t *testing.T) {
 // must never ship `cmd/gogogo` / `cmd/gogogo-mcp`, which rewrite a source tree
 // its users do not have.
 func TestApplyShapeFullKeepsEveryProductTarget(t *testing.T) {
+	requireTemplateIdentity(t)
 	root := t.TempDir()
 	for _, ep := range shapeEntrypoints {
 		dir := filepath.Join(root, filepath.FromSlash(ep))
@@ -90,6 +92,7 @@ func TestApplyShapeFullKeepsEveryProductTarget(t *testing.T) {
 // TestRemoveEvolutionPairDropsTheBuilder pins the separate rule: a product never
 // ships the builder, whatever its shape.
 func TestRemoveEvolutionPairDropsTheBuilder(t *testing.T) {
+	requireTemplateIdentity(t)
 	root := t.TempDir()
 	for _, ep := range []string{"cmd/gogogo", "cmd/gogogo-mcp", "cmd/web", "cmd/product-mcp"} {
 		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(ep)), 0o755); err != nil {

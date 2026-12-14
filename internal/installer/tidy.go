@@ -481,7 +481,25 @@ func namesDeadClass(selector string, dead []string) bool {
 // that must stay framework-free, `todo` among the service-layer features and
 // `features/credits/` among the sql.Open owners — and the paths are gone.
 func pruneGateLists(root string) error {
-	gatePath := filepath.Join(root, "cmd", "check-flatdeps", "main.go")
+	// Two gates carry a hand-kept list of paths: the flat-stack guard names the
+	// packages the stack may import, and the secrets-env guard names the files
+	// that must read a secret from the environment. A dropped slice leaves rows
+	// naming packages and files that no longer exist, and both gates then fail
+	// on the tree the drop just produced.
+	for _, rel := range []string{
+		"cmd/check-flatdeps/main.go",
+		"cmd/check-secrets-env/main.go",
+	} {
+		if err := pruneGateList(root, filepath.FromSlash(rel)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pruneGateList rewrites one gate's path list in place.
+func pruneGateList(root, rel string) error {
+	gatePath := filepath.Join(root, rel)
 	raw, err := os.ReadFile(gatePath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -518,9 +536,12 @@ func pruneGateLists(root string) error {
 // gatePathToken matches one quoted token of a Go list.
 var gatePathToken = regexp.MustCompile(`"[^"]*"`)
 
-// gateRelPath pulls a module-relative `features/…` or `internal/…` path out of
-// a token: a plain relative path or the tail of a module import path.
-var gateRelPath = regexp.MustCompile(`^(?:[a-z0-9./-]+/)?((?:features|internal)/[a-z0-9_/.-]+)$`)
+// gateRelPath pulls a repo-relative path out of a token: either a plain path
+// (`internal/server/boot_helpers.go`) or the tail of a module import path
+// (`github.com/x/y/features/todo/handlers`). Only known top-level dirs match, so
+// a MIME type or a regex in the same file is never read as a path.
+var gateRelPath = regexp.MustCompile(
+	`^(?:[a-z0-9./-]+/)?((?:cmd|config|docs|features|internal|scripts|web)/[a-z0-9_/.-]+)$`)
 
 // featureIDToken matches a bare recipe id, the shape the service-layer list
 // holds.
