@@ -78,19 +78,6 @@ func (c *Client) Messages(ctx context.Context, notificationID string) ([]Message
 	return out, err
 }
 
-// MessageCount is how many messages the subscriber's feed holds, which is what
-// the badge shows: the engine counts, so a badge cannot drift from the page.
-func (c *Client) MessageCount(ctx context.Context, subscriberID string) (int, error) {
-	query := url.Values{paramSubscriberID: {subscriberID}}
-	var out struct {
-		Count int `json:"count"`
-	}
-	if err := c.do(ctx, http.MethodGet, "/v1/messages/count?"+query.Encode(), nil, &out); err != nil {
-		return 0, err
-	}
-	return out.Count, nil
-}
-
 // UnreadCount is the rail badge's reading: the subscriber's in-app messages
 // still unread. The engine defaults channel to in_app, so this is one cheap
 // call — the page walk that List does would cost one call per message.

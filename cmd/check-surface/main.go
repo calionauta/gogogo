@@ -154,10 +154,10 @@ func main() {
 	if *methods {
 		if len(gaps) == 0 {
 			fmt.Println("check-surface: no exported method is unreachable")
-		} else {
-			fmt.Fprintf(os.Stderr, "check-surface: %d unreachable method(s)\n", len(gaps))
+			return
 		}
-		os.Exit(0)
+		fmt.Fprintf(os.Stderr, "check-surface: %d unreachable method(s)\n", len(gaps))
+		os.Exit(1)
 	}
 
 	if len(fresh) > 0 || len(stale) > 0 || len(gaps) > 0 {
