@@ -336,6 +336,7 @@ func (h *Handler) handleAcquire(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) emitHeldToast(r *http.Request, sse *sdk.ServerSentEventGenerator, id, holder string) {
 	msg := i18n.T(r.Context(), "room.hintHeld", map[string]any{"Holder": holder})
+	//nolint:contextcheck // RenderAndPatch has no ctx parameter (datastar SDK)
 	if err := dshelpers.RenderAndPatch(
 		sse,
 		ic.Toast(msg, "warning", ic.NewToastID()),

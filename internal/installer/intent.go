@@ -239,21 +239,26 @@ func migrateAppRoute(tree, dir string) []adviseStep {
 		where = dir
 	}
 	steps := []adviseStep{
-		{Why: "freeze the legacy app as a read-only parity oracle (record commit SHA, routes, auth rules, and realtime/job flows)"},
+		{Why: "freeze the legacy app as a read-only parity oracle " +
+			"(record commit SHA, routes, auth rules, and realtime/job flows)"},
 		{
 			Run: binName + " --name <app> --owner <owner> --shape web --recipes none " +
 				"--without dagnats,credits,sounds,search,perf,offline-sync --no-tui --dry-run --format json --dir " + where,
-			Why: "preview a lean web scaffold without heavy servants; apply with --yes after confirming name/owner/locales with the operator",
+			Why: "preview a lean web scaffold without heavy servants; " +
+				"apply with --yes after confirming name/owner/locales with the operator",
 		},
 	}
 	if tree == treeNotCheckout {
 		steps = append(steps, adviseStep{
-			Why: "inside the newly scaffolded checkout, create domain slices (`new feature <domain>`) and reuse core primitives: auth.GuestSession, rbac.RegisterPublicWrite, ui.FocusShell, queue.SSEHub.NotifyDoc, and llm.NewRegistryFromConfig",
+			Why: "inside the newly scaffolded checkout, create domain slices (`new feature <domain>`) " +
+				"and reuse core primitives: auth.GuestSession, rbac.RegisterPublicWrite, " +
+				"ui.FocusShell, queue.SSEHub.NotifyDoc, and llm.NewRegistryFromConfig",
 		})
 	} else {
 		steps = append(steps, adviseStep{
 			Run: binName + " new feature <domain> --dir " + where + " --yes",
-			Why: "add domain slices inside the scaffold, reusing core auth/GuestSession, rbac/PublicWrite, ui.FocusShell, queue/NotifyDoc, and llm.Registry",
+			Why: "add domain slices inside the scaffold, reusing core auth/GuestSession, " +
+				"rbac/PublicWrite, ui.FocusShell, queue/NotifyDoc, and llm.Registry",
 		})
 	}
 	steps = append(steps, adviseStep{

@@ -227,7 +227,8 @@ func TestHandlersRoomAcquireContendedDatastarToast(t *testing.T) {
 	if !strings.Contains(body, "#room-card-content") {
 		t.Errorf("datastar acquire missing roster card patch:\n%s", body)
 	}
-	if !strings.Contains(body, "#toast-container") || !strings.Contains(body, "alert-warning") || !strings.Contains(body, "ana@example.com") {
+	if !strings.Contains(body, "#toast-container") || !strings.Contains(body, "alert-warning") ||
+		!strings.Contains(body, "ana@example.com") {
 		t.Errorf("datastar contended acquire missing warning toast naming holder:\n%s", body)
 	}
 	if fake.acquireCalls != 2 {

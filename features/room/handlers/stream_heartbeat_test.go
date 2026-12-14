@@ -17,12 +17,14 @@ import (
 	"github.com/calionauta/gogogo/internal/queue"
 )
 
-func (f *fakeRooms) heartbeatCount(clientID string) int {
+const tabHeartbeatClient = "tab-hb"
+
+func (f *fakeRooms) heartbeatCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	count := 0
 	for _, m := range f.told {
-		if hb, ok := m.(appgoakt.RoomHeartbeat); ok && hb.ClientID == clientID {
+		if hb, ok := m.(appgoakt.RoomHeartbeat); ok && hb.ClientID == tabHeartbeatClient {
 			count++
 		}
 	}
@@ -70,12 +72,12 @@ func TestRoomStreamHeartbeatRefreshesGrainAndRespectsLeave(t *testing.T) {
 		timer := time.NewTimer(2 * time.Second)
 		defer timer.Stop()
 		for {
-			if fake.heartbeatCount("tab-hb") >= want {
+			if fake.heartbeatCount() >= want {
 				return
 			}
 			select {
 			case <-timer.C:
-				t.Fatalf("timed out waiting for %s (got %d heartbeats)", what, fake.heartbeatCount("tab-hb"))
+				t.Fatalf("timed out waiting for %s (got %d heartbeats)", what, fake.heartbeatCount())
 			case <-ticker.C:
 			}
 		}
@@ -95,11 +97,11 @@ func TestRoomStreamHeartbeatRefreshesGrainAndRespectsLeave(t *testing.T) {
 	}
 	leaveResp.Body.Close()
 
-	afterLeave := fake.heartbeatCount("tab-hb")
+	afterLeave := fake.heartbeatCount()
 	quietTimer := time.NewTimer(75 * time.Millisecond)
 	defer quietTimer.Stop()
 	<-quietTimer.C
-	if got := fake.heartbeatCount("tab-hb"); got != afterLeave {
+	if got := fake.heartbeatCount(); got != afterLeave {
 		t.Fatalf("heartbeat continued after Leave (%d -> %d): leaver would be resurrected", afterLeave, got)
 	}
 

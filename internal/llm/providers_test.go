@@ -42,8 +42,10 @@ func openAICompatStub(t *testing.T, reply string, captureAuth *string) *httptest
 func TestProvidersRegistryParseResolveAndPublicOptions(t *testing.T) {
 	pKey := "secret-" + "value-1"
 	raw := `[
-		{"id":"groq","label":"Groq Llama","baseUrl":"https://api.groq.com/openai/v1/","key":"` + pKey + `","model":"llama-3.3-70b-versatile"},
-		{"id":"local","label":"Ollama Local","baseUrl":"http://127.0.0.1:11434/v1","key":"","model":"qwen2.5:7b","timeoutSeconds":10}
+		{"id":"groq","label":"Groq Llama","baseUrl":"https://api.groq.com/openai/v1/","key":"` + pKey + `",
+		 "model":"llama-3.3-70b-versatile"},
+		{"id":"local","label":"Ollama Local","baseUrl":"http://127.0.0.1:11434/v1","key":"",
+		 "model":"qwen2.5:7b","timeoutSeconds":10}
 	]`
 	reg, err := ParseProviders(raw, "local")
 	if err != nil {
@@ -81,8 +83,9 @@ func TestRegistryFallbackToGOAIAndEmpty(t *testing.T) {
 	if _, ok := emptyReg.Resolve(""); ok {
 		t.Fatal("empty registry unexpectedly resolved a provider")
 	}
-	if _, err := emptyReg.Complete(context.Background(), CompletionRequest{Prompt: "hi"}); !errors.Is(err, ErrProviderUnavailable) {
-		t.Fatalf("empty Complete err = %v, want ErrProviderUnavailable", err)
+	_, cerr := emptyReg.Complete(context.Background(), CompletionRequest{Prompt: "hi"})
+	if !errors.Is(cerr, ErrProviderUnavailable) {
+		t.Fatalf("empty Complete err = %v, want ErrProviderUnavailable", cerr)
 	}
 
 	cfg := &config.Config{

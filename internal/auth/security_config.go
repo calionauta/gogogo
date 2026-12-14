@@ -126,7 +126,9 @@ func (a *Auth) magicAutoSignupEnabled() bool {
 }
 
 // SetMagicConfirmPage installs the read-only email-link landing renderer.
-func (a *Auth) SetMagicConfirmPage(fn func(http.ResponseWriter, *http.Request, string, string, string, string, string)) {
+func (a *Auth) SetMagicConfirmPage(
+	fn func(http.ResponseWriter, *http.Request, string, string, string, string, string),
+) {
 	a.mu.Lock()
 	a.magicConfirm = fn
 	a.mu.Unlock()

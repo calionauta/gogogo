@@ -435,7 +435,8 @@ func TestAdvisePublicRoomsPresetAndExportBoundary(t *testing.T) {
 		t.Fatalf("expected public-rooms first preset, got %v", presetNames(doc.Presets))
 	}
 	steps := portRoute()
-	if len(steps) == 0 || !strings.Contains(steps[0].Why, "migrate-app") || !strings.Contains(steps[0].Why, "10 built-in units") {
+	if len(steps) == 0 || !strings.Contains(steps[0].Why, "migrate-app") ||
+		!strings.Contains(steps[0].Why, "10 built-in units") {
 		t.Errorf("portRoute missing export boundary + migrate-app pointer: %+v", steps)
 	}
 }

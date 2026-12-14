@@ -16,8 +16,11 @@ func TestWithoutValidationAndPlanKeep(t *testing.T) {
 	}
 	p := scaffoldPlan{
 		Keep: []keptUnit{
-			{ID: "dagnats"}, {ID: "credits"}, {ID: "sounds"},
-			{ID: "offline-sync"}, {ID: "auth"},
+			{ID: "dagnats"},
+			{ID: "credits"},
+			{ID: "sounds"},
+			{ID: "offline-sync"},
+			{ID: "auth"},
 		},
 	}
 	if err := applyWithoutSelection(&p, options{dir: root, without: "offline-sync, credits, dagnats"}); err != nil {

@@ -59,8 +59,11 @@ var Modules = []Module{
 		Icon: "material-symbols:notifications", URL: "/notifications",
 	},
 	{ID: "dashboard", Title: "Dashboard", Pinned: true, Icon: "material-symbols:grid-view", URL: "/dashboard"},
+	//nolint:goconst // installer trims destinations by this literal
 	{ID: "todo", Title: "Todo", Group: GroupCollab, Icon: "material-symbols:checklist", URL: "/todo"},
+	//nolint:goconst // installer trims destinations by this literal
 	{ID: "whiteboard", Title: "Whiteboard", Group: GroupCollab, Icon: "material-symbols:draw", URL: "/whiteboard"},
+	//nolint:goconst // installer trims destinations by this literal
 	{ID: "notes", Title: "Notes", Group: GroupCollab, Icon: "material-symbols:description", URL: "/notes"},
 	{ID: "chat", Title: "Chat", Group: GroupAI, Icon: "material-symbols:forum", URL: "/chat"},
 	{ID: "review", Title: "Review", Group: GroupAI, Icon: "material-symbols:fact-check", URL: "/review"},

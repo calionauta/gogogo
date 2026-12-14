@@ -233,19 +233,20 @@ func TestQueueEnqueueWithDelay(t *testing.T) {
 	defer q.Close()
 
 	body := mustMarshal(t, Job{Type: "delayed", Payload: json.RawMessage(`{"ok":true}`)})
-	if err := q.EnqueueWithDelay(context.Background(), body, 150*time.Millisecond); err != nil {
-		t.Fatalf("EnqueueWithDelay: %v", err)
+	if derr := q.EnqueueWithDelay(context.Background(), body, 150*time.Millisecond); derr != nil {
+		t.Fatalf("EnqueueWithDelay: %v", derr)
 	}
 
 	earlyCtx, earlyCancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer earlyCancel()
-	if msg, err := q.ReceiveAndWait(earlyCtx, 20*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) || msg != nil {
-		t.Fatalf("received delayed message too early: msg=%+v err=%v", msg, err)
+	msg, rerr := q.ReceiveAndWait(earlyCtx, 20*time.Millisecond)
+	if !errors.Is(rerr, context.DeadlineExceeded) || msg != nil {
+		t.Fatalf("received delayed message too early: msg=%+v err=%v", msg, rerr)
 	}
 
 	waitCtx, waitCancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer waitCancel()
-	msg, err := q.ReceiveAndWait(waitCtx, 20*time.Millisecond)
+	msg, err = q.ReceiveAndWait(waitCtx, 20*time.Millisecond)
 	if err != nil || msg == nil {
 		t.Fatalf("ReceiveAndWait after delay: msg=%+v err=%v", msg, err)
 	}

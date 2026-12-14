@@ -269,12 +269,14 @@ func TestRenameNameEndingInOldNameIsNotDoubled(t *testing.T) {
 	module := "github.com/calionauta/" + product
 
 	files := map[string]string{
-		"go.mod":                      "module github.com/calionauta/" + oldName + "\n\ngo 1.27\n",
-		"cmd/" + oldName + "/main.go": "package main\n\nimport _ \"github.com/calionauta/" + oldName + "/internal/installer\"\n",
-		"cmd/product-mcp/main.go":     "package main\n\n// run ./cmd/product-mcp and ./cmd/" + oldName + "\n",
-		"README.md":                   "module path: github.com/calionauta/" + oldName + "\n",
-		"docs/units.go":               "package docs\n\nimport _ \"github.com/calionauta/" + oldName + "/internal/queue\"\n",
-		"internal/installer/run.go":   "package installer\n\nconst (\n\ttemplateOwner = \"calionauta\"\n\ttemplateRepo  = \"" + oldName + "\"\n)\n",
+		"go.mod": "module github.com/calionauta/" + oldName + "\n\ngo 1.27\n",
+		"cmd/" + oldName + "/main.go": "package main\n\n" +
+			"import _ \"github.com/calionauta/" + oldName + "/internal/installer\"\n",
+		"cmd/product-mcp/main.go": "package main\n\n// run ./cmd/product-mcp and ./cmd/" + oldName + "\n",
+		"README.md":               "module path: github.com/calionauta/" + oldName + "\n",
+		"docs/units.go":           "package docs\n\nimport _ \"github.com/calionauta/" + oldName + "/internal/queue\"\n",
+		"internal/installer/run.go": "package installer\n\nconst (\n" +
+			"\ttemplateOwner = \"calionauta\"\n\ttemplateRepo  = \"" + oldName + "\"\n)\n",
 	}
 	for rel, body := range files {
 		writeFile(t, filepath.Join(root, filepath.FromSlash(rel)), body)

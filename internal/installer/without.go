@@ -111,6 +111,11 @@ func collectMissingBundleImports(root string, lines []string, removed map[string
 	if err != nil || mod == "" {
 		return
 	}
+	tree, err := os.OpenRoot(root)
+	if err != nil {
+		return
+	}
+	defer func() { _ = tree.Close() }()
 	prefix := mod + "/"
 	for _, line := range lines {
 		s := strings.TrimSpace(line)
@@ -127,7 +132,7 @@ func collectMissingBundleImports(root string, lines []string, removed map[string
 		if !strings.HasPrefix(rel, "features/") && !strings.HasPrefix(rel, "internal/") {
 			continue
 		}
-		if _, statErr := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); os.IsNotExist(statErr) {
+		if _, statErr := tree.Stat(filepath.FromSlash(rel)); os.IsNotExist(statErr) {
 			removed[rel] = true
 		}
 	}
@@ -168,7 +173,10 @@ func validateWithoutImporters(p *scaffoldPlan, root string, ids []string) error 
 		return nil
 	}
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-		return nil
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
 	}
 	mod, err := modulePath(root)
 	if err != nil || mod == "" {

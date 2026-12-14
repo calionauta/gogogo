@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -22,6 +23,11 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 		return err
 	}
 	if err := pruneWithoutUnits(opt, plan.Without, stdout); err != nil {
+		return err
+	}
+	// Once every slice and unit is gone: clean the shared files they left a
+	// dangling mark in (registry row, dead stylesheet rule, a gate's list).
+	if err := tidyDroppedSurfaces(opt.dir); err != nil {
 		return err
 	}
 	// The language record lands BEFORE the proof: every later command
@@ -151,6 +157,9 @@ func applyAndProveJSON(ctx context.Context, opt options, stdout io.Writer, plan 
 	if err := pruneWithoutUnits(opt, plan.Without, io.Discard); err != nil {
 		return err
 	}
+	if err := tidyDroppedSurfaces(opt.dir); err != nil {
+		return err
+	}
 	if err := writeLocalesRecord(opt); err != nil {
 		return err
 	}
@@ -265,7 +274,7 @@ func proveWithTempl(ctx context.Context, dir string, needTempl bool, stdout io.W
 }
 
 func hasTemplTool(dir string) bool {
-	raw, err := os.ReadFile(dir + "/go.mod")
+	raw, err := os.ReadFile(filepath.Join(dir, "go.mod")) //nolint:gosec // dir is the operator's checkout path
 	if err != nil {
 		return false
 	}

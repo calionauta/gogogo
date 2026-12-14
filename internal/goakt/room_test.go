@@ -414,8 +414,8 @@ func TestRoomAcquireTracksClientID(t *testing.T) {
 	if err != nil || !got.OK {
 		t.Fatalf("acquire = %+v, %v; want ok", got, err)
 	}
-	if err := h.Tell(ctx, "acquire-cli", RoomLeave{Name: "ana", ClientID: "tab-a"}); err != nil {
-		t.Fatalf("leave: %v", err)
+	if terr := h.Tell(ctx, "acquire-cli", RoomLeave{Name: "ana", ClientID: "tab-a"}); terr != nil {
+		t.Fatalf("leave: %v", terr)
 	}
 	roster, err := h.Roster(ctx, "acquire-cli")
 	if err != nil {

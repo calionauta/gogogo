@@ -3,6 +3,7 @@ package installer
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -300,8 +301,11 @@ func sliceImporters(root, id string, skipPrefixes []string) ([]string, error) {
 		return nil, nil
 	}
 	if _, statErr := os.Stat(filepath.Join(root, "go.mod")); statErr != nil {
-		// A directory the scaffold will clone: nothing here can import it yet.
-		return nil, nil
+		if errors.Is(statErr, fs.ErrNotExist) {
+			// A directory the scaffold will clone: nothing here can import it yet.
+			return nil, nil
+		}
+		return nil, statErr
 	}
 	mod, err := modulePath(root)
 	if err != nil {

@@ -7,6 +7,7 @@
 package queue
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 )
@@ -127,7 +128,7 @@ func TestSSEHubByDocConcurrentRace(t *testing.T) {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			cid := string(rune('a' + id))
+			cid := fmt.Sprintf("c%d", id)
 			ch := make(chan []byte, 16)
 			h.Register(cid, "", ch)
 			h.SetDoc(cid, "doc1")
@@ -138,4 +139,21 @@ func TestSSEHubByDocConcurrentRace(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+
+	// Every goroutine unregisters, so the hub must be empty on both indexes
+	// and must still deliver to a fresh client afterwards.
+	h.mu.RLock()
+	clients, docs := len(h.clients), len(h.byDoc)
+	h.mu.RUnlock()
+	if clients != 0 || docs != 0 {
+		t.Fatalf("after concurrent register/unregister: clients=%d byDoc=%d, want 0/0", clients, docs)
+	}
+	ch := make(chan []byte, 1)
+	h.Register("after", "", ch)
+	h.SetDoc("after", "doc3")
+	h.NotifyDoc("doc3")
+	if got := string(<-ch); got != "refresh" {
+		t.Fatalf("fresh client got %q, want refresh", got)
+	}
+	h.Unregister("after")
 }
