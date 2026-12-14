@@ -179,6 +179,7 @@ func (h *Handler) handleSignupPost(w http.ResponseWriter, r *http.Request) {
 		h.renderSignup(w, r, "", "Check your email to verify the address, then sign in.")
 		return
 	}
+	h.Auth.PromoteGuest(ctx, w, r, user.ID)
 	http.SetCookie(w, h.Auth.SetSessionCookie(token))
 	// #nosec G710 — loginNext allows same-origin paths only (/ fallback).
 	http.Redirect(w, r, loginNext(r), http.StatusSeeOther)
@@ -228,6 +229,7 @@ func (h *Handler) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 		h.renderLogin(w, r, "", "Enter the 6-digit code from your authenticator.", row.ID)
 		return
 	}
+	h.Auth.PromoteGuestForToken(r.Context(), w, r, token)
 	http.SetCookie(w, h.Auth.SetSessionCookie(token))
 	// #nosec G710 — loginNext allows same-origin paths only (/ fallback).
 	http.Redirect(w, r, loginNext(r), http.StatusSeeOther)
@@ -240,6 +242,7 @@ func (h *Handler) handleTOTPCode(w http.ResponseWriter, r *http.Request) {
 		h.renderLogin(w, r, "Wrong or expired code.", "", uid)
 		return
 	}
+	h.Auth.PromoteGuest(r.Context(), w, r, uid)
 	http.SetCookie(w, h.Auth.SetSessionCookie(token))
 	// #nosec G710 — same-origin path validation above.
 	http.Redirect(w, r, loginNext(r), http.StatusSeeOther)

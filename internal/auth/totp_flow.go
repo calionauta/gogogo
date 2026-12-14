@@ -8,6 +8,7 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"time"
@@ -103,6 +104,10 @@ func (a *Auth) SetTOTPEncKey(key []byte) error {
 	var k [totpKeyLen]byte
 	copy(k[:], key)
 	a.totpKey = &k
+	sum := sha256.Sum256(append([]byte(guestKeyDomain), key...))
+	a.mu.Lock()
+	a.guestKey = sum
+	a.mu.Unlock()
 	return nil
 }
 

@@ -1,0 +1,40 @@
+package ui
+
+import (
+	"github.com/calionauta/gogogo/features/authviews"
+	"github.com/calionauta/gogogo/internal/components"
+	"github.com/calionauta/gogogo/internal/i18n"
+	"github.com/calionauta/gogogo/web/resources"
+)
+
+// FocusShell renders a distraction-free, unauthenticated-safe layout for
+// public rooms and focused flows: no navigation rail, no mobile AppDock, and no
+// 401-to-/login redirect listener, while keeping theme bootstrap, CSP nonces,
+// shared static assets, and #toast-container.
+templ FocusShell(title string, signals string, head templ.Component, body templ.Component) {
+	<!DOCTYPE html>
+	<html lang={ i18n.Locale(ctx) } { authviews.ThemeRootAttrs(ctx, signals)... }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"/>
+			<link rel="icon" type="image/png" href={ resources.StaticURL("logo.png") }/>
+			<title>{ title }</title>
+			@components.Assets()
+			if Analytics(ctx) {
+				<script nonce={ templ.GetNonce(ctx) } defer src={ resources.StaticURL("analytics.js") }></script>
+			}
+			@authviews.ThemeHead()
+			if head != nil {
+				@head
+			}
+		</head>
+		<body class="bg-base-200 text-base-content min-h-screen">
+			<main class="min-h-screen">
+				if body != nil {
+					@body
+				}
+			</main>
+			@components.ToastContainer()
+		</body>
+	</html>
+}

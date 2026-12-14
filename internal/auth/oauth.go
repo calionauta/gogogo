@@ -365,6 +365,7 @@ func (a *Auth) OAuthCallback(w http.ResponseWriter, r *http.Request, provider st
 		return
 	}
 	a.secEvent(r.Context(), evLoginSucceeded, user.ID)
+	a.PromoteGuest(r.Context(), w, r, user.ID)
 	http.SetCookie(w, a.sessionCookie(token))
 	// #nosec G710 — SanitizeNext guarantees a safe relative same-origin path.
 	http.Redirect(w, r, next, http.StatusSeeOther)

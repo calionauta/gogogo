@@ -47,6 +47,9 @@ func TestNoMutatingRouteIsAnonymous(t *testing.T) {
 		"/activate":                        true, // the activation token is the credential (distribution gate)
 		"/logout":                          true,
 	}
+	for pattern := range PublicWrites() {
+		publicWrites[pattern] = true
+	}
 
 	var findings []string
 	for _, rt := range registeredRoutes(t) {

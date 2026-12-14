@@ -166,6 +166,7 @@ func (a *Auth) handleMagicComplete(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
+	a.PromoteGuestForToken(r.Context(), w, r, session)
 	http.SetCookie(w, a.sessionCookie(session))
 	// #nosec G710 — SanitizeNext guarantees a safe relative same-origin path.
 	http.Redirect(w, r, next, http.StatusSeeOther)
@@ -229,6 +230,7 @@ func (a *Auth) handleTOTPLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid code", http.StatusUnauthorized)
 		return
 	}
+	a.PromoteGuest(r.Context(), w, r, body.UserID)
 	http.SetCookie(w, a.sessionCookie(token))
 	writeJSON(w, map[string]string{jsonStatusKey: "ok"})
 }

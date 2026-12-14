@@ -203,6 +203,12 @@ type Auth struct {
 	// TOTP enrollment and verification; set it via SetTOTPEncKey (BootChi
 	// wires AUTH_ENC_KEY or the auto-created key file).
 	totpKey *[32]byte
+	// guestKey signs the HMAC guest cookie (gogogo_guest). Seeded randomly in New
+	// and deterministically derived from totpKey when SetTOTPEncKey runs so guest
+	// cookies survive restarts.
+	guestKey [32]byte
+	// guestPromote merges guest-created work into an authenticated user on login.
+	guestPromote func(ctx context.Context, guestID, userID string) error
 	// sessionRecheck overrides how often an open session stream re-validates
 	// the cookie (see session_stream.go). Zero uses defaultSessionRecheck;
 	// tests set it directly to exercise expiry without waiting a minute.
@@ -215,9 +221,14 @@ func New(q *dbgen.Queries, secureCookies bool) (*Auth, error) {
 	if q == nil {
 		return nil, errors.New("auth: nil queries")
 	}
+	var guestKey [32]byte
+	if _, err := rand.Read(guestKey[:]); err != nil {
+		return nil, fmt.Errorf("auth: guest entropy: %w", err)
+	}
 	return &Auth{
 		q:                  q,
 		secure:             secureCookies,
+		guestKey:           guestKey,
 		signinAttempts:     attemptTracker{max: signinAttemptMax},
 		signupAttempts:     attemptTracker{max: signupAttemptMax},
 		magicAttempts:      attemptTracker{max: magicAttemptMax},
