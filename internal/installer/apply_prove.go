@@ -27,9 +27,6 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 	}
 	// Once every slice and unit is gone: clean the shared files they left a
 	// dangling mark in (registry row, dead stylesheet rule, a gate's list).
-	if err := tidyDroppedSurfaces(opt.dir); err != nil {
-		return err
-	}
 	// The language record lands BEFORE the proof: every later command
 	// (new feature, recipe check) reads the operator's answer from here.
 	if err := writeLocalesRecord(opt); err != nil {
@@ -49,6 +46,11 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 		return err
 	}
 	if err := applyShapeIfNeeded(opt, stdout); err != nil {
+		return err
+	}
+	// After the shape, not before: a shape prunes entrypoints (cmd/gui), and a
+	// gate list that names one has to see it gone.
+	if err := tidyDroppedSurfaces(opt.dir); err != nil {
 		return err
 	}
 	if err := renameTree(opt.dir, opt.name, opt.owner); err != nil {
@@ -157,9 +159,6 @@ func applyAndProveJSON(ctx context.Context, opt options, stdout io.Writer, plan 
 	if err := pruneWithoutUnits(opt, plan.Without, io.Discard); err != nil {
 		return err
 	}
-	if err := tidyDroppedSurfaces(opt.dir); err != nil {
-		return err
-	}
 	if err := writeLocalesRecord(opt); err != nil {
 		return err
 	}
@@ -168,6 +167,9 @@ func applyAndProveJSON(ctx context.Context, opt options, stdout io.Writer, plan 
 		return err
 	}
 	if err := applyShapeIfNeeded(opt, io.Discard); err != nil {
+		return err
+	}
+	if err := tidyDroppedSurfaces(opt.dir); err != nil {
 		return err
 	}
 	if err := renameTree(opt.dir, opt.name, opt.owner); err != nil {

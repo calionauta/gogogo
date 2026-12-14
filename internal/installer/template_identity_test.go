@@ -17,6 +17,13 @@ import (
 //
 // The check is the module line: the template's is `github.com/calionauta/gogogo`
 // and a rename is the first thing a scaffold does to it.
+//
+// The path is spelled in pieces on purpose. templateModulePath derives from
+// templateRepo, which the rename rewrites, so in a product the constant equals
+// the product's own module and the guard never skipped — every template-only
+// test ran in the product and failed on paths that no longer exist.
+const templateModule = "github.com/calionauta/" + "gogo" + "go"
+
 func requireTemplateIdentity(t *testing.T) {
 	t.Helper()
 	root := filepath.Join("..", "..")
@@ -24,7 +31,7 @@ func requireTemplateIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read go.mod: %v", err)
 	}
-	if !containsModule(string(raw), templateModulePath) {
+	if !containsModule(string(raw), templateModule) {
 		t.Skip("this checkout is not the template: the paths asserted here were renamed by the scaffold")
 	}
 }
