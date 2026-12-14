@@ -18,6 +18,7 @@ package installer
 import (
 	"errors"
 	"fmt"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -277,9 +278,8 @@ func blockEndLine(lines []string, start int, r stripRule) int {
 	return -1
 }
 
-// writeSourceLines writes back a Go file that had lines removed. gofmt is not
-// run here: the scaffold's proof step already builds the tree, and a formatting
-// pass over a half-declared edit would hide a syntax error behind a reformat.
+// writeSourceLines writes back a Go file that had lines removed, formatted when
+// the result still parses.
 func writeSourceLines(tree *treeFS, path string, lines []string) error {
 	if strings.HasSuffix(path, ".go") {
 		lines = pruneUnusedImportLines(lines)
@@ -289,6 +289,13 @@ func writeSourceLines(tree *treeFS, path string, lines []string) error {
 	// still reads like code someone wrote.
 	for strings.Contains(body, "\n\n\n") {
 		body = strings.ReplaceAll(body, "\n\n\n", "\n\n")
+	}
+	// A deletion leaves an empty composite literal on two lines or a struct
+	// literal one space off, and the scaffold's own lint gate reads gofumpt. A
+	// result that still does not parse is written as is, so `go vet` names the
+	// syntax error instead of the pass hiding it behind a failed reformat.
+	if formatted, ferr := format.Source([]byte(body)); ferr == nil {
+		body = string(formatted)
 	}
 	if err := tree.WriteFile(path, []byte(body), sourceFileMode); err != nil {
 		return err

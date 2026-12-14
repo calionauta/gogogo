@@ -252,12 +252,14 @@ func removeModuleEntry(root, id string) (bool, error) {
 		line := lines[i]
 		if strings.Contains(line, `{ID: "`+id+`",`) {
 			changed = true
+			out = dropNolintAbove(out)
 			continue
 		}
 		if strings.TrimSpace(line) == "{" {
 			// Multi-line entry: drop it only when its ID line names this unit.
 			if end := blockEntryEnd(lines, i, id); end >= 0 {
 				changed = true
+				out = dropNolintAbove(out)
 				i = end
 				continue
 			}
@@ -269,6 +271,7 @@ func removeModuleEntry(root, id string) (bool, error) {
 			// A pair line inside a multi-line map: the braces live on other
 			// lines, so only this entry goes and the declaration survives.
 			changed = true
+			out = dropNolintAbove(out)
 			continue
 		}
 		out = append(out, line)
@@ -286,6 +289,17 @@ func removeModuleEntry(root, id string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// dropNolintAbove removes the `//nolint:` comment lines attached to the line
+// about to be dropped: gofmt hoists a trailing directive onto its own line, so
+// an entry removed from a list leaves its suppression behind and `nolintlint`
+// fails the tree on a directive that no longer applies.
+func dropNolintAbove(out []string) []string {
+	for len(out) > 0 && strings.HasPrefix(strings.TrimSpace(out[len(out)-1]), "//nolint:") {
+		out = out[:len(out)-1]
+	}
+	return out
 }
 
 // blockEntryEnd returns the closing line of the multi-line entry that starts at

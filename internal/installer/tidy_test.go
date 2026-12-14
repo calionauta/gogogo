@@ -31,8 +31,9 @@ func TestReplaceBareNameKeepsIdentifiersValid(t *testing.T) {
 	}
 	// A name with no hyphen is a plain rename everywhere: the identifier form
 	// and the written name are the same string.
-	if got := replaceBareName("gogogofullstacktemplate gogogo", "gogogo", "myapp"); got != "myappfullstacktemplate myapp" {
-		t.Fatalf("hyphenless rename = %q", got)
+	same := replaceBareName("gogogofullstacktemplate gogogo", "gogogo", "myapp")
+	if same != "myappfullstacktemplate myapp" {
+		t.Fatalf("hyphenless rename = %q", same)
 	}
 }
 
@@ -62,9 +63,13 @@ func TestPruneUnusedImportLinesDropsOnlyTheOrphaned(t *testing.T) {
 		t.Fatalf("orphaned import kept:\n%s", got)
 	}
 	// A `/vN` import is named after the segment before the suffix, not "v5".
-	for _, keep := range []string{`"context"`, `_ "embed"`, `. "strings"`, `dbgen "github.com`, `"github.com/go-chi/chi/v5"`} {
-		if !strings.Contains(got, keep) {
-			t.Fatalf("live import %s dropped:\n%s", keep, got)
+	keep := []string{
+		`"context"`, `_ "embed"`, `. "strings"`, `dbgen "github.com`,
+		`"github.com/go-chi/chi/v5"`,
+	}
+	for _, want := range keep {
+		if !strings.Contains(got, want) {
+			t.Fatalf("live import %s dropped:\n%s", want, got)
 		}
 	}
 	// A block whose every spec went goes whole: no empty `import ()` is left.
@@ -79,25 +84,29 @@ func TestPruneUnusedImportLinesDropsOnlyTheOrphaned(t *testing.T) {
 	}
 }
 
-// TestTidyDroppedSurfacesRemovesDanglingReferences covers the shared surfaces a
-// dropped slice leaves behind: a registry row whose source is gone, the doc
-// composition only that row anchored, the stylesheet rule nothing names, and a
-// gate's list entry for a package that no longer exists.
-func TestTidyDroppedSurfacesRemovesDanglingReferences(t *testing.T) {
-	root := t.TempDir()
-	write := func(rel, body string) {
-		t.Helper()
-		p := filepath.Join(root, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+// writeTidyFixture writes one file of a fixture tree.
+func writeTidyFixture(t *testing.T, root, rel, body string) {
+	t.Helper()
+	p := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		t.Fatal(err)
 	}
-	write("features/kept/components/row.templ", `<div class="ui-row"></div>`)
-	write("docs/kit.md", "`is-kept` and `app-live` are named by the docs, so they stay live\n")
-	write("internal/ui/registry.json", `{
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tidyFixture builds a tree holding one kept feature and the leftovers of a
+// dropped one: the registry row, its doc section and the stylesheet rules that
+// only it named.
+func tidyFixture(t *testing.T, root string) {
+	t.Helper()
+	writeTidyFixture(t, root, "features/kept/components/row.templ", `<div class="ui-row"></div>`)
+	writeTidyFixture(t, root, "features/kept/handlers/chi.go", "package handlers\n")
+	writeTidyFixture(t, root, "internal/queue/queue.go", "package queue\n")
+	writeTidyFixture(t, root, "docs/kit.md",
+		"`is-kept` and `app-live` are named by the docs, so they stay live\n")
+	writeTidyFixture(t, root, "internal/ui/registry.json", `{
   "version": 1,
   "note": "test",
   "entries": [
@@ -122,7 +131,7 @@ func TestTidyDroppedSurfacesRemovesDanglingReferences(t *testing.T) {
   ]
 }
 `)
-	write("docs/ui-compositions.md", `# UI compositions
+	writeTidyFixture(t, root, "docs/ui-compositions.md", `# UI compositions
 
 ## 1. Kept row
 
@@ -136,7 +145,7 @@ Dead prose.
 
 Trailing prose.
 `)
-	write("web/resources/static/chrome.css", `/* kept rules */
+	writeTidyFixture(t, root, "web/resources/static/chrome.css", `/* kept rules */
 .ui-row { padding: 0; }
 
 .is-kept { color: red; }
@@ -151,76 +160,89 @@ Trailing prose.
 .app-dead::backdrop { color: blue; }
 .app-live, .app-dead2 { color: green; }
 `)
-	write("cmd/check-flatdeps/main.go", `package main
+	writeTidyFixture(t, root, "cmd/check-flatdeps/main.go", `package main
 
 var flatPackages = []string{
 	"github.com/example/p/internal/queue",
 	"github.com/example/p/features/kept/handlers",
 	"github.com/example/p/features/gone/handlers",
 }
+
+var sqlOpenOwners = []string{"internal/queue/", "features/gone/"}
+
+var serviceLayerFeatures = []string{"gone"}
 `)
-	write("features/kept/handlers/chi.go", "package handlers\n")
-	write("internal/queue/queue.go", "package queue\n")
+}
 
-	if err := tidyDroppedSurfaces(root); err != nil {
-		t.Fatalf("tidyDroppedSurfaces: %v", err)
+// assertTidyResult checks that the fixture's dangling references went and the
+// live ones stayed.
+func assertTidyResult(t *testing.T, root string) {
+	t.Helper()
+	read := func(rel string) string {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
 	}
-
-	reg, err := os.ReadFile(filepath.Join(root, "internal/ui/registry.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(reg), "gone-row") || !strings.Contains(string(reg), "kept-row") {
+	reg := read("internal/ui/registry.json")
+	if strings.Contains(reg, "gone-row") || !strings.Contains(reg, "kept-row") {
 		t.Fatalf("registry = %s", reg)
 	}
-	doc, _ := os.ReadFile(filepath.Join(root, "docs/ui-compositions.md"))
-	if strings.Contains(string(doc), "## 2. Gone row") || !strings.Contains(string(doc), "## 1. Kept row") {
-		t.Fatalf("doc = %s", doc)
+	doc := read("docs/ui-compositions.md")
+	if strings.Contains(doc, "## 2. Gone row") || !strings.Contains(doc, "## 1. Kept row") ||
+		!strings.Contains(doc, "## Why these and not others") {
+		t.Fatalf("doc =\n%s", doc)
 	}
-	if !strings.Contains(string(doc), "## Why these and not others") {
-		t.Fatalf("trailing prose dropped:\n%s", doc)
-	}
-	css, _ := os.ReadFile(filepath.Join(root, "web/resources/static/chrome.css"))
-	for _, gone := range []string{".is-empty {", ".chat-layout.is-empty {", ".app-dead {"} {
-		if strings.Contains(string(css), gone) {
+	css := read("web/resources/static/chrome.css")
+	for _, gone := range []string{
+		".is-empty {", ".chat-layout.is-empty {", ".app-dead {",
+		".chat-layout:not(.is-empty) .dock {",
+	} {
+		if strings.Contains(css, gone) {
 			t.Fatalf("dead rule %q kept:\n%s", gone, css)
 		}
 	}
-	for _, live := range []string{".ui-row {", ".is-kept {", ".chat-layout:not(.is-empty) .dock {"} {
-		if !strings.Contains(string(css), live) {
+	for _, live := range []string{".ui-row {", ".is-kept {", ".app-live {"} {
+		if !strings.Contains(css, live) {
 			t.Fatalf("live rule %q dropped:\n%s", live, css)
 		}
 	}
-	if !strings.Contains(string(css), ".app-live {") {
-		t.Fatalf("live selector of a mixed list dropped:\n%s", css)
-	}
-	gate, _ := os.ReadFile(filepath.Join(root, "cmd/check-flatdeps/main.go"))
-	if strings.Contains(string(gate), "features/gone/handlers") {
+	gate := read("cmd/check-flatdeps/main.go")
+	if strings.Contains(gate, "features/gone") {
 		t.Fatalf("gate list kept a deleted package:\n%s", gate)
 	}
-	if !strings.Contains(string(gate), "features/kept/handlers") || !strings.Contains(string(gate), "internal/queue") {
+	if !strings.Contains(gate, "features/kept/handlers") ||
+		!strings.Contains(gate, "internal/queue") {
 		t.Fatalf("gate list dropped a live package:\n%s", gate)
 	}
+	if !strings.Contains(gate, `[]string{}`) {
+		t.Fatalf("service-layer list not emptied:\n%s", gate)
+	}
+}
+
+// TestTidyDroppedSurfacesRemovesDanglingReferences covers the shared surfaces a
+// dropped slice leaves behind: a registry row whose source is gone, the doc
+// composition only that row anchored, the stylesheet rule nothing names, and a
+// gate's list entry for a package that no longer exists.
+func TestTidyDroppedSurfacesRemovesDanglingReferences(t *testing.T) {
+	root := t.TempDir()
+	tidyFixture(t, root)
+	if err := tidyDroppedSurfaces(root); err != nil {
+		t.Fatalf("tidyDroppedSurfaces: %v", err)
+	}
+	assertTidyResult(t, root)
 }
 
 // TestTidyDroppedSurfacesIsANoOpOnACleanTree guards the pass against churning a
 // tree that dropped nothing: byte-identical output, no rewrite.
 func TestTidyDroppedSurfacesIsANoOpOnACleanTree(t *testing.T) {
 	root := t.TempDir()
-	write := func(rel, body string) {
-		t.Helper()
-		p := filepath.Join(root, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
 	css := ".is-empty { display: none; }\n"
-	write("features/kept/components/row.templ", `<span class="is-empty"></span>`)
-	write("web/resources/static/chrome.css", css)
-	write("internal/ui/registry.json", `{
+	writeTidyFixture(t, root, "features/kept/components/row.templ", `<span class="is-empty"></span>`)
+	writeTidyFixture(t, root, "web/resources/static/chrome.css", css)
+	writeTidyFixture(t, root, "internal/ui/registry.json", `{
   "version": 1,
   "entries": [
     {
@@ -235,7 +257,7 @@ func TestTidyDroppedSurfacesIsANoOpOnACleanTree(t *testing.T) {
   ]
 }
 `)
-	write("docs/ui-compositions.md", "# UI compositions\n\n## 1. Kept row\n\nProse.\n")
+	writeTidyFixture(t, root, "docs/ui-compositions.md", "# UI compositions\n\n## 1. Kept row\n\nProse.\n")
 	if err := tidyDroppedSurfaces(root); err != nil {
 		t.Fatal(err)
 	}
