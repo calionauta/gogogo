@@ -44,6 +44,9 @@ func applyDropEdits(tree *treeFS, u builtinUnit) error {
 	if err := applyBlockStrips(tree, u); err != nil {
 		return err
 	}
+	if err := applyReplaces(tree, u); err != nil {
+		return err
+	}
 	return applyDesktopDrops(tree, u)
 }
 
@@ -240,6 +243,9 @@ func stripMarkedBlock(tree *treeFS, relPath string, r stripRule) error {
 // blockEndLine is the last line of the span a stripRule selects, or -1.
 func blockEndLine(lines []string, start int, r stripRule) int {
 	if r.endMarker != "" {
+		if strings.Contains(lines[start], r.endMarker) && !strings.Contains(r.endMarker, r.startMarker) {
+			return start
+		}
 		for i := start + 1; i < len(lines); i++ {
 			if strings.Contains(lines[i], r.endMarker) {
 				return i
@@ -295,10 +301,10 @@ func writeSourceLines(tree *treeFS, path string, lines []string) error {
 // what ships together — one list, not a second guess. A capability with no
 // directory and no files (genkit, a module dependency) is a no-op here: dropping
 // its unit plus `go mod tidy` is what removes it from the build.
-func removeUnitCapabilities(tree *treeFS, u builtinUnit, drop []string) error {
+func removeUnitCapabilities(tree *treeFS, u builtinUnit, receiptID string, drop []string) error {
 	byID := capabilities.ByID()
 	for _, capID := range u.caps() {
-		if capID == u.id {
+		if capID == receiptID {
 			continue
 		}
 		c, ok := byID[capID]
@@ -326,12 +332,14 @@ func removeUnitCapabilities(tree *treeFS, u builtinUnit, drop []string) error {
 		// is already the declaration and the filesystem is already the answer.
 		for _, f := range c.Files {
 			path := filepath.Join(tree.root, filepath.FromSlash(f))
-			orphaned, serr := fileImportsMissingPackage(tree, path)
-			if serr != nil {
-				return fmt.Errorf("inspecting %s: %w", f, serr)
-			}
-			if !orphaned {
-				continue
+			if strings.HasSuffix(f, ".go") {
+				orphaned, serr := fileImportsMissingPackage(tree, path)
+				if serr != nil {
+					return fmt.Errorf("inspecting %s: %w", f, serr)
+				}
+				if !orphaned {
+					continue
+				}
 			}
 			if err := tree.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return fmt.Errorf("removing %s: %w", f, err)
@@ -457,10 +465,9 @@ func fileImportsMissingPackage(tree *treeFS, path string) (bool, error) {
 			continue
 		}
 		dir := filepath.Join(tree.root, filepath.FromSlash(strings.TrimPrefix(p, modPath+"/")))
-		if _, statErr := os.Stat(dir); statErr == nil {
-			return false, nil
+		if _, statErr := os.Stat(dir); os.IsNotExist(statErr) {
+			return true, nil
 		}
-		return true, nil
 	}
 	return false, nil
 }

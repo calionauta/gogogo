@@ -390,6 +390,8 @@ func regenerateBundledUnits(root string) error {
 		}
 		removed[r.Register] = true
 	}
+	lines := strings.Split(string(raw), "\n")
+	collectMissingBundleImports(root, lines, removed)
 	if len(removed) == 0 {
 		return nil
 	}
@@ -402,7 +404,6 @@ func regenerateBundledUnits(root string) error {
 		}
 		aliasToRemove[tail] = true
 	}
-	lines := strings.Split(string(raw), "\n")
 	kept := make([]string, 0, len(lines))
 	for _, line := range lines {
 		drop := false

@@ -21,6 +21,9 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 	if err := pruneReferenceRecipes(opt, plan.DropRecipes, stdout); err != nil {
 		return err
 	}
+	if err := pruneWithoutUnits(opt, plan.Without, stdout); err != nil {
+		return err
+	}
 	// The language record lands BEFORE the proof: every later command
 	// (new feature, recipe check) reads the operator's answer from here.
 	if err := writeLocalesRecord(opt); err != nil {
@@ -48,7 +51,8 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 	if err := writeAgentsForPlan(ctx, opt.dir, opt.name, plan); err != nil {
 		return err
 	}
-	if err := prove(ctx, opt.dir, stdout); err != nil {
+	needTempl := len(plan.DropRecipes) > 0 || len(plan.Without) > 0
+	if err := proveWithTempl(ctx, opt.dir, needTempl, stdout); err != nil {
 		return err
 	}
 	printNextSteps(stdout, opt.dir, nil)
@@ -66,46 +70,65 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 // then act on — `--check` reports the (deliberate) absences as drift, and the
 // registry conformance test looks for directories nobody meant to keep.
 func writeAgentsForPlan(ctx context.Context, dir, projectName string, plan scaffoldPlan) error {
-	// The plan's drops are RECIPE ids, not builtin-unit ids, so they go through
-	// the explicit path list. Everything a builtin unit owns comes from
-	// builtinUnitPaths, never from a `features/<id>` convention.
-	ids := append([]string(nil), plan.DropRecipes...)
-	paths := make([]string, 0, len(ids)*2)
+	ids := collectRemovedIDs(plan)
+	paths := collectRemovedPaths(projectName, ids, plan)
+	return writeAgentsWith(ctx, dir, projectName, ids, paths)
+}
+
+func collectRemovedIDs(plan scaffoldPlan) []string {
+	seen := map[string]bool{}
+	var ids []string
+	for _, list := range [][]string{plan.DropRecipes, plan.Without} {
+		for _, id := range list {
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func collectRemovedPaths(projectName string, ids []string, plan scaffoldPlan) []string {
+	seen := map[string]bool{}
+	var paths []string
+	add := func(items ...string) {
+		for _, p := range items {
+			if p != "" && !seen[p] {
+				seen[p] = true
+				paths = append(paths, p)
+			}
+		}
+	}
 	for _, id := range ids {
-		dirs, files, ok := builtinUnitPaths(id)
-		if !ok {
-			paths = append(paths, "features/"+id)
+		if id == unitOfflineSync {
+			add(offlineSyncStaticFiles...)
 			continue
 		}
-		paths = append(paths, dirs...)
-		paths = append(paths, files...)
+		if dirs, files, ok := builtinUnitPaths(id); ok {
+			add(dirs...)
+			add(files...)
+			continue
+		}
+		add("features/" + id)
 	}
-	// The shape's dropped entrypoints are removals too, and the same
-	// conformance/`--check` rules read them.
-	paths = append(paths, plan.ShapeRemove...)
-	// A product never ships the builder either, whatever the plan says, and the
-	// builder's files are named by docs the product keeps: `docs/mcp.md` points
-	// at `cmd/<product>-mcp/catalog.go` and `llms.txt` at `cmd/<product>/README.md`
-	// AFTER the rename has rewritten them. Without these, `check-docs` reported
-	// the product's own docs as dead paths. `Covers` matches by prefix, so the
-	// directories cover every file inside.
-	paths = append(paths, evolutionEntrypointsAfterRename(projectName)...)
-	sort.Strings(ids)
+	add(plan.ShapeRemove...)
+	add(plan.ShapeOrphans...)
+	add(evolutionEntrypointsAfterRename(projectName)...)
 	sort.Strings(paths)
-	return writeAgentsWith(ctx, dir, projectName, ids, paths)
+	return paths
 }
 
 // builtinUnitPaths is the directories and files a unit owns, from the
 // registry-backed metadata. `ok` is false when the id names no builtin unit.
 func builtinUnitPaths(id string) (dirs, files []string, ok bool) {
-	for _, u := range builtinUnits {
-		if u.id != id {
-			continue
-		}
-		m := u.meta()
-		return m.dirs, m.files, true
+	u, found := builtinUnitForCap(id)
+	if !found {
+		return nil, nil, false
 	}
-	return nil, nil, false
+	m := u.meta()
+	return m.dirs, m.files, true
 }
 
 // writeLocalesRecord records the operator's language answer in the new tree. An
@@ -125,6 +148,12 @@ func applyAndProveJSON(ctx context.Context, opt options, stdout io.Writer, plan 
 	if err := pruneReferenceRecipes(opt, plan.DropRecipes, io.Discard); err != nil {
 		return err
 	}
+	if err := pruneWithoutUnits(opt, plan.Without, io.Discard); err != nil {
+		return err
+	}
+	if err := writeLocalesRecord(opt); err != nil {
+		return err
+	}
 	// Same order as applyAndProve: builder, shape record, then the rename.
 	if err := removeEvolutionPair(opt.dir); err != nil {
 		return err
@@ -141,9 +170,6 @@ func applyAndProveJSON(ctx context.Context, opt options, stdout io.Writer, plan 
 	if err := writeAgentsForPlan(ctx, opt.dir, opt.name, plan); err != nil {
 		return err
 	}
-	if err := pruneReferenceRecipes(opt, plan.DropRecipes, io.Discard); err != nil {
-		return err
-	}
 	// Silence prove chatter in JSON mode: discard its progress lines,
 	// keep only the outcome for the envelope.
 	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
@@ -151,7 +177,8 @@ func applyAndProveJSON(ctx context.Context, opt options, stdout io.Writer, plan 
 		return err
 	}
 	defer func() { _ = devNull.Close() }()
-	proveErr := prove(ctx, opt.dir, devNull)
+	needTempl := len(plan.DropRecipes) > 0 || len(plan.Without) > 0
+	proveErr := proveWithTempl(ctx, opt.dir, needTempl, devNull)
 	env := envelope{Plan: plan, BuildOk: proveErr == nil, Next: buildNextSteps(opt.dir, nil)}
 	if proveErr != nil {
 		env.BuildErr = proveErr.Error()
@@ -196,10 +223,19 @@ const (
 // prove runs templ generate (only when .templ files were edited in place),
 // go mod tidy, and the build. A failing proof exits 2 with compiler output.
 func prove(ctx context.Context, dir string, stdout io.Writer) error {
-	// With no removal pass, no in-place .templ is edited: the rename rewrites only
-	// module paths in Go sources, which `go build` proves as-is. The
-	// templ step the old port path ran for edited .templ files is gone
-	// with the removal pass itself.
+	return proveWithTempl(ctx, dir, false, stdout)
+}
+
+// proveWithTempl runs templ generate (only when .templ files were edited in place),
+// go mod tidy, and the build. A failing proof exits 2 with compiler output.
+func proveWithTempl(ctx context.Context, dir string, needTempl bool, stdout io.Writer) error {
+	if needTempl && hasTemplTool(dir) {
+		fmt.Fprintln(stdout, "gogogo: prove: go tool templ generate …")
+		if out, err := runIn(ctx, dir, "go", "tool", "templ", "generate"); err != nil {
+			return &ExitError{code: 2, msg: fmt.Sprintf(
+				"templ generate failed (%v):\n%s", err, tailLines(string(out), proofTemplTailLines))}
+		}
+	}
 	fmt.Fprintln(stdout, "gogogo: prove: go mod tidy …")
 	if out, err := runIn(ctx, dir, "go", "mod", "tidy"); err != nil {
 		return &ExitError{code: 2, msg: fmt.Sprintf(
@@ -226,6 +262,14 @@ func prove(ctx context.Context, dir string, stdout io.Writer) error {
 	}
 	fmt.Fprintln(stdout, "gogogo: prove: build OK")
 	return proveToolchainPin(ctx, dir, stdout)
+}
+
+func hasTemplTool(dir string) bool {
+	raw, err := os.ReadFile(dir + "/go.mod")
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(raw), "a-h/templ")
 }
 
 func runIn(ctx context.Context, dir, name string, args ...string) ([]byte, error) {

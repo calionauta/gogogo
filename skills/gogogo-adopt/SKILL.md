@@ -18,14 +18,21 @@ decisions, and a wrong one becomes a Go module path, a repo and a rename
 problem. Preview, then ask, then apply:
 
 ```
-advise_stack   need=<what the user wants in their words>
-scaffold_plan  name=<proposal>, owner=<proposal>, dir=<path>, shape=<full|web|api|desktop|gui|mobile>, recipes=<none|all|ids>
+advise_stack   need=<what the user wants in their words> [intent=<update|migrate-app|port|new-feature|scaffold>]
+scaffold_plan  name=<proposal>, owner=<proposal>, dir=<path>, shape=<full|web|api|desktop|gui|mobile>, recipes=<none|all|kept ids>, without=<units>
                → returns the plan. Nothing is written.
             ← ASK THE USER: name, owner, dir, shape, languages. Quote the plan's
               dropped slices and the kept ones. Do not decide for them.
 scaffold_apply name=…, owner=…, dir=…, confirm=true
                → clones, renames, trims, proves the build.
 ```
+
+`recipes` names the demos to KEEP (`none` = keep none and drop all seven;
+`all` = keep every demo). `without` trims non-demo optional units in the same
+pass (`dagnats,goakt,genui,credits,sounds,search,perf,offline-sync,…`); both
+are gated on real imports, so a slice kept code still imports stays and the
+plan names the importer. A heavy default is the operator's call, not yours:
+propose a lean set, show the plan, let them change it.
 
 `confirm:true` is a guard against an accidental write, **not** a substitute for
 asking. The same order applies to `new_feature` (preview with `dryRun`) and to
@@ -90,16 +97,26 @@ environment variable:
 
 Both are unset by default, which is local-CLI behavior.
 
-## Already have an app? Port, do not scaffold
+## Already have an app? Two honest paths, and only one of them is `export`
 
-Nothing installs into a tree gogogo did not create. The read-only path is:
+Nothing installs into a tree gogogo did not create. Which path is right depends
+on **how much of the core the user wants**, and the `export` list is short:
 
-1. `advise_stack` with `dir=<their repo>` → the `foreign-tree` scope: the copy
-   surface (owned paths per unit) plus the route.
-2. `export_unit unit=<id> dir=<template> to=<scratch> module=<their module>` —
-   writes a bundle with the files, the exact wiring, the import rewrites and
-   the proof into a scratch directory. It never touches their tree.
-3. The wiring is theirs to write: `docs/porting-into-an-existing-app.md`.
+1. **Keep their stack, take a slice** — `export_unit` works for the 10 built-in
+   units only (`dagnats`, `goakt`, `whiteboard`, `config-view`, `credits`,
+   `sounds`, `genui`, `review`, `search`, `perf`). It writes a bundle with the
+   files, the exact wiring, the import rewrites and the proof into a scratch
+   directory; their tree is never touched. Core infra (`auth`, `database`,
+   `queue`, `rbac`, `llm`, `ui`, `account`) is **not** exportable standalone —
+   `docs/porting-into-an-existing-app.md` says so explicitly.
+2. **Adopt the whole core** — `advise_stack` with `intent=migrate-app`: freeze
+   the legacy app as a parity oracle, scaffold fresh
+   (`--shape web --recipes none --without <heavy units>`), then build domain
+   slices with `new_feature` on top of the core primitives
+   (`auth.EnsureGuest`/`OnGuestPromote`/GuestSession, `rbac.RegisterPublicWrite`,
+   `ui.FocusShell`, `queue.SSEHub.NotifyDoc`, `llm.NewRegistryFromConfig`).
+   This is a rewrite with a measurement gate, not a port — say so before
+   starting.
 
 `recipe source <id>` reads a slice's code with no receipt and no copy — use it
 when the user wants the pattern, not the files.

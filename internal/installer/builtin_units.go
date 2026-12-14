@@ -311,15 +311,15 @@ var baseBuiltinUnits = []builtinUnit{
 		// upgrade branch reading the default host (nil when gone).
 		extraDrops: []fileDrop{
 			{
-				path:    chiTestFile,
+				path: chiGoFile,
 				substrs: []string{
-					// The room route moved out of the shared route table and
-					// into a dedicated absence test, which asserts that a
-					// disabled engine leaves /room unrouted. That test names
-					// the room package's expectations, so it leaves with the
-					// unit instead of the old table line. It is stripped as a
-					// block below, not dropped line by line.
+					`appgoakt "github.com/calionauta/gogogo/internal/goakt"`,
+					"roomHost := appgoakt.Default()",
 				},
+			},
+			{
+				path:    "internal/server/mount_graph.go",
+				substrs: []string{"attachGraphPresence(h)"},
 			},
 		},
 
@@ -396,6 +396,7 @@ var baseBuiltinUnits = []builtinUnit{
 			{path: "features/dashboard/components/page.templ", substrs: soundsPageLines()},
 			{path: "features/graph/components/page.templ", substrs: soundsPageLines()},
 			{path: "features/room/components/page.templ", substrs: soundsPageLines()},
+			{path: "features/kiosk/components/page.templ", substrs: soundsPageLines()},
 			{path: "features/authviews/login.templ", substrs: soundsDropLines},
 			{path: "features/authviews/signup.templ", substrs: soundsDropLines},
 		},

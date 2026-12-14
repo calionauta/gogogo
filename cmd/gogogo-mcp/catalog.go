@@ -66,24 +66,25 @@ var toolCatalog = []toolDef{
 		name: "scaffold_plan",
 		desc: "Preview scaffolding a checkout (validates name and owner, shows the " +
 			"plan envelope). Changes nothing. `recipes` (none|all|<ids>) names the demo " +
-			"slices the scaffold will drop (default none) — removal is gated on real " +
-			"imports, so a slice the tree still uses stays and says why. Read a slice " +
-			"with recipe_source; copy one with recipe_install. " +
+			"slices to keep (default none; non-kept demos are removed unless surviving code " +
+			"imports them). `without` names comma-separated optional units to trim " +
+			"(dagnats,goakt,whiteboard,config-view,credits,sounds,genui,review,search,perf,offline-sync). " +
+			"Read a slice with recipe_source; copy one with recipe_install. " +
 			"Requires a gogogo checkout at `dir` unless it does not exist yet (then it " +
 			"previews the clone) — on an unrelated project it cannot preview anything, " +
 			"so call advise_stack for guidance instead. `shape` prunes entrypoints " +
 			"(web/api/desktop/gui/mobile); `full` keeps every target.",
-		params: "`name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`",
+		params: "`name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`",
 		effect: "No",
 		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleScaffoldPlan) },
 	},
 	{
 		name: "scaffold_apply",
-		desc: "Scaffold a checkout (drop the demo slices the tree does not import, " +
-			"rename, apply the shape, prove with build). Requires confirm:true. " +
+		desc: "Scaffold a checkout (drop unkept demo slices and `without` units, " +
+			"rename, apply the shape, prove with templ/tidy/build). Requires confirm:true. " +
 			"Mutates the target tree; " +
 			"only for a gogogo checkout or a path to scaffold into.",
-		params: "`name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `confirm: true`",
+		params: "`name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`, `confirm: true`",
 		effect: "Yes (`confirm:true`)",
 		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleScaffoldApply) },
 	},
@@ -269,7 +270,7 @@ var toolCatalog = []toolDef{
 			"Empty need returns the full map; no preset matched means decide from the " +
 			"capabilities table or retry with broader terms. Business-language fit per " +
 			"unit: https://calionauta.github.io/gogogo/docs/use-cases/. Start here when " +
-			"deciding. Pass `intent` (update|port|new-feature|scaffold) to get " +
+			"deciding. Pass `intent` (update|migrate-app|port|new-feature|scaffold) to get " +
 			"the ordered commands for that goal; omitted = inferred from `need`, and the " +
 			"answer says which it used. Pass `dir` so the answer can say whether that " +
 			"path is a gogogo checkout: a tree that is NOT one gets its own scope with " +

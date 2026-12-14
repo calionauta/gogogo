@@ -45,6 +45,11 @@ func TestAppDockMenuIsTheAccordionToggle(t *testing.T) {
 // denies /chat, so the third destination is Notes (viewer-allowed), not Chat.
 // Plain users and admins keep Todo/Board/Chat.
 func TestAppDockViewerSwapsChatForNotes(t *testing.T) {
+	for _, id := range []string{"todo", "whiteboard", "notes", "chat"} {
+		if _, ok := ByID(id); !ok {
+			t.Skipf("demo module %s trimmed from this build", id)
+		}
+	}
 	render := func(role string) string {
 		t.Helper()
 		var buf bytes.Buffer

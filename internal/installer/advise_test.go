@@ -428,3 +428,14 @@ func presetNames(ps []advisePreset) []string {
 	}
 	return out
 }
+
+func TestAdvisePublicRoomsPresetAndExportBoundary(t *testing.T) {
+	doc := buildAdvise("anonymous guest voting workshop retrospective rooms")
+	if len(doc.Presets) == 0 || doc.Presets[0].Name != "public-rooms" {
+		t.Fatalf("expected public-rooms first preset, got %v", presetNames(doc.Presets))
+	}
+	steps := portRoute()
+	if len(steps) == 0 || !strings.Contains(steps[0].Why, "migrate-app") || !strings.Contains(steps[0].Why, "10 built-in units") {
+		t.Errorf("portRoute missing export boundary + migrate-app pointer: %+v", steps)
+	}
+}

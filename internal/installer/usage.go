@@ -48,7 +48,7 @@ const recipeSourceHelp = `Read a recipe's code without installing it (no receipt
 // agent path, and how a shape narrows what the tree ships.
 func printScaffoldUsage(w io.Writer) {
 	fmt.Fprintln(w, `
-  Interactive (humans: name, owner, shape, then which demo slices to drop):
+  Interactive (humans: name, owner, shape, then which demo slices to keep):
 
     go run github.com/calionauta/gogogo/cmd/gogogo@latest --run
 
@@ -65,12 +65,18 @@ func printScaffoldUsage(w io.Writer) {
   `+shapeHelp+`
 
   Demo slices. A fresh product does not need the demos, so they are dropped by
-  default ('--recipes none'). Removal is gated on real imports: a slice your
-  tree still uses stays, with the importer named.
+  default ('--recipes none'). Pass comma-separated ids to keep only those demos
+  or 'all' to keep all seven. Removal is gated on surviving imports:
 
     go run ./cmd/gogogo --name my-app --no-tui --yes --recipes none
     go run ./cmd/gogogo --name my-app --no-tui --yes --recipes kiosk,room
     go run ./cmd/gogogo --name my-app --no-tui --yes --recipes all
+
+  Optional unit trims ('--without'): drop built-in servants/features or
+  'offline-sync' in the same scaffold pass (wired edits + go.mod tidy):
+
+    go run ./cmd/gogogo --name my-app --shape web --recipes none \
+      --without dagnats,credits,sounds,search,perf,offline-sync --no-tui --yes
 
   `+recipeSourceHelp)
 }
@@ -142,7 +148,7 @@ func PrintUsage(w io.Writer, fs *flag.FlagSet) {
   Strategy: empty --need returns the full map (presets + every
   capability); a need that matches nothing prints the preset names to
   retry with — or decide straight from the capabilities table. --intent
-  (update|port|new-feature|scaffold) prints the ordered commands
+  (update|migrate-app|port|new-feature|scaffold) prints the ordered commands
   for that goal; omitted, it is inferred from --need and the answer says
   which. A --dir that is not a gogogo checkout answers with the copy
   surface and the export route instead of "cannot".

@@ -42,15 +42,18 @@ type scaffoldPlan struct {
 	Keep   []keptUnit `json:"keepUnits"`
 	// Shape is the product shape the scaffold will apply, and ShapeRemove the
 	// entrypoints it prunes. `full` means "every target" — a plain clone.
-	Shape       string   `json:"shape"`
-	ShapeRemove []string `json:"shapeRemoves,omitempty"`
-	DryRun      bool     `json:"dryRun"`
+	Shape        string   `json:"shape"`
+	ShapeRemove  []string `json:"shapeRemoves,omitempty"`
+	ShapeOrphans []string `json:"shapeOrphans,omitempty"`
+	DryRun       bool     `json:"dryRun"`
 	// Recipes is the selector the operator gave (none|all|<ids>).
 	Recipes string `json:"recipes"`
 	// DropRecipes leave the tree before the proof build; KeepRecipes stay, and
 	// a keep with a Why is a slice the scaffold could not remove safely.
 	DropRecipes []string    `json:"dropRecipes,omitempty"`
 	KeepRecipes []recipePin `json:"keepRecipes,omitempty"`
+	// Without lists non-recipe units trimmed at scaffold time (--without).
+	Without []string `json:"without,omitempty"`
 }
 
 func buildPlan(name, owner, dir, shapeName string, dryRun bool) scaffoldPlan {
@@ -85,11 +88,22 @@ func buildPlan(name, owner, dir, shapeName string, dryRun bool) scaffoldPlan {
 			Summary: capability.Summary,
 		})
 	}
+	if orphans := shapeOrphanDirs(dir, p.Shape); len(orphans) > 0 {
+		p.ShapeOrphans = orphans
+		for _, o := range orphans {
+			if o == "features/app" {
+				p.withoutUnitIDs([]string{"app"})
+			}
+			if o == "internal/desktopboot" {
+				p.withoutUnitIDs([]string{"desktopboot"})
+			}
+		}
+	}
 	return p
 }
 
 // The selector's two shorthands: drop every demo slice, or keep them all. Any
-// other value is a comma-separated list of demo ids to drop.
+// other value is a comma-separated list of demo ids to keep.
 const (
 	recipesNone = "none"
 	recipesAll  = "all"
@@ -123,9 +137,14 @@ func printPlanText(w io.Writer, p scaffoldPlan) {
 	fmt.Fprintf(w, "  dir:            %s\n", p.Dir)
 	fmt.Fprintf(w, "  capabilities:   %s\n", kindLists(p.Keep))
 	if p.Shape != "" && p.Shape != string(shapekit.Full) {
-		fmt.Fprintf(w, "  shape:          %s (drops %s)\n", p.Shape, strings.Join(p.ShapeRemove, ", "))
+		drops := append([]string(nil), p.ShapeRemove...)
+		drops = append(drops, p.ShapeOrphans...)
+		fmt.Fprintf(w, "  shape:          %s (drops %s)\n", p.Shape, strings.Join(drops, ", "))
 	}
 	fmt.Fprintf(w, "  recipes:        %s\n", p.Recipes)
+	if len(p.Without) > 0 {
+		fmt.Fprintf(w, "  without:        %s\n", strings.Join(p.Without, ", "))
+	}
 	if len(p.DropRecipes) > 0 {
 		fmt.Fprintf(w, "  drop recipes:   %s (read any of them in the template with `recipe source <id>`)\n",
 			strings.Join(p.DropRecipes, ", "))
@@ -181,10 +200,10 @@ func printEnvelopeJSON(w io.Writer, e envelope) error {
 	return enc.Encode(e)
 }
 
-// applyRecipeSelection resolves the selector against the tree on disk. The
-// default is best-effort: a demo slice something still imports stays, with the
-// importer named. An explicit request is a promise, so the same condition is an
-// error — a tree that does not build is not a product.
+// applyRecipeSelection resolves the selector against the tree on disk.
+// `none` drops all demo slices (best-effort when something kept still imports
+// one), `all` keeps every demo slice, and `<ids>` keeps ONLY the listed demo
+// slices and drops the rest (again gating each removal on surviving imports).
 func applyRecipeSelection(p *scaffoldPlan, opt options) error {
 	selector := strings.TrimSpace(opt.recipes)
 	if selector == "" {
@@ -197,19 +216,18 @@ func applyRecipeSelection(p *scaffoldPlan, opt options) error {
 		}
 		return nil
 	}
-	explicit := selector != recipesNone
-	want := map[string]bool{}
-	if explicit {
+	keepSet := map[string]bool{}
+	if selector != recipesNone {
 		for _, id := range splitIDs(selector) {
 			if !slices.Contains(demoSlices, id) {
 				return fmt.Errorf("unknown demo slice %q (removable: %s; everything else is a platform "+
 					"surface the shell calls)", id, strings.Join(demoSlices, ", "))
 			}
-			want[id] = true
+			keepSet[id] = true
 		}
 	}
 	for _, id := range demoSlices {
-		if explicit && !want[id] {
+		if keepSet[id] {
 			p.KeepRecipes = append(p.KeepRecipes, recipePin{ID: id})
 			continue
 		}
@@ -221,9 +239,6 @@ func applyRecipeSelection(p *scaffoldPlan, opt options) error {
 			why := "still imported by " + strings.Join(firstN(users, 3), ", ")
 			if len(users) > 3 {
 				why += fmt.Sprintf(" (+%d more)", len(users)-3)
-			}
-			if explicit {
-				return fmt.Errorf("cannot remove %s: %s", id, why)
 			}
 			p.KeepRecipes = append(p.KeepRecipes, recipePin{ID: id, Why: why})
 			continue
@@ -246,11 +261,25 @@ func applyRecipeSelection(p *scaffoldPlan, opt options) error {
 // how a template silently guts itself. Dropping a servant is a decision, and it
 // stays one: it needs an explicit request.
 func (p *scaffoldPlan) withoutDroppedUnits() {
-	if len(p.DropRecipes) == 0 || len(p.Keep) == 0 {
+	if len(p.DropRecipes) == 0 {
 		return
 	}
-	dropped := make(map[string]bool, len(p.DropRecipes))
-	for _, id := range p.DropRecipes {
+	var ids []string
+	for _, r := range p.DropRecipes {
+		ids = append(ids, r)
+		if u, ok := builtinUnitForCap(r); ok {
+			ids = append(ids, u.caps()...)
+		}
+	}
+	p.withoutUnitIDs(ids)
+}
+
+func (p *scaffoldPlan) withoutUnitIDs(ids []string) {
+	if len(ids) == 0 || len(p.Keep) == 0 {
+		return
+	}
+	dropped := make(map[string]bool, len(ids))
+	for _, id := range ids {
 		dropped[id] = true
 	}
 	kept := p.Keep[:0]
@@ -281,13 +310,20 @@ func sliceImporters(root, id string, skipPrefixes []string) ([]string, error) {
 	if mod == "" {
 		return nil, nil
 	}
-	target := mod + "/features/" + id
-	own := filepath.Join(root, "features", id) + string(filepath.Separator)
+	return targetImporters(root, mod+"/features/"+id, "features/"+id, skipPrefixes, nil)
+}
+
+func targetImporters(root, targetPkg, ownRelDir string, skipPrefixes, skipFiles []string) ([]string, error) {
+	own := filepath.Join(root, filepath.FromSlash(ownRelDir)) + string(filepath.Separator)
 	tree, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tree.Close() }()
+	skipFileSet := make(map[string]bool, len(skipFiles))
+	for _, sf := range skipFiles {
+		skipFileSet[filepath.ToSlash(filepath.Clean(sf))] = true
+	}
 	var users []string
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -302,11 +338,11 @@ func sliceImporters(root, id string, skipPrefixes []string) ([]string, error) {
 		if hasAnyPrefix(path, root, skipPrefixes) {
 			return nil
 		}
-		rel, hit, ferr := fileImportsSlice(tree, root, path, own, target)
+		rel, hit, ferr := fileImportsSlice(tree, root, path, own, targetPkg)
 		if ferr != nil {
 			return ferr
 		}
-		if hit {
+		if hit && !skipFileSet[rel] {
 			users = append(users, rel)
 		}
 		return nil

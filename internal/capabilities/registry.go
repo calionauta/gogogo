@@ -172,6 +172,7 @@ var baseUnits = []Capability{
 			// which import nothing from the engine, so it needs no entry.
 			"internal/nats/single_nats_test.go",
 			"cmd/web/dagnats.go",
+			"cmd/web/notify.go",
 			// The boot/mount helpers split out of the composition root; they
 			// import features/onboarding, which leaves with Dirs above.
 			"internal/server/onboarding.go",
@@ -180,6 +181,7 @@ var baseUnits = []Capability{
 			// engine owns, so they go with it or the tree fails vet after removal.
 			"cmd/web/dagnats_reminder_test.go",
 			"cmd/web/start_nats_test.go",
+			"cmd/web/notify_feed_integration_test.go",
 			"cmd/web/notify_integration_test.go",
 		},
 		Warns: []string{

@@ -28,9 +28,11 @@ type options struct {
 	// which read-only paths (--check-update) must not mistake for a target.
 	dirGiven bool
 	format   string
-	// recipes selects which demo slices the scaffold drops: "none" (the
-	// default), "all", or a comma list of ids to drop.
+	// recipes selects which demo slices the scaffold keeps: "none" (the
+	// default, drops all), "all", or a comma list of ids to keep.
 	recipes string
+	// without selects non-recipe units (plus offline-sync) to remove from the scaffold.
+	without string
 	// locales is the language set the product ships. Empty means "keep the
 	// record the template already carries" (or write nothing when there is
 	// none): the scaffold never invents a language decision.
@@ -126,6 +128,9 @@ func RunTo(ctx context.Context, args []string, stdin io.Reader, stdout, stderr i
 	if serr := applyRecipeSelection(&plan, opt); serr != nil {
 		return serr
 	}
+	if werr := applyWithoutSelection(&plan, opt); werr != nil {
+		return werr
+	}
 	if opt.format == planFormatJSON {
 		if opt.dryRun {
 			return printPlanJSON(stdout, plan)
@@ -190,7 +195,9 @@ func loadOptions(args []string, stdin io.Reader, stdout io.Writer) (options, err
 	fs.StringVar(&opt.locales, "locales", "",
 		"languages to ship, comma-separated (e.g. en,pt-BR); records locales.yml and seeds every new catalog")
 	fs.StringVar(&opt.recipes, "recipes", recipesNone,
-		"demo slices to drop: none|all|<ids> (default none; read one with: recipe source <id>)")
+		"demo slices to keep: none|all|<ids> (default none; read one with: recipe source <id>)")
+	fs.StringVar(&opt.without, "without", "",
+		"optional units to trim at scaffold time, comma-separated (default none; read with: advise)")
 	fs.StringVar(&opt.shape, "shape", string(shapekit.Full),
 		"product shape: full|web|api|desktop|gui|mobile (which entrypoints the tree ships)")
 	fs.Usage = func() { PrintUsage(stdout, fs) }
@@ -341,6 +348,9 @@ func runApply(ctx context.Context, opt options, plan scaffoldPlan, stdin io.Read
 	// build, so it runs on the tree that will be edited.
 	if serr := applyRecipeSelection(&plan, opt); serr != nil {
 		return serr
+	}
+	if werr := applyWithoutSelection(&plan, opt); werr != nil {
+		return werr
 	}
 	if !opt.yes && !confirm(stdout, stdin, 0) {
 		fmt.Fprintln(stdout, "gogogo: aborted — nothing changed (re-run with --yes to skip this prompt)")

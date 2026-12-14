@@ -170,3 +170,26 @@ func TestDeclaredDropLinesExist(t *testing.T) {
 		}
 	}
 }
+
+// TestDeclaredReplacesExist proves every fileReplace declaration still matches
+// a real line and substring in the target file.
+func TestDeclaredReplacesExist(t *testing.T) {
+	root := repoRoot(t)
+	for _, u := range builtinUnits {
+		for _, r := range u.replaces {
+			body, ok := readRepoFile(root, r.path)
+			if !ok {
+				t.Errorf("unit %s replaces in %s, which does not exist", u.id, r.path)
+				continue
+			}
+			if !strings.Contains(body, r.matchSubstr) {
+				t.Errorf("unit %s: replace matchSubstr missing from %s:\n  want substring: %q",
+					u.id, r.path, r.matchSubstr)
+			}
+			if !strings.Contains(body, r.old) {
+				t.Errorf("unit %s: replace old missing from %s:\n  want substring: %q",
+					u.id, r.path, r.old)
+			}
+		}
+	}
+}

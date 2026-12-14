@@ -17,7 +17,10 @@ func TestDetectIntent(t *testing.T) {
 	}{
 		{"keep this project up to date", intentUpdate},
 		{"update my gogogo base", intentUpdate},
+		{"migrate my gogogo base", intentUpdate},
 		{"we are behind upstream", intentUpdate},
+		{"migrate from a Node.js Express app", intentMigrateApp},
+		{"rewrite from legacy PHP into Go", intentMigrateApp},
 		{"my existing app needs a cms", intentPort},
 		{"retrofit whiteboard into our codebase already", intentPort},
 		{"bring the whiteboard into our existing app", intentPort},
@@ -148,6 +151,24 @@ func TestRenderForeignTreePrintsTheCopySurface(t *testing.T) {
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("foreign-tree output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestAdviseMigrateAppRoute(t *testing.T) {
+	foreign := t.TempDir()
+	writeFile(t, foreign+"/go.mod", "module example.com/x\n\ngo 1.22\n")
+	out, err := Advise("migrate from Node workshop app with anonymous guests", planFormatText, foreign, "")
+	if err != nil {
+		t.Fatalf("Advise: %v", err)
+	}
+	for _, want := range []string{
+		"next (intent: migrate-app, detected)",
+		"--shape web --recipes none --without",
+		"public-rooms",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("migrate-app output missing %q:\n%s", want, out)
 		}
 	}
 }

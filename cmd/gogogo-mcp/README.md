@@ -33,8 +33,8 @@ Claude Code (`~/.claude.json`) / Cursor (`~/.cursor/mcp.json`) / BB:
 | `build_prerequisites` | `platform?` | No |
 | `sync_prerequisites` | — | No |
 | `version_status` | `dir?`, `format?` | No |
-| `scaffold_plan` | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?` | No |
-| `scaffold_apply` | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `confirm: true` | Yes (`confirm:true`) |
+| `scaffold_plan` | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?` | No |
+| `scaffold_apply` | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`, `confirm: true` | Yes (`confirm:true`) |
 | `migrate_plan` | `from?`, `to?`, `dir?`, `changelog?`, `files?`, `format?` | No |
 | `export_unit` | `unit`, `dir`, `to`, `module?`, `format?` | Only writes `to` |
 | `new_feature` | `name`, `dir`, `confirm: true`, `dryRun?` | Yes (`confirm:true`) |

@@ -17,8 +17,8 @@ const (
 	controlsTestFile   = "features/authviews/controls_test.go"
 	assetTestFile      = "features/todo/components/asset_fingerprint_test.go"
 	registryPerfFile   = "internal/capabilities/registry_perf.go"
-	menuCallFour       = ", false, false)"
-	menuCallThree      = ", false)"
+	menuCallSeven      = ", false, false, false)"
+	menuCallSix        = ", false, false)"
 )
 
 var perfBuiltinUnit = []builtinUnit{
@@ -120,53 +120,40 @@ var perfBuiltinUnit = []builtinUnit{
 		},
 		replaces: []fileReplace{
 			{
-				path:        serverOperatorFile,
-				matchSubstr: "perfPageMiddleware(cfg)(",
-				old: "\treturn perfPageMiddleware(cfg)(operatorPageMiddleware(cfg, a, engine)" +
-					"(inboxBadgeMiddleware(a, q)(next)))",
-				newStr: "\treturn operatorPageMiddleware(cfg, a, engine)(inboxBadgeMiddleware(a, q)(next))",
-			},
-			{
 				path:        shellTemplFile,
-				matchSubstr: ", Perf(ctx))",
-				old:         ", Perf(ctx))",
-				newStr:      ")",
+				matchSubstr: ", Perf(ctx), Notify(ctx))",
+				old:         ", Perf(ctx)",
+				newStr:      "",
 			},
 			{
 				path:        controlsTemplFile,
-				matchSubstr: "operator, perf bool",
-				old:         "operator, perf bool",
-				newStr:      "operator bool",
+				matchSubstr: "operator, perf, notify bool",
+				old:         "operator, perf, notify bool",
+				newStr:      "operator, notify bool",
 			},
 			{
 				path:        controlsTestFile,
-				matchSubstr: `"admin", nil, false, false`,
-				old:         menuCallFour,
-				newStr:      menuCallThree,
+				matchSubstr: menuCallSeven,
+				old:         menuCallSeven,
+				newStr:      menuCallSix,
 			},
 			{
 				path:        controlsTestFile,
-				matchSubstr: `role, nil, false, false`,
-				old:         menuCallFour,
-				newStr:      menuCallThree,
+				matchSubstr: ", operator, false, false)",
+				old:         ", operator, false, false)",
+				newStr:      ", operator, false)",
 			},
 			{
 				path:        controlsTestFile,
-				matchSubstr: `"admin", nil, operator, false`,
-				old:         ", operator, false)",
-				newStr:      ", operator)",
+				matchSubstr: ", operator, false, notify)",
+				old:         ", operator, false, notify)",
+				newStr:      ", operator, notify)",
 			},
 			{
 				path:        assetTestFile,
-				matchSubstr: `"user", nil, false, false`,
-				old:         menuCallFour,
-				newStr:      menuCallThree,
-			},
-			{
-				path:        "internal/capabilities/capabilities_test.go",
-				matchSubstr: `"search", "perf"`,
-				old:         `, "perf"`,
-				newStr:      "",
+				matchSubstr: menuCallSeven,
+				old:         menuCallSeven,
+				newStr:      menuCallSix,
 			},
 		},
 	},
