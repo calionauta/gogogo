@@ -86,6 +86,7 @@ func collectStripDecls() []stripDecl {
 // TestDeclaredStripMarkersExist proves every block marker a unit declares is
 // still in the file that unit names.
 func TestDeclaredStripMarkersExist(t *testing.T) {
+	requireTemplateIdentity(t)
 	root := repoRoot(t)
 	cache := map[string]string{}
 	read := func(rel string) (string, bool) {
@@ -123,6 +124,7 @@ func TestDeclaredStripMarkersExist(t *testing.T) {
 // reports success, the wiring stays, and nothing fails until someone builds the
 // dropped tree and finds a call to a deleted package.
 func TestDeclaredDropLinesExist(t *testing.T) {
+	requireTemplateIdentity(t)
 	root := repoRoot(t)
 	gomod, ok := readRepoFile(root, "go.mod")
 	if !ok {
@@ -167,6 +169,30 @@ func TestDeclaredDropLinesExist(t *testing.T) {
 			t.Errorf("unit %s declares goModDrops for %q, which is not in go.mod.\n"+
 				"  A module that is not there cannot be dropped: fix the declaration, or\n"+
 				"  add %q to staleDeclarations with a reason.", u.id, mod, key)
+		}
+	}
+}
+
+// TestDeclaredReplacesExist proves every fileReplace declaration still matches
+// a real line and substring in the target file.
+func TestDeclaredReplacesExist(t *testing.T) {
+	requireTemplateIdentity(t)
+	root := repoRoot(t)
+	for _, u := range builtinUnits {
+		for _, r := range u.replaces {
+			body, ok := readRepoFile(root, r.path)
+			if !ok {
+				t.Errorf("unit %s replaces in %s, which does not exist", u.id, r.path)
+				continue
+			}
+			if !strings.Contains(body, r.matchSubstr) {
+				t.Errorf("unit %s: replace matchSubstr missing from %s:\n  want substring: %q",
+					u.id, r.path, r.matchSubstr)
+			}
+			if !strings.Contains(body, r.old) {
+				t.Errorf("unit %s: replace old missing from %s:\n  want substring: %q",
+					u.id, r.path, r.old)
+			}
 		}
 	}
 }

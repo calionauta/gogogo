@@ -2,7 +2,9 @@
 package installer
 
 import (
+	"bytes"
 	"fmt"
+	"go/format"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -95,12 +97,47 @@ func renameTree(root, newName, newOwner string) error {
 	if err := repointRenameSymlinks(t, root, oldName, newName); err != nil {
 		return err
 	}
+	// The rename changes string widths: a map or struct literal written to line
+	// up under `gogogo` no longer lines up under a longer name, and the tree
+	// ships gofumpt-dirty (the lint gate reads it). Format what the pass wrote.
+	if err := gofmtRenamedFiles(t, root, files); err != nil {
+		return err
+	}
 	// The receipts record a hash per copied file. Every rewrite above changed
 	// those bytes, so a tree that skipped this step ships receipts whose hashes
 	// no longer describe anything — and then `recipe install` copies wrong,
 	// `--recipes` prunes wrong and `recipe test` derives the wrong scope. The
 	// template's own receipts had rotted this way in 82 of 276 files.
 	return rehashReceipts(root)
+}
+
+// gofmtRenamedFiles re-formats the Go files the rename rewrote. A file that no
+// longer parses is left alone: go vet is the right gate to name that, not a
+// formatter that quietly drops the error.
+func gofmtRenamedFiles(t *treeFS, root string, files []string) error {
+	for _, p := range files {
+		if !strings.HasSuffix(p, ".go") {
+			continue
+		}
+		// collectRenameFiles walks with an absolute root, so p is absolute; a
+		// relative p still resolves under root.
+		abs := p
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(root, filepath.FromSlash(p))
+		}
+		raw, err := t.ReadFile(abs)
+		if err != nil {
+			continue
+		}
+		out, ferr := format.Source(raw)
+		if ferr != nil || bytes.Equal(out, raw) {
+			continue
+		}
+		if err := t.WriteFile(abs, out, sourceFileMode); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // rehashReceipts rewrites the recorded hashes of the files that still exist.
@@ -136,138 +173,6 @@ func rehashReceipts(root string) error {
 		}
 	}
 	return nil
-}
-
-// moveRenamePaths moves every path whose NAME carries the template name:
-// cmd/gogogo, cmd/gogogo-mcp and skills/gogogo-coding-standards. Only the
-// shallowest such prefix moves, so a directory moves once instead of each file
-// inside it and nothing is moved into itself.
-func moveRenamePaths(t *treeFS, root, oldName, newName string) error {
-	moves, err := renamePathMoves(root, oldName, newName)
-	if err != nil {
-		return err
-	}
-	for _, m := range moves {
-		oldAbs := filepath.Join(root, filepath.FromSlash(m[0]))
-		newAbs := filepath.Join(root, filepath.FromSlash(m[1]))
-		if err := t.Rename(oldAbs, newAbs); err != nil {
-			return fmt.Errorf("move %s to %s: %w", m[0], m[1], err)
-		}
-	}
-	return nil
-}
-
-func renamePathMoves(root, oldName, newName string) ([][2]string, error) {
-	prefixes := map[string]struct{}{}
-	if err := walkRenameTree(root, func(rel string, _ os.FileInfo) error {
-		parts := strings.Split(rel, "/")
-		for i, part := range parts {
-			// A name-bearing path moves with the project. The consumer MCP is
-			// the exception: its directory is a PLACEHOLDER (`product-mcp`), and
-			// it must become the product's own name — two products on one PATH
-			// cannot both install `product-mcp`.
-			// The consumer CLI takes the bare name, the MCP keeps the suffix.
-			// `product-cli` is checked before the MCP placeholder because the
-			// two share the `product` prefix and a later pass would see
-			// `product-cli` as a name-bearing path once it had been rewritten.
-			if part == shapekit.CmdProductCLIBase {
-				prefixes[strings.Join(parts[:i+1], "/")] = struct{}{}
-				break
-			}
-			if part == shapekit.CmdProductMCPBase {
-				prefixes[strings.Join(parts[:i+1], "/")] = struct{}{}
-				break
-			}
-			if strings.Contains(part, oldName) {
-				prefixes[strings.Join(parts[:i+1], "/")] = struct{}{}
-				break
-			}
-		}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-
-	ordered := make([]string, 0, len(prefixes))
-	for prefix := range prefixes {
-		ordered = append(ordered, prefix)
-	}
-	slices.Sort(ordered)
-
-	moves := make([][2]string, 0, len(ordered))
-	for _, old := range ordered {
-		nested := false
-		for _, other := range ordered {
-			if other != old && strings.HasPrefix(old, other+"/") {
-				nested = true
-				break
-			}
-		}
-		if nested {
-			continue
-		}
-		moves = append(moves, [2]string{old, renameTargetPath(old, oldName, newName)})
-	}
-	return moves, nil
-}
-
-// renameTargetPath is the new path for one move. A name-bearing path swaps the
-// project name; the consumer MCP's placeholder segment becomes the product's
-// name instead, because `product-mcp` contains nothing to substitute.
-func renameTargetPath(old, oldName, newName string) string {
-	if strings.HasSuffix(old, "/"+shapekit.CmdProductMCPBase) ||
-		old == shapekit.CmdProductMCPBase {
-		return strings.TrimSuffix(old, shapekit.CmdProductMCPBase) + newName + "-mcp"
-	}
-	// The consumer CLI takes the BARE name: `cmd/product-cli` -> `cmd/<product>`.
-	// That is the slot the removed builder leaves, so this move fails loudly if
-	// removeEvolutionPair did not run first — which is the correct order
-	// dependency, not a coincidence.
-	if strings.HasSuffix(old, "/"+shapekit.CmdProductCLIBase) ||
-		old == shapekit.CmdProductCLIBase {
-		return strings.TrimSuffix(old, shapekit.CmdProductCLIBase) + newName
-	}
-	return strings.ReplaceAll(old, oldName, newName)
-}
-
-// repointRenameSymlinks rewrites a symlink's TARGET, which no content pass can
-// see: `.agents/skills/<name>` is a tracked entry whose "content" is the target
-// string. Moving the skill directory without this leaves the registration
-// dangling and the skill silently invisible to an agent host.
-func repointRenameSymlinks(t *treeFS, root, oldName, newName string) error {
-	return walkRenameTree(root, func(rel string, info os.FileInfo) error {
-		if info.Mode()&os.ModeSymlink == 0 {
-			return nil
-		}
-		abs := filepath.Join(root, filepath.FromSlash(rel))
-		target, err := t.Readlink(abs)
-		if err != nil {
-			return fmt.Errorf("read link %s: %w", rel, err)
-		}
-		fixed := strings.ReplaceAll(target, oldName, newName)
-		if fixed == target {
-			return nil
-		}
-		if err := t.Symlink(fixed, abs); err != nil {
-			return fmt.Errorf("repoint %s: %w", rel, err)
-		}
-		return nil
-	})
-}
-
-// walkRenameTree visits every entry under root - files, directories and
-// symlinks - skipping .git. Slash-separated relative paths keep the comparison
-// with the rename rules (written for git) the same on every platform. Walk does
-// not follow symlinks, so a link is reported as a link, never as its target.
-// isVendoredSkill reports whether a slash-separated repo-relative path names
-// a vendored upstream skill (skills/daisyui/, skills/stelow-workflow-
-// coding-standards/). Both are byte-identical pins (UPSTREAM_SHA) refreshed
-// by script: only skills/gogogo-coding-standards carries the project name,
-// so only it moves or rewrites on a rename.
-func isVendoredSkill(rel string) bool {
-	return rel == "skills/daisyui" ||
-		strings.HasPrefix(rel, "skills/daisyui/") ||
-		strings.HasPrefix(rel, "skills/stelow-workflow-coding-standards")
 }
 
 func walkRenameTree(root string, fn func(rel string, info os.FileInfo) error) error {
@@ -400,7 +305,6 @@ func rewriteRenameFile(
 	// builder (`cmd/gogogo` -> `cmd/<product>`) frees, which is why
 	// removeEvolutionPair must run first.
 	text = strings.ReplaceAll(text, shapekit.CmdProductCLIBase, newName)
-	text = strings.ReplaceAll(text, oldName, newName)
 	// TOOL names carry the same placeholder: `product_describe` and
 	// `product_invoke` are what an MCP client sees in its tool list. Left
 	// alone, two products an agent connects to would advertise identically
@@ -410,8 +314,25 @@ func rewriteRenameFile(
 	// name — no `-mcp` suffix — so it is rewritten from the placeholder and
 	// not from whatever the CmdProductMCP pass produced above.
 	text = strings.ReplaceAll(text, `Name:    "product"`, `Name:    "`+newName+`"`)
+	// The bare-name pass below runs LAST, so a newName that ENDS in oldName
+	// (`gogogo` -> `bussola-coletiva-gogogo`) would have its own suffix
+	// rewritten a second time — the module path and every reference written
+	// above would come out doubled. Mask the finished newName, run the pass,
+	// restore it. For a newName that does not contain oldName this is a no-op.
+	finished := map[string]string{}
+	if strings.Contains(newName, oldName) {
+		const token = "\x00NEWNAME\x00"
+		if strings.Contains(text, newName) {
+			finished[token] = newName
+			text = strings.ReplaceAll(text, newName, token)
+		}
+	}
+	text = replaceBareName(text, oldName, newName)
 	for token, repo := range placeholders {
 		text = strings.ReplaceAll(text, token, repo)
+	}
+	for token, name := range finished {
+		text = strings.ReplaceAll(text, token, name)
 	}
 	if text != orig {
 		if err := t.WriteFile(path, []byte(text), scaffoldFileMode); err != nil {
@@ -419,6 +340,39 @@ func rewriteRenameFile(
 		}
 	}
 	return nil
+}
+
+// replaceBareName rewrites the template's bare name everywhere the pass used
+// to, except inside a longer identifier: there a hyphenated newName
+// (`bussola-coletiva-gogogo`) is a syntax error — the module-root package
+// (`gogogofullstacktemplate`) and the JS globals (`__gogogoClientID`) take the
+// name with its hyphens removed instead. For a newName with no hyphen the two
+// forms are identical.
+func replaceBareName(text, oldName, newName string) string {
+	ident := strings.ReplaceAll(newName, "-", "")
+	var b strings.Builder
+	for i := 0; i < len(text); {
+		j := strings.Index(text[i:], oldName)
+		if j < 0 {
+			b.WriteString(text[i:])
+			break
+		}
+		j += i
+		b.WriteString(text[i:j])
+		end := j + len(oldName)
+		if (j > 0 && isIdentByte(text[j-1])) || (end < len(text) && isIdentByte(text[end])) {
+			b.WriteString(ident)
+		} else {
+			b.WriteString(newName)
+		}
+		i = end
+	}
+	return b.String()
+}
+
+// isIdentByte reports whether b continues a Go/JS identifier.
+func isIdentByte(b byte) bool {
+	return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 }
 
 // ownerConstantRE matches the tool's owner constant declaration, whatever the

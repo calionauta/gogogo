@@ -398,9 +398,11 @@ func (h *Host) Roster(ctx context.Context, id string) (Roster, error) {
 	return out, nil
 }
 
-// Acquire attempts the presenter lock (Ask: the caller needs the verdict).
-func (h *Host) Acquire(ctx context.Context, id, name string) (AcquireResult, error) {
-	raw, err := h.askRoom(ctx, id, RoomAcquire{Name: name})
+// Acquire attempts the presenter lock for name on clientID (Ask: the caller
+// needs the verdict). Carrying clientID refreshes that tab's connection instead
+// of recording a synthetic per-name entry.
+func (h *Host) Acquire(ctx context.Context, id, name, clientID string) (AcquireResult, error) {
+	raw, err := h.askRoom(ctx, id, RoomAcquire{Name: name, ClientID: clientID})
 	if err != nil {
 		return AcquireResult{}, fmt.Errorf("goakt: acquire %q: %w", id, err)
 	}

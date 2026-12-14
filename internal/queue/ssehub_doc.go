@@ -3,16 +3,42 @@ package queue
 
 // SetDoc records which collaborative doc clientID is watching (the
 // streamTag ServeStream registered with). Doc-scoped fan-out
-// (BroadcastToDoc/BroadcastExceptToDoc) delivers only to clients whose
-// recorded doc matches. Overwrites on reconnect, so a clientID that
-// moves between docs never keeps the old one.
+// (BroadcastToDoc/BroadcastExceptToDoc/NotifyDoc) delivers only to clients whose
+// recorded doc matches, maintaining the secondary byDoc index for O(subscribers)
+// delivery. Overwrites cleanly when a client moves between docs.
 func (h *SSEHub) SetDoc(clientID, docID string) {
 	if clientID == "" || docID == "" {
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if prev, ok := h.docOf[clientID]; ok && prev == docID {
+		return
+	}
+	h.detachDocLocked(clientID)
 	h.docOf[clientID] = docID
+	members := h.byDoc[docID]
+	if members == nil {
+		members = make(map[string]struct{})
+		h.byDoc[docID] = members
+	}
+	members[clientID] = struct{}{}
+}
+
+func (h *SSEHub) detachDocLocked(clientID string) {
+	oldDoc, ok := h.docOf[clientID]
+	if !ok {
+		return
+	}
+	delete(h.docOf, clientID)
+	members := h.byDoc[oldDoc]
+	if members == nil {
+		return
+	}
+	delete(members, clientID)
+	if len(members) == 0 {
+		delete(h.byDoc, oldDoc)
+	}
 }
 
 // BroadcastToDoc sends data to all currently connected clients watching
@@ -41,4 +67,14 @@ func (h *SSEHub) BroadcastExceptToDoc(data []byte, docID, excludeClientID string
 		return
 	}
 	h.deliverDocLocal(docID, excludeClientID, data)
+}
+
+// NotifyDoc wakes subscribers watching docID with a lightweight refresh marker.
+// Useful when each subscriber's stream must re-render HTML with its own
+// per-viewer permissions or locale rather than broadcasting shared markup.
+func (h *SSEHub) NotifyDoc(docID string) {
+	if docID == "" {
+		return
+	}
+	h.BroadcastToDoc([]byte("refresh"), docID)
 }

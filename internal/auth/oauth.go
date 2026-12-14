@@ -192,6 +192,7 @@ func parseGitHubSubject(body []byte) (string, error) {
 type oauthState struct {
 	provider string
 	verifier string
+	next     string
 	expires  time.Time
 }
 
@@ -237,7 +238,7 @@ const oauthStateMax = 4096
 const oauthBindCookie = "gogogo_oauth_bind"
 
 // newOAuthState mints an unguessable handshake id and remembers it.
-func (a *Auth) newOAuthState(provider string) (state, verifier string, err error) {
+func (a *Auth) newOAuthState(provider, next string) (state, verifier string, err error) {
 	raw := make([]byte, oauthStateLen)
 	if _, err := rand.Read(raw); err != nil {
 		return "", "", fmt.Errorf("auth: oauth state entropy: %w", err)
@@ -258,22 +259,27 @@ func (a *Auth) newOAuthState(provider string) (state, verifier string, err error
 	if len(a.states) >= oauthStateMax {
 		return "", "", errors.New("auth: oauth state capacity")
 	}
-	a.states[state] = oauthState{provider: provider, verifier: verifier, expires: now.Add(oauthStateTTL)}
+	a.states[state] = oauthState{
+		provider: provider,
+		verifier: verifier,
+		next:     SanitizeNext(next),
+		expires:  now.Add(oauthStateTTL),
+	}
 	return state, verifier, nil
 }
 
 // takeOAuthState consumes a handshake id (single-use, like magic tokens),
-// returning its PKCE verifier for the code exchange.
-func (a *Auth) takeOAuthState(state, provider string) (string, bool) {
+// returning its PKCE verifier and safe post-login redirect path.
+func (a *Auth) takeOAuthState(state, provider string) (verifier, next string, ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st, ok := a.states[state]
 	if !ok || st.provider != provider || time.Now().After(st.expires) {
 		delete(a.states, state)
-		return "", false
+		return "", "", false
 	}
 	delete(a.states, state)
-	return st.verifier, true
+	return st.verifier, SanitizeNext(st.next), true
 }
 
 // OAuthStart redirects to the provider. Unknown providers 404 (not 500:
@@ -288,7 +294,7 @@ func (a *Auth) OAuthStart(w http.ResponseWriter, r *http.Request, provider strin
 		http.Error(w, "too many attempts", http.StatusTooManyRequests)
 		return
 	}
-	state, verifier, err := a.newOAuthState(provider)
+	state, verifier, err := a.newOAuthState(provider, r.URL.Query().Get("next"))
 	if err != nil {
 		http.Error(w, "login failed", http.StatusInternalServerError)
 		return
@@ -329,7 +335,7 @@ func (a *Auth) OAuthCallback(w http.ResponseWriter, r *http.Request, provider st
 		Name: oauthBindCookie, Value: "", Path: "/api/auth/oauth", MaxAge: -1,
 		HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode,
 	})
-	verifier, ok := a.takeOAuthState(state, provider)
+	verifier, next, ok := a.takeOAuthState(state, provider)
 	if !ok {
 		http.Error(w, "invalid login state", http.StatusBadRequest)
 		return
@@ -359,8 +365,10 @@ func (a *Auth) OAuthCallback(w http.ResponseWriter, r *http.Request, provider st
 		return
 	}
 	a.secEvent(r.Context(), evLoginSucceeded, user.ID)
+	a.PromoteGuest(r.Context(), w, r, user.ID)
 	http.SetCookie(w, a.sessionCookie(token))
-	http.Redirect(w, r, "/todo", http.StatusSeeOther)
+	// #nosec G710 — SanitizeNext guarantees a safe relative same-origin path.
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 // fetchOAuthIdentity resolves the verified email and the stable subject,

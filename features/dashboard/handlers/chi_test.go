@@ -215,6 +215,7 @@ func TestDashboardRendersSummaryAndCards(t *testing.T) {
 // declaredOutcomes and the card loses its "1/2 · 50%"; drop the owner binding
 // and the ratio goes to 2/3 because the other owner's row leaks in.
 func TestDashboardRendersDeclaredOutcomeRatio(t *testing.T) {
+	requireTodoDemo(t)
 	f := newFixture(t)
 	cookie := f.signup(t, "outcome@example.com")
 	if _, err := f.sqlDB.ExecContext(context.Background(),
@@ -423,6 +424,7 @@ func captureDashboardLogs(t *testing.T) *bytes.Buffer {
 // fake zero). This is the user-recipe contract — a recipe that today
 // stores no DB rows simply declares nothing.
 func TestDeclaredMetricsExecutesCounts(t *testing.T) {
+	requireTodoDemo(t)
 	f := newFixture(t)
 	ctx := context.Background()
 	owner := "owner-1"

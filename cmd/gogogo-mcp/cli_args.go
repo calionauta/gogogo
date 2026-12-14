@@ -81,3 +81,28 @@ func optionalID(id string) []string {
 	}
 	return []string{id}
 }
+
+func scaffoldCLIArgs(a scaffoldArgs, extra ...string) []string {
+	args := []string{"--name", a.Name}
+	if a.Owner != "" {
+		args = append(args, "--owner", a.Owner)
+	}
+	if a.Dir != "" {
+		args = append(args, "--dir", a.Dir)
+	}
+	if a.Shape != "" {
+		args = append(args, "--shape", a.Shape)
+	}
+	if a.Recipes != "" {
+		args = append(args, "--recipes", a.Recipes)
+	}
+	if a.Without != "" {
+		args = append(args, "--without", a.Without)
+	}
+	format := a.Format
+	if format == "" {
+		format = defaultFormat
+	}
+	args = append(args, "--format", format)
+	return append(args, extra...)
+}

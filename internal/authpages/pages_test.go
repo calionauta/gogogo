@@ -319,4 +319,16 @@ func TestHandlersSignupFormFlow(t *testing.T) {
 	if again.Code != http.StatusSeeOther || again.Header().Get("Location") != "/" {
 		t.Fatalf("signed-in GET /signup = %d %q, want 303 /", again.Code, again.Header().Get("Location"))
 	}
+
+	// Safe ?next= on POST /signup honors same-origin paths and rejects external URLs.
+	withNext := f.do(http.MethodPost, "/signup",
+		"email=next-safe%40example.com&password="+good+"&confirm="+good+"&next=%2Fr%2Froom-9", nil)
+	if withNext.Code != http.StatusSeeOther || withNext.Header().Get("Location") != "/r/room-9" {
+		t.Fatalf("signup safe next = %d %q, want 303 /r/room-9", withNext.Code, withNext.Header().Get("Location"))
+	}
+	badNext := f.do(http.MethodPost, "/signup",
+		"email=next-evil%40example.com&password="+good+"&confirm="+good+"&next=https%3A%2F%2Fevil.example", nil)
+	if badNext.Code != http.StatusSeeOther || badNext.Header().Get("Location") != "/" {
+		t.Fatalf("signup unsafe next = %d %q, want 303 /", badNext.Code, badNext.Header().Get("Location"))
+	}
 }

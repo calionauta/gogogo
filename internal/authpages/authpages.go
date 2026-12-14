@@ -27,10 +27,7 @@ func loginNext(r *http.Request) string {
 	if next == "" {
 		next = r.URL.Query().Get("next")
 	}
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
-		return "/"
-	}
-	return next
+	return auth.SanitizeNext(next)
 }
 
 // loginNotice explains an automatic bounce from the auth guard (?auth=required,
@@ -182,8 +179,10 @@ func (h *Handler) handleSignupPost(w http.ResponseWriter, r *http.Request) {
 		h.renderSignup(w, r, "", "Check your email to verify the address, then sign in.")
 		return
 	}
+	h.Auth.PromoteGuest(ctx, w, r, user.ID)
 	http.SetCookie(w, h.Auth.SetSessionCookie(token))
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	// #nosec G710 — loginNext allows same-origin paths only (/ fallback).
+	http.Redirect(w, r, loginNext(r), http.StatusSeeOther)
 }
 
 func (h *Handler) renderSignup(w http.ResponseWriter, r *http.Request, errMsg, notice string) {
@@ -230,8 +229,9 @@ func (h *Handler) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 		h.renderLogin(w, r, "", "Enter the 6-digit code from your authenticator.", row.ID)
 		return
 	}
+	h.Auth.PromoteGuestForToken(r.Context(), w, r, token)
 	http.SetCookie(w, h.Auth.SetSessionCookie(token))
-	// #nosec G710 — loginNext allows same-origin paths only (/todo fallback).
+	// #nosec G710 — loginNext allows same-origin paths only (/ fallback).
 	http.Redirect(w, r, loginNext(r), http.StatusSeeOther)
 }
 
@@ -242,6 +242,7 @@ func (h *Handler) handleTOTPCode(w http.ResponseWriter, r *http.Request) {
 		h.renderLogin(w, r, "Wrong or expired code.", "", uid)
 		return
 	}
+	h.Auth.PromoteGuest(r.Context(), w, r, uid)
 	http.SetCookie(w, h.Auth.SetSessionCookie(token))
 	// #nosec G710 — same-origin path validation above.
 	http.Redirect(w, r, loginNext(r), http.StatusSeeOther)
@@ -253,7 +254,7 @@ func (h *Handler) handleMagicLinkForm(w http.ResponseWriter, r *http.Request) {
 		h.renderLogin(w, r, "Enter your email address.", "", "")
 		return
 	}
-	if err := h.Auth.RequestMagicLinkDefault(r.Context(), email); err != nil {
+	if err := h.Auth.RequestMagicLinkDefault(r.Context(), email, loginNext(r)); err != nil {
 		h.renderLogin(w, r, "Email sign-in is not configured on this deployment.", "", "")
 		return
 	}

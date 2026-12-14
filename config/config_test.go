@@ -268,3 +268,14 @@ func TestPerfDefaultsByEnvironment(t *testing.T) {
 		t.Error("development default PerfEnabled = false, want true")
 	}
 }
+
+func TestMagicLinkAutoSignupConfig(t *testing.T) {
+	t.Setenv("MAGIC_LINK_AUTO_SIGNUP", "")
+	if got := Load(); got.Auth.MagicLinkAutoSignup {
+		t.Error("default MagicLinkAutoSignup = true, want false")
+	}
+	t.Setenv("MAGIC_LINK_AUTO_SIGNUP", "true")
+	if got := Load(); !got.Auth.MagicLinkAutoSignup {
+		t.Error("MAGIC_LINK_AUTO_SIGNUP=true ignored")
+	}
+}

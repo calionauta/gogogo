@@ -217,6 +217,7 @@ func TestRenameNamesTheConsumerMCPAfterTheProduct(t *testing.T) {
 // connecting to two products must be able to tell their tools apart, so the
 // placeholder `product_describe` cannot survive a scaffold.
 func TestRenameConsumerMCPToolNames(t *testing.T) {
+	requireTemplateIdentity(t)
 	dir := t.TempDir()
 	// renameIdentity reads the module path from go.mod, so the tree must look
 	// like a checkout for the rename to have a name to substitute.
@@ -252,5 +253,64 @@ func TestRenameConsumerMCPToolNames(t *testing.T) {
 	}
 	if strings.Contains(got, `"product`) {
 		t.Errorf("placeholder survived:\n%s", got)
+	}
+}
+
+// TestRenameNameEndingInOldNameIsNotDoubled is the guard for the doubled module
+// path: a product whose name ENDS in the tree's own name (`<prefix>-gogogo`)
+// used to come out with the prefix twice — in go.mod, in imports and in the
+// paths — because the bare-name pass ran over the module path the module pass
+// had just written. The names are built from the tree's identity, never written
+// out, so this file means the same thing after it is scaffolded.
+func TestRenameNameEndingInOldNameIsNotDoubled(t *testing.T) {
+	requireTemplateIdentity(t)
+	_, oldName, _ := renameIdentity(filepath.Join("..", ".."))
+	root := t.TempDir()
+	product := "bussola-coletiva-" + oldName
+	module := "github.com/calionauta/" + product
+
+	files := map[string]string{
+		"go.mod": "module github.com/calionauta/" + oldName + "\n\ngo 1.27\n",
+		"cmd/" + oldName + "/main.go": "package main\n\n" +
+			"import _ \"github.com/calionauta/" + oldName + "/internal/installer\"\n",
+		"cmd/product-mcp/main.go": "package main\n\n// run ./cmd/product-mcp and ./cmd/" + oldName + "\n",
+		"README.md":               "module path: github.com/calionauta/" + oldName + "\n",
+		"docs/units.go":           "package docs\n\nimport _ \"github.com/calionauta/" + oldName + "/internal/queue\"\n",
+		"internal/installer/run.go": "package installer\n\nconst (\n" +
+			"\ttemplateOwner = \"calionauta\"\n\ttemplateRepo  = \"" + oldName + "\"\n)\n",
+	}
+	for rel, body := range files {
+		writeFile(t, filepath.Join(root, filepath.FromSlash(rel)), body)
+	}
+
+	if err := renameTree(root, product, "calionauta"); err != nil {
+		t.Fatalf("renameTree: %v", err)
+	}
+
+	assertRenameIdentity(t, root, module, `templateOwner = "calionauta"`, `templateRepo  = "`+product+`"`)
+	gomod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(gomod), "module "+module+"\n") {
+		t.Errorf("go.mod = %q, want module %s", string(gomod), module)
+	}
+	if _, err := os.Stat(filepath.Join(root, "cmd", product, "main.go")); err != nil {
+		t.Errorf("cmd/%s/main.go missing after rename: %v", product, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "cmd", product+"-mcp", "main.go")); err != nil {
+		t.Errorf("cmd/%s-mcp/main.go missing after rename: %v", product, err)
+	}
+
+	// The bug's shape: the name's own prefix, then the whole name again.
+	doubled := "bussola-coletiva-" + product
+	if err := walkRenameTree(root, func(rel string, _ os.FileInfo) error {
+		raw, rerr := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if rerr == nil && strings.Contains(string(raw), doubled) {
+			t.Errorf("%s carries the doubled name %q", rel, doubled)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("walk: %v", err)
 	}
 }

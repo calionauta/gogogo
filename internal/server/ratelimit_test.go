@@ -37,16 +37,47 @@ func TestRateLimitPerSession(t *testing.T) {
 	}
 }
 
-func TestRateLimitIgnoresAnonymous(t *testing.T) {
+func TestRateLimitPerGuestAndClientIP(t *testing.T) {
 	h := rateLimit(1, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	for range 3 {
+
+	// Same anonymous IP shares one bucket and hits 429 on second call.
+	doIP := func(addr string) int {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+		req.RemoteAddr = addr
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("anonymous request = %d, want 200", rec.Code)
-		}
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if got := doIP("198.51.100.10:1234"); got != http.StatusOK {
+		t.Fatalf("first anonymous IP request = %d, want 200", got)
+	}
+	if got := doIP("198.51.100.10:5678"); got != http.StatusTooManyRequests {
+		t.Fatalf("second anonymous IP request = %d, want 429", got)
+	}
+	if got := doIP("198.51.100.11:1234"); got != http.StatusOK {
+		t.Fatalf("different anonymous IP = %d, want 200", got)
+	}
+
+	// Guests sharing one proxy/IP get distinct per-guest-cookie buckets.
+	doGuest := func(guest string) int {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+		req.RemoteAddr = "198.51.100.10:9999"
+		// #nosec G124 — test-only request cookie; never traverses a network.
+		req.AddCookie(&http.Cookie{Name: auth.GuestCookieName, Value: guest})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if got := doGuest("g-1"); got != http.StatusOK {
+		t.Fatalf("first guest-1 = %d, want 200", got)
+	}
+	if got := doGuest("g-1"); got != http.StatusTooManyRequests {
+		t.Fatalf("second guest-1 = %d, want 429", got)
+	}
+	if got := doGuest("g-2"); got != http.StatusOK {
+		t.Fatalf("first guest-2 on same IP = %d, want 200", got)
 	}
 }
 

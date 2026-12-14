@@ -173,6 +173,24 @@ var advisePresets = []advisePreset{
 		Keep:  []string{unitSounds},
 		Note:  "Zero-test client-side plugin; removal checklist is in the sounds row. Mute toggle + reduced motion included.",
 	},
+	{
+		Name: "public-rooms",
+		Idea: "public anonymous/guest rooms with optional account promotion, chromeless focus shell, " +
+			"per-doc SSE fan-out, and explicit PublicWrite RBAC opt-ins",
+		Match: []string{
+			"anonymous", "guest", "workshop", "facilitation", "facilitat",
+			"voting", "poll", "survey", "retrospective", "bussola",
+		},
+		Keep: []string{"(core: auth.GuestSession, ui.FocusShell, queue.SSEHub NotifyDoc, " +
+			"rbac.RegisterPublicWrite, llm.Registry)"},
+		Remove: []string{
+			unitDagnats, unitGoAkt, unitWhiteboard, unitCredits,
+			unitSounds, unitGenUI, unitReview, unitSearch, unitPerf,
+		},
+		Note: "Start with --shape web --recipes none --without dagnats,credits,sounds,search,perf,offline-sync. " +
+			"Use auth.EnsureGuest + OnGuestPromote, rbac.RegisterPublicWrite, ui.FocusShell, " +
+			"queue.SSEHub.NotifyDoc, and llm.NewRegistryFromConfig.",
+	},
 }
 
 // adviseRules are the global opinions, printed before everything else.

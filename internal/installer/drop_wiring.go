@@ -18,6 +18,7 @@ package installer
 import (
 	"errors"
 	"fmt"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -42,6 +43,9 @@ func applyDropEdits(tree *treeFS, u builtinUnit) error {
 		return err
 	}
 	if err := applyBlockStrips(tree, u); err != nil {
+		return err
+	}
+	if err := applyReplaces(tree, u); err != nil {
 		return err
 	}
 	return applyDesktopDrops(tree, u)
@@ -175,6 +179,7 @@ func dropLinesContaining(tree *treeFS, relPath string, substrs []string) error {
 			continue
 		}
 		changed = true
+		kept = dropNolintAbove(kept)
 		// Balance the braces the removed line carried: a block that opened on a
 		// line we just deleted must not leave its body and `}` behind.
 		depth := countBraceDelta(lines[i])
@@ -232,7 +237,7 @@ func stripMarkedBlock(tree *treeFS, relPath string, r stripRule) error {
 		return nil
 	}
 	out := make([]string, 0, len(lines)-(end-start))
-	out = append(out, lines[:start]...)
+	out = append(out, dropNolintAbove(lines[:start])...)
 	out = append(out, lines[end+1:]...)
 	return writeSourceLines(tree, path, out)
 }
@@ -240,6 +245,9 @@ func stripMarkedBlock(tree *treeFS, relPath string, r stripRule) error {
 // blockEndLine is the last line of the span a stripRule selects, or -1.
 func blockEndLine(lines []string, start int, r stripRule) int {
 	if r.endMarker != "" {
+		if strings.Contains(lines[start], r.endMarker) && !strings.Contains(r.endMarker, r.startMarker) {
+			return start
+		}
 		for i := start + 1; i < len(lines); i++ {
 			if strings.Contains(lines[i], r.endMarker) {
 				return i
@@ -271,15 +279,24 @@ func blockEndLine(lines []string, start int, r stripRule) int {
 	return -1
 }
 
-// writeSourceLines writes back a Go file that had lines removed. gofmt is not
-// run here: the scaffold's proof step already builds the tree, and a formatting
-// pass over a half-declared edit would hide a syntax error behind a reformat.
+// writeSourceLines writes back a Go file that had lines removed, formatted when
+// the result still parses.
 func writeSourceLines(tree *treeFS, path string, lines []string) error {
+	if strings.HasSuffix(path, ".go") {
+		lines = pruneUnusedImportLines(lines)
+	}
 	body := strings.Join(lines, "\n")
 	// Collapse the blank-line run a deletion can leave behind, so the result
 	// still reads like code someone wrote.
 	for strings.Contains(body, "\n\n\n") {
 		body = strings.ReplaceAll(body, "\n\n\n", "\n\n")
+	}
+	// A deletion leaves an empty composite literal on two lines or a struct
+	// literal one space off, and the scaffold's own lint gate reads gofumpt. A
+	// result that still does not parse is written as is, so `go vet` names the
+	// syntax error instead of the pass hiding it behind a failed reformat.
+	if formatted, ferr := format.Source([]byte(body)); ferr == nil {
+		body = string(formatted)
 	}
 	if err := tree.WriteFile(path, []byte(body), sourceFileMode); err != nil {
 		return err
@@ -295,10 +312,10 @@ func writeSourceLines(tree *treeFS, path string, lines []string) error {
 // what ships together — one list, not a second guess. A capability with no
 // directory and no files (genkit, a module dependency) is a no-op here: dropping
 // its unit plus `go mod tidy` is what removes it from the build.
-func removeUnitCapabilities(tree *treeFS, u builtinUnit, drop []string) error {
+func removeUnitCapabilities(tree *treeFS, u builtinUnit, receiptID string, drop []string) error {
 	byID := capabilities.ByID()
 	for _, capID := range u.caps() {
-		if capID == u.id {
+		if capID == receiptID {
 			continue
 		}
 		c, ok := byID[capID]
@@ -326,12 +343,14 @@ func removeUnitCapabilities(tree *treeFS, u builtinUnit, drop []string) error {
 		// is already the declaration and the filesystem is already the answer.
 		for _, f := range c.Files {
 			path := filepath.Join(tree.root, filepath.FromSlash(f))
-			orphaned, serr := fileImportsMissingPackage(tree, path)
-			if serr != nil {
-				return fmt.Errorf("inspecting %s: %w", f, serr)
-			}
-			if !orphaned {
-				continue
+			if strings.HasSuffix(f, ".go") {
+				orphaned, serr := fileImportsMissingPackage(tree, path)
+				if serr != nil {
+					return fmt.Errorf("inspecting %s: %w", f, serr)
+				}
+				if !orphaned {
+					continue
+				}
 			}
 			if err := tree.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return fmt.Errorf("removing %s: %w", f, err)
@@ -457,10 +476,9 @@ func fileImportsMissingPackage(tree *treeFS, path string) (bool, error) {
 			continue
 		}
 		dir := filepath.Join(tree.root, filepath.FromSlash(strings.TrimPrefix(p, modPath+"/")))
-		if _, statErr := os.Stat(dir); statErr == nil {
-			return false, nil
+		if _, statErr := os.Stat(dir); os.IsNotExist(statErr) {
+			return true, nil
 		}
-		return true, nil
 	}
 	return false, nil
 }

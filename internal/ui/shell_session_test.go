@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -39,10 +41,13 @@ func TestShellRecoversAnExpiredSession(t *testing.T) {
 	}
 	// The banner hashes the email into the queue owner: the HASH reaches the
 	// page, never the address. The shell also seeds the banner's signals in a
-	// scope the account menu's sign-out can read.
-	sum := sha256.Sum256([]byte("user@example.com"))
-	if !strings.Contains(html, `data-owner="`+hex.EncodeToString(sum[:])+`"`) {
-		t.Error("shell did not pass the hashed owner to the offline banner")
+	// scope the account menu's sign-out can read. (--without offline-sync removes
+	// the banner from the shell cleanly.)
+	if _, err := os.Stat(filepath.Join("..", "..", "web", "resources", "static", "offline-outbox.js")); err == nil {
+		sum := sha256.Sum256([]byte("user@example.com"))
+		if !strings.Contains(html, `data-owner="`+hex.EncodeToString(sum[:])+`"`) {
+			t.Error("shell did not pass the hashed owner to the offline banner")
+		}
 	}
 	if !strings.Contains(html, "bannerCount") {
 		t.Error("shell did not seed the banner signals the sign-out reads")

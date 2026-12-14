@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/calionauta/gogogo/config"
@@ -22,12 +23,17 @@ import (
 // fakeRooms is the deterministic grain stand-in: scripted roster,
 // recorded tells, injectable failure.
 type fakeRooms struct {
-	roster appgoakt.Roster
-	told   []any
-	err    error
+	mu           sync.Mutex
+	roster       appgoakt.Roster
+	told         []any
+	acquireCalls int
+	acquireRes   appgoakt.AcquireResult
+	err          error
 }
 
 func (f *fakeRooms) Roster(context.Context, string) (appgoakt.Roster, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return appgoakt.Roster{}, f.err
 	}
@@ -35,11 +41,23 @@ func (f *fakeRooms) Roster(context.Context, string) (appgoakt.Roster, error) {
 }
 
 func (f *fakeRooms) Tell(_ context.Context, _ string, msg any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
 	f.told = append(f.told, msg)
 	return nil
+}
+
+func (f *fakeRooms) Acquire(_ context.Context, _, _, _ string) (appgoakt.AcquireResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return appgoakt.AcquireResult{}, f.err
+	}
+	f.acquireCalls++
+	return f.acquireRes, nil
 }
 
 func roomFixture(t *testing.T, rooms roomSystem) http.Handler {
@@ -166,5 +184,54 @@ func TestNilHandlerRoutesIsNil(t *testing.T) {
 	var h *Handler
 	if r := h.Routes(); r != nil {
 		t.Fatalf("nil Handler Routes() = %v, want nil", r)
+	}
+}
+
+func TestHandlersRoomAcquireContendedDatastarToast(t *testing.T) {
+	fake := &fakeRooms{
+		roster: appgoakt.Roster{
+			Members:   []appgoakt.Member{{Name: "ana@example.com"}, {Name: "bob@example.com"}},
+			Presenter: "ana@example.com",
+		},
+		acquireRes: appgoakt.AcquireResult{OK: false, Holder: "ana@example.com"},
+	}
+	mux := roomFixture(t, fake)
+	cookie := roomSignup(t, mux, "bob@example.com")
+
+	// Plain HTTP client still receives 200 JSON roster.
+	plainReq := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/room/acquire", nil)
+	plainReq.AddCookie(cookie)
+	plainRec := httptest.NewRecorder()
+	mux.ServeHTTP(plainRec, plainReq)
+	if plainRec.Code != http.StatusOK {
+		t.Fatalf("plain acquire status = %d, want 200", plainRec.Code)
+	}
+	var gotRoster appgoakt.Roster
+	if err := json.Unmarshal(plainRec.Body.Bytes(), &gotRoster); err != nil {
+		t.Fatalf("plain acquire decode: %v", err)
+	}
+	if gotRoster.Presenter != "ana@example.com" {
+		t.Fatalf("plain acquire presenter = %q, want ana@example.com", gotRoster.Presenter)
+	}
+
+	// Datastar client receives both roster patch and contention toast naming the holder.
+	dsReq := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/room/acquire", nil)
+	dsReq.Header.Set("Datastar-Request", "true")
+	dsReq.AddCookie(cookie)
+	dsRec := httptest.NewRecorder()
+	mux.ServeHTTP(dsRec, dsReq)
+	if dsRec.Code != http.StatusOK {
+		t.Fatalf("datastar acquire status = %d, want 200", dsRec.Code)
+	}
+	body := dsRec.Body.String()
+	if !strings.Contains(body, "#room-card-content") {
+		t.Errorf("datastar acquire missing roster card patch:\n%s", body)
+	}
+	if !strings.Contains(body, "#toast-container") || !strings.Contains(body, "alert-warning") ||
+		!strings.Contains(body, "ana@example.com") {
+		t.Errorf("datastar contended acquire missing warning toast naming holder:\n%s", body)
+	}
+	if fake.acquireCalls != 2 {
+		t.Errorf("acquireCalls = %d, want 2 (Acquire Ask instead of Tell)", fake.acquireCalls)
 	}
 }

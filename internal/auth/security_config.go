@@ -111,14 +111,30 @@ func (a *Auth) magicBindEnabled() bool {
 	return a.magicBindBrowser
 }
 
+// SetMagicAutoSignup enables provisioning a passwordless account on
+// magic-link requests for unknown valid emails (opt-in; false by default).
+func (a *Auth) SetMagicAutoSignup(enabled bool) {
+	a.mu.Lock()
+	a.magicAutoSignup = enabled
+	a.mu.Unlock()
+}
+
+func (a *Auth) magicAutoSignupEnabled() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.magicAutoSignup
+}
+
 // SetMagicConfirmPage installs the read-only email-link landing renderer.
-func (a *Auth) SetMagicConfirmPage(fn func(http.ResponseWriter, *http.Request, string, string, string, string)) {
+func (a *Auth) SetMagicConfirmPage(
+	fn func(http.ResponseWriter, *http.Request, string, string, string, string, string),
+) {
 	a.mu.Lock()
 	a.magicConfirm = fn
 	a.mu.Unlock()
 }
 
-func (a *Auth) magicConfirmPage() func(http.ResponseWriter, *http.Request, string, string, string, string) {
+func (a *Auth) magicConfirmPage() func(http.ResponseWriter, *http.Request, string, string, string, string, string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.magicConfirm

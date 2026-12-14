@@ -3,13 +3,11 @@
 // The room reads as a live roster instead of a 3s poll. Presence is the
 // CONNECTION: onConnect joins the grain, onDisconnect leaves it, and the
 // grain refcounts tabs so closing one of two does not evict the person.
-// That deletes the app-level heartbeat the demo used to need — the SSE
-// transport's own keepalive (config.DefaultSSEHeartbeatInterval) forces Go
-// to notice a closed socket, which is the liveness signal a grain actually
-// wants. A heartbeat was a SECOND, weaker answer to the same question: it
-// was idempotent per NAME, so "Leave" could never stick while a timer kept
-// reporting the departed member alive. Presence by connection has no timer
-// to lose that race against.
+// The SSE keepalive ticker (config.DefaultSSEHeartbeatInterval) both forces Go
+// to notice a closed socket and refreshes grain presence for tabs still in the
+// room, so silent open tabs do not expire after goakt.StaleAfter (30s). Tabs
+// that explicitly clicked Leave keep left=true in Handler.watchers and skip the
+// grain refresh, so Leave sticks even while the SSE stream remains open.
 //
 // Every mutation (join/leave/acquire/release/crash-restart) re-reads the
 // roster from the grain and broadcasts the WHOLE snapshot, never a delta:
@@ -249,20 +247,34 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 
-	heartbeat := time.NewTicker(config.DefaultSSEHeartbeatInterval)
+	h.serveWatchLoop(w, flusher, r, id, email, clientID, ch)
+}
+
+func (h *Handler) serveWatchLoop(
+	w http.ResponseWriter, flusher http.Flusher, r *http.Request,
+	id, email, clientID string, ch <-chan []byte,
+) {
+	interval := h.heartbeatInterval
+	if interval <= 0 {
+		interval = config.DefaultSSEHeartbeatInterval
+	}
+	heartbeat := time.NewTicker(interval)
 	defer heartbeat.Stop()
+	authed := true
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case <-heartbeat.C:
-			// The ticker is what makes Go notice a dead socket: a parked
-			// writer never learns the peer is gone, so without this the
-			// handler and its hub registration leak forever.
+			// The ticker makes Go notice a dead socket AND keeps live tabs fresh
+			// in the grain past goakt.StaleAfter (skipping tabs that clicked Leave).
 			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
 				return
 			}
 			flusher.Flush()
+			if h.watcherActive(id, clientID) {
+				h.pingGrain(r.Context(), id, email, clientID)
+			}
 			authed = h.revalidateSession(w, flusher, r, authed)
 		case payload := <-ch:
 			if _, err := w.Write(payload); err != nil {
@@ -270,6 +282,15 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
 			}
 			flusher.Flush()
 		}
+	}
+}
+
+func (h *Handler) pingGrain(ctx context.Context, id, email, clientID string) {
+	pingCtx, cancel := context.WithTimeout(ctx, mutateTimeout)
+	defer cancel()
+	if tellErr := h.rooms.Tell(pingCtx, id, appgoakt.RoomHeartbeat{Name: email, ClientID: clientID}); tellErr != nil {
+		obsArgs := append(observability.WithComponent("room", "feature"), "room", id, "error", tellErr)
+		observability.Warn(ctx, "room: stream heartbeat failed", obsArgs...)
 	}
 }
 

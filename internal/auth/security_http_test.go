@@ -78,11 +78,11 @@ func TestPasswordTooLongRejected(t *testing.T) {
 	}
 }
 
-func magicPageStub(w http.ResponseWriter, _ *http.Request, email, token, bind, errMsg string) {
+func magicPageStub(w http.ResponseWriter, _ *http.Request, email, token, bind, next, errMsg string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	// #nosec G705 — test-only plain-text probe, not an HTML response.
-	_, _ = w.Write([]byte(email + "|" + token + "|" + bind + "|" + errMsg))
+	_, _ = w.Write([]byte(email + "|" + token + "|" + bind + "|" + next + "|" + errMsg))
 }
 
 func TestMagicLinkUsesConfiguredOriginAndStrictBinding(t *testing.T) {

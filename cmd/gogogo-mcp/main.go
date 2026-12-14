@@ -97,7 +97,8 @@ type scaffoldArgs struct {
 	Dir     string `json:"dir,omitempty" jsonschema:"target checkout directory (default ./<name>)"`
 	Format  string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
 	Shape   string `json:"shape,omitempty" jsonschema:"product shape: full|web|api|desktop|gui|mobile (which entrypoints the tree ships; default full)"`
-	Recipes string `json:"recipes,omitempty" jsonschema:"demo slices to drop: none|all|<ids> (default none). A slice your tree still imports stays, with the importer named"`
+	Recipes string `json:"recipes,omitempty" jsonschema:"demo slices to keep: none|all|<ids> (default none). Non-kept demos are removed unless surviving code imports them"`
+	Without string `json:"without,omitempty" jsonschema:"comma-separated optional units to trim at scaffold time (dagnats,goakt,whiteboard,config-view,credits,sounds,genui,review,search,perf,offline-sync)"`
 	Confirm bool   `json:"confirm,omitempty" jsonschema:"scaffold_apply only: must be true (preview with scaffold_plan first)"`
 }
 
@@ -154,31 +155,9 @@ type exportArgs struct {
 
 type adviseArgs struct {
 	Need   string `json:"need,omitempty" jsonschema:"use-case in your words (empty lists everything)"`
-	Intent string `json:"intent,omitempty" jsonschema:"optional route: update|port|add-unit|new-feature|scaffold (omitted = infer from need, and the answer says so)"`
+	Intent string `json:"intent,omitempty" jsonschema:"optional route: update|migrate-app|port|new-feature|scaffold (omitted = infer from need, and the answer says so)"`
 	Format string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
 	Dir    string `json:"dir,omitempty" jsonschema:"optional: also check this path, so the answer can say it is not a gogogo checkout (omitted = the answer depends on need alone)"`
-}
-
-func scaffoldCLIArgs(a scaffoldArgs, extra ...string) []string {
-	args := []string{"--name", a.Name}
-	if a.Owner != "" {
-		args = append(args, "--owner", a.Owner)
-	}
-	if a.Dir != "" {
-		args = append(args, "--dir", a.Dir)
-	}
-	if a.Shape != "" {
-		args = append(args, "--shape", a.Shape)
-	}
-	if a.Recipes != "" {
-		args = append(args, "--recipes", a.Recipes)
-	}
-	format := a.Format
-	if format == "" {
-		format = defaultFormat
-	}
-	args = append(args, "--format", format)
-	return append(args, extra...)
 }
 
 func handleScaffoldPlan(

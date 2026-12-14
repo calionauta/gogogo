@@ -80,6 +80,8 @@ var featureUnits = []Capability{
 			// internal/server/chi.go is EDITED (line drops), not deleted.
 			"cmd/web/goakt.go",
 			"cmd/web/goakt_test.go",
+			// The graph presence adapter: imports appgoakt cleanly on its own.
+			"internal/server/mount_graph_presence.go",
 			// The presence wiring's own test: it imports internal/goakt to boot
 			// a real actor host and assert the seam routes to it, so a tree
 			// with the engine deleted cannot compile it. Deleted with the

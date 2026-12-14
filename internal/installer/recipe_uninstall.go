@@ -2,7 +2,6 @@
 package installer
 
 import (
-	"flag"
 	"fmt"
 	"go/format"
 	"io"
@@ -252,12 +251,14 @@ func removeModuleEntry(root, id string) (bool, error) {
 		line := lines[i]
 		if strings.Contains(line, `{ID: "`+id+`",`) {
 			changed = true
+			out = dropNolintAbove(out)
 			continue
 		}
 		if strings.TrimSpace(line) == "{" {
 			// Multi-line entry: drop it only when its ID line names this unit.
 			if end := blockEntryEnd(lines, i, id); end >= 0 {
 				changed = true
+				out = dropNolintAbove(out)
 				i = end
 				continue
 			}
@@ -269,6 +270,7 @@ func removeModuleEntry(root, id string) (bool, error) {
 			// A pair line inside a multi-line map: the braces live on other
 			// lines, so only this entry goes and the declaration survives.
 			changed = true
+			out = dropNolintAbove(out)
 			continue
 		}
 		out = append(out, line)
@@ -286,82 +288,6 @@ func removeModuleEntry(root, id string) (bool, error) {
 		return false, err
 	}
 	return true, nil
-}
-
-// blockEntryEnd returns the closing line of the multi-line entry that starts at
-// i when that entry names id, or -1. Keeping the scan here leaves the caller a
-// loop with one branch instead of a nested one.
-func blockEntryEnd(lines []string, i int, id string) int {
-	end := i + 1
-	for end < len(lines) && !strings.HasSuffix(strings.TrimSpace(lines[end]), "},") {
-		end++
-	}
-	block := strings.Join(lines[i:min(end+1, len(lines))], "\n")
-	if strings.Contains(block, `ID:        "`+id+`",`) || strings.Contains(block, `ID: "`+id+`",`) {
-		return end
-	}
-	return -1
-}
-
-// dropMapKey removes one `"id": true` pair from a one-line map literal and
-// keeps the DECLARATION: deleting `var viewerModules = map[string]bool{...}`
-// when its last entry goes leaves every reader of the map undefined, which is a
-// compile error introduced by a removal that was supposed to delete a link.
-// An empty map is the honest result.
-func dropMapKey(line, id string) (string, bool) {
-	const marker = "map[string]bool{"
-	open := strings.Index(line, marker)
-	closeIdx := strings.LastIndex(line, "}")
-	if open < 0 || closeIdx < open {
-		return line, false
-	}
-	var keep []string
-	removed := false
-	for part := range strings.SplitSeq(line[open+len(marker):closeIdx], ",") {
-		entry := strings.TrimSpace(part)
-		if entry == "" {
-			continue
-		}
-		key, _, ok := strings.Cut(entry, ":")
-		if ok && strings.Trim(strings.TrimSpace(key), `"`) == id {
-			removed = true
-			continue
-		}
-		keep = append(keep, entry)
-	}
-	if !removed {
-		return line, false
-	}
-	return line[:open] + marker + strings.Join(keep, ", ") + "}" + line[closeIdx+1:], true
-}
-
-// parseRecipeUninstallArgs accepts the id before or after the flags.
-func parseRecipeUninstallArgs(args []string) (recipeUninstallArgs, error) {
-	opt := recipeUninstallArgs{}
-	fs := flag.NewFlagSet("recipe uninstall", flag.ContinueOnError)
-	fs.StringVar(&opt.dir, "dir", ".", "checkout to uninstall from")
-	fs.BoolVar(&opt.yes, "yes", false, "apply the removal (without it the command prints and changes nothing)")
-	fs.SetOutput(io.Discard)
-
-	rest := args
-	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
-		opt.id = rest[0]
-		rest = rest[1:]
-	}
-	if err := fs.Parse(rest); err != nil {
-		return opt, &ExitError{code: 1, msg: "recipe uninstall: " + err.Error()}
-	}
-	if opt.id == "" && fs.NArg() > 0 {
-		opt.id = fs.Arg(0)
-	}
-	if opt.id == "" {
-		return opt, &ExitError{code: 1, msg: "recipe uninstall needs a recipe id " +
-			"(`recipe uninstall timer`); `recipe status` lists what is installed"}
-	}
-	if fs.NArg() > 1 {
-		return opt, &ExitError{code: 1, msg: "recipe uninstall takes one recipe id"}
-	}
-	return opt, nil
 }
 
 // regenerateBundledUnits drops removed bundled units from units.gen.go.
@@ -390,6 +316,8 @@ func regenerateBundledUnits(root string) error {
 		}
 		removed[r.Register] = true
 	}
+	lines := strings.Split(string(raw), "\n")
+	collectMissingBundleImports(root, lines, removed)
 	if len(removed) == 0 {
 		return nil
 	}
@@ -402,7 +330,6 @@ func regenerateBundledUnits(root string) error {
 		}
 		aliasToRemove[tail] = true
 	}
-	lines := strings.Split(string(raw), "\n")
 	kept := make([]string, 0, len(lines))
 	for _, line := range lines {
 		drop := false

@@ -52,7 +52,7 @@ func readTrimProvenance(root string) trimProvenance {
 	if m == nil {
 		return tp
 	}
-	known := map[string]bool{}
+	known := map[string]bool{unitOfflineSync: true}
 	for _, u := range builtinUnits {
 		known[u.id] = true
 	}

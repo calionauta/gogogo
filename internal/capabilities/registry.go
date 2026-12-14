@@ -172,6 +172,7 @@ var baseUnits = []Capability{
 			// which import nothing from the engine, so it needs no entry.
 			"internal/nats/single_nats_test.go",
 			"cmd/web/dagnats.go",
+			"cmd/web/notify.go",
 			// The boot/mount helpers split out of the composition root; they
 			// import features/onboarding, which leaves with Dirs above.
 			"internal/server/onboarding.go",
@@ -180,6 +181,7 @@ var baseUnits = []Capability{
 			// engine owns, so they go with it or the tree fails vet after removal.
 			"cmd/web/dagnats_reminder_test.go",
 			"cmd/web/start_nats_test.go",
+			"cmd/web/notify_feed_integration_test.go",
 			"cmd/web/notify_integration_test.go",
 		},
 		Warns: []string{
@@ -319,6 +321,9 @@ var baseUnits = []Capability{
 			// of unused JS.
 			"web/resources/static/pele.global.js",
 			"web/resources/static/diagram.js",
+			// The pin test asserts the bundle's banner and diagram.js's mount
+			// helper: with both assets gone it can only fail.
+			"web/resources/pele_version_test.go",
 		},
 		Warns: []string{
 			"ci-local smoke: export SMOKE_FEATURES without genui " +

@@ -67,7 +67,10 @@ func applyShapeIfNeeded(opt options, stdout io.Writer) error {
 	// reads, and a caller that pruned without recording would leave the tree
 	// claiming `full` while three entrypoints were gone — exactly the failure
 	// `make check-shape` exists to catch.
-	return writeShapeRecord(opt.dir, cfg)
+	if err := writeShapeRecord(opt.dir, cfg); err != nil {
+		return err
+	}
+	return pruneShapeOrphans(opt.dir, opt.shape)
 }
 
 func shapeNames() string {
@@ -190,6 +193,52 @@ func removeAllPresent(root string, paths []string) error {
 // become a product. Called on the scaffold path, before the rename.
 func removeEvolutionPair(root string) error {
 	return removeAllPresent(root, evolutionEntrypoints)
+}
+
+// shapeOrphanCandidates are desktop/GUI-only packages that live outside cmd/*
+// and become unreferenced when the native targets are pruned.
+var shapeOrphanCandidates = []string{"features/app", "internal/desktopboot"}
+
+// shapeOrphanDirs returns desktop-only directories with zero surviving Go
+// importers under web or api shapes.
+func shapeOrphanDirs(root, rawShape string) []string {
+	if root == "" {
+		return nil
+	}
+	cfg, err := shapekit.Parse(shapekit.Config{Shape: shapekit.Shape(rawShape)})
+	if err != nil || (cfg.Shape != shapekit.Web && cfg.Shape != shapekit.API) {
+		return nil
+	}
+	if _, statErr := os.Stat(filepath.Join(root, "go.mod")); statErr != nil {
+		return nil
+	}
+	mod, err := modulePath(root)
+	if err != nil || mod == "" {
+		return nil
+	}
+	skip := append(removedPrefixes(string(cfg.Shape)), evolutionEntrypoints...)
+	var out []string
+	for _, cand := range shapeOrphanCandidates {
+		info, statErr := os.Stat(filepath.Join(root, filepath.FromSlash(cand)))
+		if statErr != nil || !info.IsDir() {
+			continue
+		}
+		users, impErr := targetImporters(root, mod+"/"+cand, cand, skip, nil)
+		if impErr == nil && len(users) == 0 {
+			out = append(out, cand)
+		}
+	}
+	return out
+}
+
+// pruneShapeOrphans removes desktop-only orphan directories left unreferenced on
+// web or api scaffolds.
+func pruneShapeOrphans(root, rawShape string) error {
+	orphans := shapeOrphanDirs(root, rawShape)
+	if len(orphans) == 0 {
+		return nil
+	}
+	return removeAllPresent(root, orphans)
 }
 
 // evolutionEntrypointsAfterRename is evolutionEntrypoints as the RENAME left

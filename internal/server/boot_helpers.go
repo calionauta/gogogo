@@ -68,6 +68,7 @@ func wireAuth(a *auth.Auth, cfg *config.Config) error {
 	}
 	a.SetSignupEnabled(cfg.SignupEnabled)
 	a.SetMagicLinkBindBrowser(cfg.Auth.MagicLinkBindBrowser)
+	a.SetMagicAutoSignup(cfg.Auth.MagicLinkAutoSignup)
 	wireAuthPages(a)
 	wireAuthMail(a, cfg)
 	// At-rest TOTP encryption is opt-in by env (AUTH_ENC_KEY): a malformed
@@ -77,11 +78,11 @@ func wireAuth(a *auth.Auth, cfg *config.Config) error {
 
 // wireAuthPages installs the standalone email-link pages.
 func wireAuthPages(a *auth.Auth) {
-	a.SetMagicConfirmPage(func(w http.ResponseWriter, r *http.Request, email, token, bind, errMsg string) {
+	a.SetMagicConfirmPage(func(w http.ResponseWriter, r *http.Request, email, token, bind, next, errMsg string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		//nolint:contextcheck // templ components receive ctx from Render.
-		_ = authviews.MagicConfirmPage(email, token, bind, errMsg).Render(r.Context(), w)
+		_ = authviews.MagicConfirmPage(email, token, bind, next, errMsg).Render(r.Context(), w)
 	})
 	a.SetPasswordResetPage(func(w http.ResponseWriter, r *http.Request, email, token, errMsg string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

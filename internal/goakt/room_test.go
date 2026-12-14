@@ -45,11 +45,11 @@ func TestRoomAcquireIsExclusive(t *testing.T) {
 	if err := h.Tell(ctx, "demo", RoomJoin{Name: "bob"}); err != nil {
 		t.Fatalf("join: %v", err)
 	}
-	first, err := h.Acquire(ctx, "demo", "ana")
+	first, err := h.Acquire(ctx, "demo", "ana", "tab-ana")
 	if err != nil || !first.OK || first.Holder != "ana" {
 		t.Fatalf("ana acquire = %+v, %v; want ok holder ana", first, err)
 	}
-	second, err := h.Acquire(ctx, "demo", "bob")
+	second, err := h.Acquire(ctx, "demo", "bob", "tab-bob")
 	if err != nil || second.OK || second.Holder != "ana" {
 		t.Fatalf("bob acquire = %+v, %v; want rejected holder ana", second, err)
 	}
@@ -128,12 +128,12 @@ func TestRoomRestartBudgetExhaustsFailClosed(t *testing.T) {
 // (past the test expiry) loses to the next acquirer.
 func TestRoomStaleClaimsExpire(t *testing.T) {
 	ctx, h := testHost(t)
-	got, err := h.Acquire(ctx, "demo", "ana")
+	got, err := h.Acquire(ctx, "demo", "ana", "tab-ana")
 	if err != nil || !got.OK {
 		t.Fatalf("ana acquire = %+v, %v", got, err)
 	}
 	time.Sleep(120 * time.Millisecond)
-	next, err := h.Acquire(ctx, "demo", "bob")
+	next, err := h.Acquire(ctx, "demo", "bob", "tab-bob")
 	if err != nil || !next.OK || next.Holder != "bob" {
 		t.Fatalf("bob acquire after expiry = %+v, %v; want ok holder bob", next, err)
 	}
@@ -188,15 +188,15 @@ func TestRoomRosterOrderIsStable(t *testing.T) {
 // button for the one person who had already won.
 func TestRoomReacquireByHolderSucceeds(t *testing.T) {
 	ctx, h := testHost(t)
-	if _, err := h.Acquire(ctx, "reacquire", "ana"); err != nil {
+	if _, err := h.Acquire(ctx, "reacquire", "ana", "tab-ana"); err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
-	again, err := h.Acquire(ctx, "reacquire", "ana")
+	again, err := h.Acquire(ctx, "reacquire", "ana", "tab-ana")
 	if err != nil || !again.OK || again.Holder != "ana" {
 		t.Fatalf("holder re-acquire = %+v, %v; want ok holder ana", again, err)
 	}
 	// A different member still loses, naming the real holder.
-	other, err := h.Acquire(ctx, "reacquire", "bob")
+	other, err := h.Acquire(ctx, "reacquire", "bob", "tab-bob")
 	if err != nil || other.OK || other.Holder != "ana" {
 		t.Fatalf("bob acquire = %+v, %v; want rejected holder ana", other, err)
 	}
@@ -211,7 +211,7 @@ func TestRoomLeaveDropsMemberAndPresenter(t *testing.T) {
 	if err := h.Tell(ctx, "leave", RoomJoin{Name: "ana"}); err != nil {
 		t.Fatalf("join: %v", err)
 	}
-	if got, err := h.Acquire(ctx, "leave", "ana"); err != nil || !got.OK {
+	if got, err := h.Acquire(ctx, "leave", "ana", ""); err != nil || !got.OK {
 		t.Fatalf("acquire: %+v, %v", got, err)
 	}
 	if err := h.Tell(ctx, "leave", RoomLeave{Name: "ana"}); err != nil {
@@ -399,5 +399,29 @@ func TestDocPresencePassivationWakesUp(t *testing.T) {
 	}
 	if len(peers) != 0 {
 		t.Errorf("respawned doc grain kept stale peers: %v", peers)
+	}
+}
+
+// TestRoomAcquireTracksClientID proves Host.Acquire binds presence to the
+// acquiring tab's clientID rather than a synthetic per-name entry, so leaving
+// that tab drops both membership and presenter lock immediately.
+func TestRoomAcquireTracksClientID(t *testing.T) {
+	ctx, h := testHost(t)
+	if err := h.Tell(ctx, "acquire-cli", RoomJoin{Name: "ana", ClientID: "tab-a"}); err != nil {
+		t.Fatalf("join: %v", err)
+	}
+	got, err := h.Acquire(ctx, "acquire-cli", "ana", "tab-a")
+	if err != nil || !got.OK {
+		t.Fatalf("acquire = %+v, %v; want ok", got, err)
+	}
+	if terr := h.Tell(ctx, "acquire-cli", RoomLeave{Name: "ana", ClientID: "tab-a"}); terr != nil {
+		t.Fatalf("leave: %v", terr)
+	}
+	roster, err := h.Roster(ctx, "acquire-cli")
+	if err != nil {
+		t.Fatalf("roster: %v", err)
+	}
+	if len(roster.Members) != 0 || roster.Presenter != "" {
+		t.Fatalf("closing acquiring tab left member or lock behind: %+v", roster)
 	}
 }

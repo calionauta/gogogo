@@ -51,7 +51,7 @@ func (c *countingRooms) Roster(context.Context, string) (appgoakt.Roster, error)
 	return c.roster, nil
 }
 
-func (c *countingRooms) Acquire(context.Context, string, string) (appgoakt.AcquireResult, error) {
+func (c *countingRooms) Acquire(context.Context, string, string, string) (appgoakt.AcquireResult, error) {
 	return appgoakt.AcquireResult{}, nil
 }
 

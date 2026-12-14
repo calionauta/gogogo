@@ -22,13 +22,14 @@ import (
 const (
 	intentNone       = ""
 	intentUpdate     = "update"
+	intentMigrateApp = "migrate-app"
 	intentPort       = "port"
 	intentNewFeature = "new-feature"
 	intentScaffold   = "scaffold"
 )
 
 // intentNames is the accepted vocabulary, in the order --help prints it.
-var intentNames = []string{intentUpdate, intentPort, intentNewFeature, intentScaffold}
+var intentNames = []string{intentUpdate, intentMigrateApp, intentPort, intentNewFeature, intentScaffold}
 
 // intentSignals is the detection table: the FIRST intent with a hit wins, so
 // the order is the tie-break when a need names two ("update my gogogo project"
@@ -37,6 +38,12 @@ var intentSignals = []struct {
 	intent  string
 	signals []string
 }{
+	// Full-app migration phrases must match BEFORE single-word "migrate" in
+	// intentUpdate so "migrate from Node/Express" routes to a clean scaffold +
+	// slice build instead of `gogogo migrate`.
+	{intentMigrateApp, []string{
+		"migrate from", "rewrite from", "convert from", "replace existing", "strangler",
+	}},
 	// "behind"/"stale"/"current" are how people describe an update without
 	// saying "update"; "migrate" is the command they half-remember; "up to
 	// date" is the phrase, matched as a phrase.
@@ -149,6 +156,8 @@ func routeFor(intent, tree, dir string) []adviseStep {
 				Why: "after applying: does the tree still match the unit manifest",
 			},
 		}
+	case intentMigrateApp:
+		return migrateAppRoute(tree, dir)
 	case intentPort:
 		if !checkout {
 			return portRoute()
@@ -204,14 +213,16 @@ func routeFor(intent, tree, dir string) []adviseStep {
 	return nil
 }
 
-// portRoute is the foreign-tree route: the only three steps that can work where
-// nothing installs.
+// portRoute is the foreign-tree route: export handles the 10 built-in units;
+// full core-stack adoption uses --intent migrate-app instead.
 func portRoute() []adviseStep {
 	return []adviseStep{
 		{
 			Run: binName + " export <unit> --dir <template> --to /tmp/port-<unit>",
-			Why: "copies the unit's owned files plus the exact wiring, import rewrites " +
-				"and proof into a scratch dir; your tree is never touched",
+			Why: "exports one of the 10 built-in units (dagnats, goakt, whiteboard, " +
+				"config-view, credits, sounds, genui, review, search, perf) + wiring " +
+				"into a scratch dir. Core infra (auth, queue, rbac, llm, ui, database) " +
+				"is not exportable standalone — use --intent migrate-app to scaffold fresh",
 		},
 		{Why: "then docs/porting-into-an-existing-app.md — the wiring is yours to " +
 			"write (chi mount, session check, module entry, RBAC row)"},
@@ -220,6 +231,41 @@ func portRoute() []adviseStep {
 			Why: "the proof is YOUR app's build, not the template's",
 		},
 	}
+}
+
+func migrateAppRoute(tree, dir string) []adviseStep {
+	where := "<new-dir>"
+	if dir != "" && tree == treeCheckout {
+		where = dir
+	}
+	steps := []adviseStep{
+		{Why: "freeze the legacy app as a read-only parity oracle " +
+			"(record commit SHA, routes, auth rules, and realtime/job flows)"},
+		{
+			Run: binName + " --name <app> --owner <owner> --shape web --recipes none " +
+				"--without dagnats,credits,sounds,search,perf,offline-sync --no-tui --dry-run --format json --dir " + where,
+			Why: "preview a lean web scaffold without heavy servants; " +
+				"apply with --yes after confirming name/owner/locales with the operator",
+		},
+	}
+	if tree == treeNotCheckout {
+		steps = append(steps, adviseStep{
+			Why: "inside the newly scaffolded checkout, create domain slices (`new feature <domain>`) " +
+				"and reuse core primitives: auth.GuestSession, rbac.RegisterPublicWrite, " +
+				"ui.FocusShell, queue.SSEHub.NotifyDoc, and llm.NewRegistryFromConfig",
+		})
+	} else {
+		steps = append(steps, adviseStep{
+			Run: binName + " new feature <domain> --dir " + where + " --yes",
+			Why: "add domain slices inside the scaffold, reusing core auth/GuestSession, " +
+				"rbac/PublicWrite, ui.FocusShell, queue/NotifyDoc, and llm.Registry",
+		})
+	}
+	steps = append(steps, adviseStep{
+		Run: "go test -race ./...",
+		Why: "verify parity against the legacy oracle, then run cutover",
+	})
+	return steps
 }
 
 // scaffoldRoute is the greenfield route, and the only one that rewrites a module

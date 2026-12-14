@@ -61,15 +61,20 @@ type MagicSender func(to, link string) error
 func (a *Auth) RequestMagicLink(
 	ctx context.Context, email, baseURL, bind string, send MagicSender,
 ) error {
-	// Invalid shape and unknown addresses fall through to the same silent
-	// nil at the end: the anti-enumeration contract. Only genuine failures
-	// (no entropy, no storage, no sender) return errors.
+	return a.requestMagicLink(ctx, email, baseURL, bind, "/", send)
+}
+
+func (a *Auth) requestMagicLink(
+	ctx context.Context, email, baseURL, bind, next string, send MagicSender,
+) error {
+	// Invalid shape and unknown addresses (when auto-signup is off) fall through
+	// to the same silent nil: the anti-enumeration contract.
 	addr, err := normalizeEmail(email)
 	var row dbgen.User
 	if err == nil {
-		row, err = a.q.GetUserByEmail(ctx, addr)
+		row, err = a.resolveOrProvisionMagicUser(ctx, addr)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("auth: magic lookup: %w", err)
+			return err
 		}
 	}
 	//nolint:nilerr // silent nil is the anti-enumeration contract: invalid
@@ -104,12 +109,41 @@ func (a *Auth) RequestMagicLink(
 	if bind != "" {
 		q.Set("bind", bind)
 	}
+	if safeNext := SanitizeNext(next); safeNext != "/" {
+		q.Set("next", safeNext)
+	}
 	return send(addr, baseURL+"/api/auth/magic?"+q.Encode())
+}
+
+func (a *Auth) resolveOrProvisionMagicUser(ctx context.Context, addr string) (dbgen.User, error) {
+	row, err := a.q.GetUserByEmail(ctx, addr)
+	if err == nil {
+		return row, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return dbgen.User{}, fmt.Errorf("auth: magic lookup: %w", err)
+	}
+	if !a.magicAutoSignupEnabled() {
+		return dbgen.User{}, err
+	}
+	now := dbschema.Now()
+	row, cerr := a.q.CreateUser(ctx, dbgen.CreateUserParams{
+		ID: dbschema.NewID(), Email: addr, PasswordHash: "!", Name: "",
+		Created: now, Updated: now,
+	})
+	if cerr != nil {
+		if existing, rerr := a.q.GetUserByEmail(ctx, addr); rerr == nil {
+			return existing, nil
+		}
+		return dbgen.User{}, fmt.Errorf("auth: magic auto-signup: %w", cerr)
+	}
+	return row, nil
 }
 
 // RequestMagicLinkDefault is the form-facing wrapper: it uses the configured
 // APP_URL and the installed sender, and fails closed when either is absent.
-func (a *Auth) RequestMagicLinkDefault(ctx context.Context, email string) error {
+// Optional next preserves the post-login destination across confirmation.
+func (a *Auth) RequestMagicLinkDefault(ctx context.Context, email string, next ...string) error {
 	send := a.magicSender()
 	if send == nil {
 		return errors.New("auth: no magic sender configured")
@@ -118,7 +152,11 @@ func (a *Auth) RequestMagicLinkDefault(ctx context.Context, email string) error 
 	if base == "" {
 		return errors.New("auth: APP_URL not configured")
 	}
-	return a.RequestMagicLink(ctx, email, base, "", send)
+	target := "/"
+	if len(next) > 0 {
+		target = next[0]
+	}
+	return a.requestMagicLink(ctx, email, base, "", target, send)
 }
 
 // LookupMagicToken resolves the account a login token belongs to without
@@ -162,6 +200,12 @@ func (a *Auth) VerifyMagicLink(ctx context.Context, token string) (string, error
 		return "", ErrBadCredentials
 	}
 	_ = a.q.DeleteMagicToken(ctx, row.TokenHash)
+	if user, uerr := a.q.GetUser(ctx, row.UserID); uerr == nil && user.EmailVerifiedAt == "" {
+		nowStr := dbschema.Now()
+		_ = a.q.SetEmailVerified(ctx, dbgen.SetEmailVerifiedParams{
+			EmailVerifiedAt: nowStr, Updated: nowStr, ID: row.UserID,
+		})
+	}
 	a.secEvent(ctx, evMagicConsumed, row.UserID)
 	return a.openSession(ctx, row.UserID)
 }

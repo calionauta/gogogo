@@ -94,24 +94,46 @@ var genuiBuiltinUnits = []builtinUnit{
 				path:  modulesFile,
 				rules: []stripRule{{startMarker: `{ID: "chat"`, endMarker: "},"}},
 			},
+			{
+				// The config handler's ?components filter reads AnswerCatalog.
+				path: "features/config/handlers/chi.go",
+				rules: []stripRule{{
+					startMarker:       "// applyComponentFilter narrows AnswerCatalog",
+					endIsClosingBrace: true,
+					endBrace:          "}",
+				}},
+			},
+			{
+				// installPanels asserts PanelProvider and installs the genui catalog.
+				path: "internal/server/panels.go",
+				rules: []stripRule{{
+					startMarker:       "// installPanels asserts the collected panel providers",
+					endIsClosingBrace: true,
+					endBrace:          "}",
+				}},
+			},
+		},
+		blockStrips: []stripRule{
+			{
+				path:              chiGoFile,
+				startMarker:       "if perr := installPanels(panels); perr != nil {",
+				endIsClosingBrace: true,
+				endBrace:          "\t}",
+			},
 		},
 		extraDrops: []fileDrop{
 			{
-				path:    chiGoFile,
+				path: chiGoFile,
 				substrs: []string{
-					// Since the panel seam moved into each feature's own
-					// handlers/register.go, the composition root no longer builds
-					// the todo panel and no longer passes `Panels: panels`.
-					// `panels` is now a shared `*[]any` in register.Deps that every
-					// feature appends to, so it must SURVIVE the trim — other
-					// features still append to it. Only the one line that fed the
-					// todo panel belongs to this unit.
-					//
-					// The two drops that used to be here matched nothing:
-					//   "panels := []any{todohandlers.NewTodoPanel(queries, slots)}"
-					//   "Panels: panels,"
-					// and are replaced by the per-feature strip in
-					// features/todo/handlers/register.go below.
+					"panels := []any{}",
+					"Panels:  &panels,",
+				},
+			},
+			{
+				path: "internal/server/panels.go",
+				substrs: []string{
+					`"fmt"`,
+					genuiComponentsImp,
 				},
 			},
 			{
@@ -140,10 +162,11 @@ var genuiBuiltinUnits = []builtinUnit{
 				},
 			},
 			{
-				// strings.Join lives only in the stripped components section.
-				path: configPageTempl,
+				path: "features/config/handlers/chi.go",
 				substrs: []string{
-					`"strings"`,
+					genuiComponentsImp,
+					`data.ComponentFilter = strings.TrimSpace(r.URL.Query().Get("components"))`,
+					"applyComponentFilter(&data)",
 				},
 			},
 		},

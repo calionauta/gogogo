@@ -222,3 +222,34 @@ func TestQueueSlowJobExecutesOnce(t *testing.T) {
 		t.Fatalf("slow job executed %d times, want exactly 1", got)
 	}
 }
+
+func TestQueueEnqueueWithDelay(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	q, err := New(&config.Config{DataDir: dir})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer q.Close()
+
+	body := mustMarshal(t, Job{Type: "delayed", Payload: json.RawMessage(`{"ok":true}`)})
+	start := time.Now()
+	if derr := q.EnqueueWithDelay(context.Background(), body, 300*time.Millisecond); derr != nil {
+		t.Fatalf("EnqueueWithDelay: %v", derr)
+	}
+
+	// The assertion is the elapsed clock, not a short-ctx race: goqite's
+	// ReceiveAndWait selects between a ticker and ctx.Done(), and on a loaded
+	// runner a starved goroutine picks the ticker after the delay is already
+	// over, hiding a broken delay. A message cannot arrive before its timeout
+	// column passes, so "got it after >= ~delay" pins the behavior.
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer waitCancel()
+	msg, err := q.ReceiveAndWait(waitCtx, 20*time.Millisecond)
+	if err != nil || msg == nil {
+		t.Fatalf("ReceiveAndWait after delay: msg=%+v err=%v", msg, err)
+	}
+	if elapsed := time.Since(start); elapsed < 200*time.Millisecond {
+		t.Fatalf("delayed message arrived after %v, want the 300ms delay to hold", elapsed)
+	}
+}

@@ -110,8 +110,8 @@ func renderForeignTree(doc adviseDoc, need string) string {
 	var b strings.Builder
 	b.WriteString("foreign tree — the path given with --dir is not a gogogo checkout.\n")
 	b.WriteString("Nothing installs here (add and new rewire the scaffold's own router and\n")
-	b.WriteString("registry). The copy column below is what you would TAKE; the route is\n")
-	b.WriteString("the scratch export plus the porting checklist.\n")
+	b.WriteString("registry). export_unit copies only the 10 built-in units; for core infra\n")
+	b.WriteString("(auth, queue, rbac, llm, ui, database) scaffold fresh via --intent migrate-app.\n")
 	renderNext(&b, doc)
 	b.WriteString("\nrules:\n")
 	for _, r := range doc.Rules {

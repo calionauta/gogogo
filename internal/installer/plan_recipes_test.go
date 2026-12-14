@@ -86,16 +86,30 @@ func TestSelectKeepsASliceSomethingImports(t *testing.T) {
 	t.Fatalf("chat is neither kept nor dropped: %+v", p.KeepRecipes)
 }
 
-func TestExplicitRequestRefusesAnImportedSlice(t *testing.T) {
+func TestPositiveSelectKeepsListedAndDropsUnlisted(t *testing.T) {
 	root := demoTree(t)
 	writeFile(t, filepath.Join(root, "cmd/web/wiring.go"),
-		"package main\n\nimport \"example.com/fixture/features/kiosk\"\n\nvar _ = kiosk.AssetPath\n")
-	err := applyRecipeSelection(&scaffoldPlan{}, options{dir: root, recipes: "kiosk"})
-	if err == nil {
-		t.Fatal("an explicit request removed a slice the tree imports")
+		"package main\n\nimport \"example.com/fixture/features/chat\"\n\nvar _ = chat.AssetPath\n")
+	p := scaffoldPlan{Keep: []keptUnit{{ID: "kiosk"}, {ID: "room"}, {ID: "chat"}, {ID: "account"}}}
+	if err := applyRecipeSelection(&p, options{dir: root, recipes: "kiosk,room"}); err != nil {
+		t.Fatalf("applyRecipeSelection: %v", err)
 	}
-	if !strings.Contains(err.Error(), "wiring.go") {
-		t.Errorf("the refusal does not name the importer: %v", err)
+	kept := map[string]string{}
+	for _, k := range p.KeepRecipes {
+		kept[k.ID] = k.Why
+	}
+	for _, wantKept := range []string{"kiosk", "room"} {
+		if _, ok := kept[wantKept]; !ok {
+			t.Fatalf("--recipes kiosk,room did not keep %s: %+v", wantKept, p.KeepRecipes)
+		}
+	}
+	if !strings.Contains(kept["chat"], "cmd/web/wiring.go") {
+		t.Errorf("imported unkept chat must stay with importer named, got %q", kept["chat"])
+	}
+	for _, id := range p.DropRecipes {
+		if id == "kiosk" || id == "room" || id == "chat" {
+			t.Errorf("dropRecipes unexpectedly contains %s: %v", id, p.DropRecipes)
+		}
 	}
 }
 
@@ -217,10 +231,16 @@ func TestShapeRemovesAnImporterThatKeepsASlice(t *testing.T) {
 	writeFile(t, filepath.Join(root, "cmd/gui/store.go"),
 		"package main\n\nimport \"example.com/fixture/features/todo\"\n\nvar _ = todo.AssetPath\n")
 	p := scaffoldPlan{Shape: "web"}
-	if err := applyRecipeSelection(&p, options{dir: root, shape: "web", recipes: "todo"}); err != nil {
+	if err := applyRecipeSelection(&p, options{dir: root, shape: "web", recipes: recipesNone}); err != nil {
 		t.Fatalf("applyRecipeSelection: %v", err)
 	}
-	if len(p.DropRecipes) != 1 || p.DropRecipes[0] != "todo" {
+	found := false
+	for _, id := range p.DropRecipes {
+		if id == "todo" {
+			found = true
+		}
+	}
+	if !found {
 		t.Fatalf("todo should be removable under shape web, got drop=%v keep=%v", p.DropRecipes, p.KeepRecipes)
 	}
 }
@@ -273,9 +293,11 @@ func TestProvenanceRecordsWhatTheScaffoldActuallyDropped(t *testing.T) {
 	agents := readOrEmpty(t, dir, "AGENTS.md")
 	for _, want := range []string{
 		"removed: chat, kiosk",
-		// The builder's two surfaces lead the list: they are removed from every
-		// product, and the docs that name files inside them stay behind.
-		"removed-paths: cmd/gui, cmd/my-app, cmd/my-app-mcp, features/chat, features/kiosk",
+		// The builder's two surfaces lead the list; chat resolves unitGenUI
+		// (features/chat + features/genui), so both directories are recorded.
+		"removed-paths: cmd/gui, cmd/my-app, cmd/my-app-mcp, features/chat",
+		"features/genui",
+		"features/kiosk",
 	} {
 		if !strings.Contains(agents, want) {
 			t.Errorf("AGENTS.md is missing %q:\n%s", want, agents)

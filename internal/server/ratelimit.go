@@ -11,6 +11,7 @@ package server
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -82,21 +83,36 @@ func (l *rateLimiter) sweep(now time.Time) {
 	}
 }
 
-// rateLimitKey hashes the session token: the map must not keep raw cookies
-// around, and the token itself is the identity the limit is about.
+// rateLimitKey hashes the session cookie, guest cookie, or peer IP so
+// guests and unauthenticated callers never bypass rate limits.
 func rateLimitKey(r *http.Request) string {
-	c, err := r.Cookie(auth.CookieName)
-	if err != nil || c.Value == "" {
+	var raw string
+	switch c, err := r.Cookie(auth.CookieName); {
+	case err == nil && c.Value != "":
+		raw = "s:" + c.Value
+	default:
+		if gc, gerr := r.Cookie(auth.GuestCookieName); gerr == nil && gc.Value != "" {
+			raw = "g:" + gc.Value
+		} else if ip := clientPeerIP(r); ip != "" {
+			raw = "ip:" + ip
+		}
+	}
+	if raw == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(c.Value))
+	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:16])
 }
 
-// rateLimit wraps an authenticated request in the per-session budget.
-// Signed-out requests pass: their expensive surfaces (signin, signup,
-// magic request) already carry a dedicated throttle, and an IP bucket
-// behind a proxy would be one global bucket.
+func clientPeerIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// rateLimit wraps dynamic requests with a per-session, per-guest, or per-IP budget.
 func rateLimit(rpm int, next http.Handler) http.Handler {
 	limiter := newRateLimiter(rpm)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

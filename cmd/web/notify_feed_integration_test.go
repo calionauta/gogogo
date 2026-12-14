@@ -48,15 +48,15 @@ func TestNotifyFeedCallsMatchTheEngine(t *testing.T) {
 	messages := waitForMessages(t, client, first.ID)
 	msg := messages[0]
 
-	// The count defaults to the in-app channel, so the email-only send above
-	// does not move it — that default is what keeps a badge from counting
-	// delivery records for every channel.
-	count, err := client.MessageCount(ctx, "ada")
+	// The in-app badge count defaults to the in-app channel, so the email-only
+	// send above does not move it — that default is what keeps a badge from
+	// counting delivery records for every channel.
+	count, err := client.UnreadCount(ctx, "ada")
 	if err != nil {
-		t.Fatalf("MessageCount: %v", err)
+		t.Fatalf("UnreadCount: %v", err)
 	}
 	if count != 0 {
-		t.Fatalf("MessageCount = %d, want 0 for an email-only send", count)
+		t.Fatalf("UnreadCount = %d, want 0 for an email-only send", count)
 	}
 
 	// The badge reading is the engine's own cheap count: in-app rows still

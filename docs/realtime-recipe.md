@@ -238,7 +238,10 @@ in `skills/gogogo-coding-standards/references/datastar.md`.
   loop with heartbeat (see `handleStream` in chat/whiteboard).
   Collaborative docs scope fan-out per doc (`BroadcastExceptToDoc` /
   `BroadcastToDoc` + a client-side `msg.doc` guard): a global broadcast
-  let any board/note overwrite every other board/note's view.
+  let any board/note overwrite every other board/note's view. When the
+  payload is nothing more than "this doc changed", `hub.NotifyDoc(docID)`
+  sends the `refresh` frame to that doc's tabs and no one else's — the two-line
+  way to wake a page after a durable write from a worker.
 - **Presence across instances** → two layers, both required, both attached in
   `cmd/web/main.go` after `startNATS`. `AttachDocBridge` puts the doc-scoped
   frames on `app.docbridge.<doc>`; `AttachPresenceFederation` puts each

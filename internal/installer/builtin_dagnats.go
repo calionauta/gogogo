@@ -16,6 +16,7 @@ var dagNatsBuiltinUnit = []builtinUnit{
 				path: chiGoFile,
 				substrs: []string{
 					"mountOnboarding(mux, onboardingH)",
+					"mountGraph(mux, a, cfg)",
 					// The engine package is gone with the unit: its import
 					// goes too. The import lives in onboarding.go, not chi.go,
 					// and that file is now declared as owned by the dagnats
@@ -116,7 +117,17 @@ var dagNatsBuiltinUnit = []builtinUnit{
 					"// compiled; when DAGNATS_ENABLED=false it no-ops.",
 				},
 			},
+			{
+				startMarker: "startNotify(lifecycleCtx, cfg, stack.Notify)",
+				endMarker:   "defer stopNotify()",
+				addAfter:    mainCallsAnchor,
+				alsoDeleteContains: []string{
+					"// notify is a dagnats PROGRAM on the engine above, served at /notify. Its",
+					"// defer is registered AFTER the engine's so it runs FIRST: the program",
+					"// drains before the engine it is attached to disappears.",
+				},
+			},
 		},
-		goModDrops: []string{"github.com/danmestas/dagnats"},
+		goModDrops: []string{"github.com/danmestas/dagnats", "github.com/danmestas/notify"},
 	},
 }

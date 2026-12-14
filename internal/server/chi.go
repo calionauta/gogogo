@@ -278,7 +278,7 @@ func BootChi(cfg *config.Config) (*ChiStack, error) {
 	// is loopback-only, so browsers reach it only through here.
 	mountConsoleProxy(mux, a, cfg)
 	mountNotify(mux, a, cfg, notifyMount)
-	mountGraph(mux, a, cfg, roomHost)
+	mountGraph(mux, a, cfg)
 	// Runtime dashboard: opt-in, operator-only, mounted before applyRBAC (internal/server/perf.go).
 	perfH := bootPerf(mux, a, cfg, &shutdown)
 	// Inbox bus feed (the inbox itself mounted via the seam).

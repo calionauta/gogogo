@@ -163,6 +163,7 @@ func (a *Auth) handleSignup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{jsonStatusKey: "verification_sent"})
 		return
 	}
+	a.PromoteGuest(r.Context(), w, r, user.ID)
 	http.SetCookie(w, a.sessionCookie(token))
 	writeJSON(w, map[string]string{"email": user.Email})
 }
@@ -222,6 +223,7 @@ func (a *Auth) handleSignin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"totp_required": true, "userId": user.ID})
 		return
 	}
+	a.PromoteGuestForToken(r.Context(), w, r, token)
 	http.SetCookie(w, a.sessionCookie(token))
 	writeJSON(w, map[string]string{jsonStatusKey: "ok"})
 }

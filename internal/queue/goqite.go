@@ -205,28 +205,44 @@ func (q *Queue) handle() (gq *goqite.Queue, unlock func(), ok bool) {
 // Enqueue wraps goqite.Send with a typed body. The data must already be
 // a marshalled queue.Job envelope when going through HandlerRegistry.
 func (q *Queue) Enqueue(ctx context.Context, data []byte) error {
+	return q.enqueueWithDelay(ctx, data, 0)
+}
+
+// EnqueueWithDelay enqueues data so workers receive it only after delay
+// elapses (negative delays clamp to zero). Useful for debouncing bursty
+// async jobs or scheduling deferred notifications without external timers.
+func (q *Queue) EnqueueWithDelay(ctx context.Context, data []byte, delay time.Duration) error {
+	return q.enqueueWithDelay(ctx, data, delay)
+}
+
+func (q *Queue) enqueueWithDelay(ctx context.Context, data []byte, delay time.Duration) error {
+	if delay < 0 {
+		delay = 0
+	}
 	gq, unlock, ok := q.handle()
 	if !ok {
 		return ErrQueueClosed
 	}
 	defer unlock()
-	slog.Info("queue: Enqueue called", "body_len", len(data))
-	err := gq.Send(ctx, goqite.Message{Body: data})
+	slog.Info("queue: Enqueue called", "body_len", len(data), "delay", delay)
+	err := gq.Send(ctx, goqite.Message{Body: data, Delay: delay})
 	slog.Info("queue: Enqueue result", "err", err)
 	return err
 }
 
-// ReceiveAndWait blocks for up to timeout waiting for a message. It returns
-// ErrQueueClosed when the queue is closed, including when Close runs WHILE the
-// call is parked: the handle stays valid until this call returns, so Close
-// waits for it instead of closing the database underneath it.
-func (q *Queue) ReceiveAndWait(ctx context.Context, timeout time.Duration) (*goqite.Message, error) {
+// ReceiveAndWait polls every interval until a message arrives or ctx ends. The
+// interval is goqite's poll tick, NOT a deadline: with a live ctx and an empty
+// queue it never returns. It returns ErrQueueClosed when the queue is closed,
+// including when Close runs WHILE the call is parked: the handle stays valid
+// until this call returns, so Close waits for it instead of closing the
+// database underneath it.
+func (q *Queue) ReceiveAndWait(ctx context.Context, interval time.Duration) (*goqite.Message, error) {
 	gq, unlock, ok := q.handle()
 	if !ok {
 		return nil, ErrQueueClosed
 	}
 	unlock() // see the two-tier rule on handle(): do not hold across the poll
-	return gq.ReceiveAndWait(ctx, timeout)
+	return gq.ReceiveAndWait(ctx, interval)
 }
 
 // Hub returns the SSEHub for streaming to browser clients.

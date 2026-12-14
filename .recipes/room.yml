@@ -8,13 +8,14 @@ upstream:
 files:
   features/room/components/page.templ: b8839dcc4f4a99dfe157dd9aa62ef6e981cc009757c7fa16dae0e3e632247589
   features/room/components/page_templ.go: 926c9bfbe09489dc8def801db34fa2f4386f1e3c406bffe3c1e107566669623d
-  features/room/handlers/chi.go: 686db8e1f00a16976c2c44ee4fcb9ffd3df6e8bddfd02a0d4c502cbf417f538a
-  features/room/handlers/chi_test.go: fc56b4e31e87370820ec2eff6a61ab4df04c1d878d34b1ade1e921b700f6477a
-  features/room/handlers/integration_test.go: 4ba22af3eea5d74e98663478d359baf5bf2c1227c124fd474edcf11145a93867
+  features/room/handlers/chi.go: 1e8ec1fd3a7b70128e06bc23cdb79ded65e0a2938dbb364437c1ce6461367dd3
+  features/room/handlers/chi_test.go: 994273338570a4cdd8cac6717c1cbe78e81100efe67e5c323848e2d59b630719
+  features/room/handlers/integration_test.go: 064869482037fa1330922b9d8f29845077b53c9f9d7fab814392498e5db95ea2
   features/room/handlers/patch_test.go: cce186622597ded83d2bb10466780d988a4f93e97f059247868d1a44032be583
   features/room/handlers/recipe.go: 2f82e4e3eb3eadee032a87f4939492956c4b310945991610ad4ffea5828d1e3a
   features/room/handlers/register.go: 705e696de3c30650ba864d45890c86b14efd0e75fd041f3419f06e716bff7414
-  features/room/handlers/stream.go: a74ba2bcf140de542f105f57e15274894fa245aa0fc49f5f566d64a64613004a
+  features/room/handlers/stream.go: ecec695c1be29d10cdbc171b24a53554f52978a8ae1a8fcdcb054d4294349cab
+  features/room/handlers/stream_heartbeat_test.go: 6176b29f9a254d071f9e2dba3eb35b02be1326743de18866586f59a978af0b85
   features/room/handlers/stream_test.go: 377987ea0dddf5f0d65a910a5f62ed67f3437f1f7284335cc1dbf0a3d0258471
 declaration:
   routes:

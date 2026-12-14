@@ -53,12 +53,10 @@ type SSEHub struct {
 
 	// docOf maps a connected clientID to the collaborative doc it is
 	// watching (the streamTag ServeStream registered with, i.e. the
-	// whiteboard/notes docID). Used by BroadcastToDoc/BroadcastExceptToDoc
-	// so a shapes/note-text event for docA never lands on a docB stream:
-	// without it every tab adopted the last broadcast from ANY doc and
-	// each side's edits overwrote the other's view. Clients without a
-	// doc (todo/chat streams) receive no doc-scoped events.
+	// whiteboard/notes docID). byDoc mirrors it as docID -> set(clientID)
+	// so doc-scoped fan-out only visits subscribers of that doc.
 	docOf map[string]string
+	byDoc map[string]map[string]struct{}
 
 	// viewOf maps a connected clientID to the listing slice its tab last
 	// asked for (filter + scope, stored on every list/fragment fetch).
@@ -117,6 +115,7 @@ func NewSSEHub(opts ...HubOption) *SSEHub {
 		buffer:    make(map[string][][]byte),
 		userOf:    make(map[string]string),
 		docOf:     make(map[string]string),
+		byDoc:     make(map[string]map[string]struct{}),
 		viewOf:    make(map[string]ViewPref),
 		maxBuffer: config.DefaultReplayBufferSize,
 		onDrop: func(clientID string, _ []byte, reason string) {
@@ -190,7 +189,7 @@ func (h *SSEHub) Unregister(clientID string) {
 	delete(h.clients, clientID)
 	delete(h.buffer, clientID)
 	delete(h.userOf, clientID)
-	delete(h.docOf, clientID)
+	h.detachDocLocked(clientID)
 	delete(h.viewOf, clientID)
 }
 
@@ -223,7 +222,7 @@ func (h *SSEHub) UnregisterIfCurrent(clientID string, ch chan []byte) bool {
 	delete(h.clients, clientID)
 	delete(h.buffer, clientID)
 	delete(h.userOf, clientID)
-	delete(h.docOf, clientID)
+	h.detachDocLocked(clientID)
 	delete(h.viewOf, clientID)
 	return true
 }

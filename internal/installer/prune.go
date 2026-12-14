@@ -65,12 +65,12 @@ func pruneOneRecipe(root, id string, drop []string, stdout io.Writer) error {
 	// The receipt names the slice's OWN files; the shared lines that wire it
 	// into the server live in the unit's declaration, which no receipt records.
 	// Applying it here is what lets the package it fed actually go away.
-	if u, ok := builtinUnitByID(id); ok {
+	if u, ok := builtinUnitForCap(id); ok {
 		if err := applyDropEdits(tree, u); err != nil {
 			return fmt.Errorf("scaffold: removing wiring of %s: %w", id, err)
 		}
 		// The unit's other capabilities, and the files they leave behind.
-		if err := dropUnitCapabilities(tree, u, drop); err != nil {
+		if err := dropUnitCapabilities(tree, u, id, drop); err != nil {
 			return fmt.Errorf("scaffold: %s: %w", id, err)
 		}
 	}
@@ -125,8 +125,8 @@ func removeEmptyFeatureDirs(root, id string) {
 //
 // Split from pruneOneRecipe so that function stays one recipe's flow — load,
 // remove, wire, regenerate — instead of holding the capability rules inline.
-func dropUnitCapabilities(tree *treeFS, u builtinUnit, drop []string) error {
-	if err := removeUnitCapabilities(tree, u, drop); err != nil {
+func dropUnitCapabilities(tree *treeFS, u builtinUnit, receiptID string, drop []string) error {
+	if err := removeUnitCapabilities(tree, u, receiptID, drop); err != nil {
 		return err
 	}
 	// A file an owned capability leaves behind because it is SHARED — and so not

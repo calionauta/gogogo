@@ -78,9 +78,14 @@ adapt the pattern into new code without copying the slice. Copying is a separate
 decision: `recipe install <id>` writes a receipt and an update debt, which only
 makes sense when the operator intends to keep editing that exact code.
 
-Scaffold drops the demo slices by default. `--recipes none` (the default)
-removes `chat`, `kiosk`, `notes`, `review`, `room` and `whiteboard`;
-`--recipes <ids>` drops exactly those; `--recipes all` keeps the tree whole.
+Scaffold drops the demo slices by default. `--recipes` names what is KEPT, not
+what is dropped: `--recipes none` (the default) keeps no demo and removes
+`chat`, `kiosk`, `notes`, `review`, `room` and `whiteboard`; `--recipes <ids>`
+keeps exactly those and drops the rest; `--recipes all` keeps the tree whole.
+Optional units that are not demos (`dagnats`, `nats`, `goakt`, `whiteboard`,
+`config-view`, `credits`, `sounds`, `genui`, `review`, `search`, `perf`,
+`offline-sync`, …) are trimmed with `--without <ids>`, in the same pass and
+under the same import gate; the plan lists every trim before it applies.
 A slice leaves as a unit: its receipt's file set, its policy block, its nav
 entry, its domain card and its generated registration entry — the receipt is
 the file set, so `TestDemoReceiptsCoverTheirSlice` fails when one file under
@@ -89,8 +94,8 @@ the file set, so `TestDemoReceiptsCoverTheirSlice` fails when one file under
 Removal is gated on real imports, not on a list of names. Before anything is
 deleted, `sliceImporters` parses every kept Go file (generated files exempt,
 because the prune regenerates them); a demo slice something still imports stays
-in the tree with the importer named, and an explicit `--recipes <id>` for it is
-an error. That is what makes the default safe: the product always builds, and
+in the tree with the importer named, and asking to drop a slice a kept file
+imports is an error. That is what makes the default safe: the product always builds, and
 the reason a slice stayed is printed rather than guessed.
 
 Two seams keep the core from importing a slice: routes mount through the

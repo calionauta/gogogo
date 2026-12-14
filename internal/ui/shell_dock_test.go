@@ -45,6 +45,11 @@ func TestAppDockMenuIsTheAccordionToggle(t *testing.T) {
 // denies /chat, so the third destination is Notes (viewer-allowed), not Chat.
 // Plain users and admins keep Todo/Board/Chat.
 func TestAppDockViewerSwapsChatForNotes(t *testing.T) {
+	for _, id := range []string{"todo", "whiteboard", "notes", "chat"} {
+		if _, ok := ByID(id); !ok {
+			t.Skipf("demo module %s trimmed from this build", id)
+		}
+	}
 	render := func(role string) string {
 		t.Helper()
 		var buf bytes.Buffer
@@ -73,6 +78,32 @@ func TestAppDockViewerSwapsChatForNotes(t *testing.T) {
 		}
 		if strings.Contains(got, `href="/notes"`) {
 			t.Errorf("%s dock links /notes (third slot is Chat here)", role)
+		}
+	}
+}
+
+func TestAppDockOmitsPrunedModules(t *testing.T) {
+	orig := Modules
+	t.Cleanup(func() { Modules = orig })
+	Modules = []Module{
+		{ID: ModuleInbox, Title: "Inbox", Pinned: true, Icon: "material-symbols:notifications", URL: "/notifications"},
+		{ID: "dashboard", Title: "Dashboard", Pinned: true, Icon: "material-symbols:grid-view", URL: "/dashboard"},
+		{ID: "rooms", Title: "Rooms", Group: GroupCollab, Icon: "material-symbols:groups", URL: "/rooms"},
+	}
+
+	var buf bytes.Buffer
+	if err := AppDock("rooms", "user").Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render trimmed dock: %v", err)
+	}
+	html := buf.String()
+	for _, want := range []string{`href="/rooms"`, `href="/notifications"`, `href="/dashboard"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("trimmed dock missing %q:\n%s", want, html)
+		}
+	}
+	for _, gone := range []string{`href="/todo"`, `href="/whiteboard"`, `href="/notes"`, `href="/chat"`} {
+		if strings.Contains(html, gone) {
+			t.Errorf("trimmed dock kept pruned link %q:\n%s", gone, html)
 		}
 	}
 }

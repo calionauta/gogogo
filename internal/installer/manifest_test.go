@@ -27,6 +27,7 @@ func TestValidateName(t *testing.T) {
 // unit maps to real registry capabilities, and the scaffold plan lists
 // everything (the demo slices are dropped by a separate selector).
 func TestManifestUnitsCoverTheRegistry(t *testing.T) {
+	requireTemplateIdentity(t)
 	byID := capabilities.ByID()
 	seen := map[string]bool{}
 	for _, u := range builtinUnits {
