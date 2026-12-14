@@ -15,6 +15,14 @@ merge commit and the branch commit. The `github` type takes its entries from the
 Pull Requests API instead (one entry per PR), which is why v0.43.0–v0.50.0 have
 no duplicates; `default` parsed raw commits and reintroduced them in 0.51.0.
 
+## 0.75.0 (2026-12-14)
+
+## What's Changed
+* feat: installer --without, keep-list --recipes, guest/public-room primitives, and five measured fixes by @calionauta in https://github.com/calionauta/gogogo/pull/519
+
+
+**Full Changelog**: https://github.com/calionauta/gogogo/compare/v0.74.6...v0.75.0
+
 ## 0.74.6 (2026-12-13)
 
 ## What's Changed
