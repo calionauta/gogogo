@@ -12,7 +12,6 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"net/http"
 	"sync"
 	"time"
@@ -24,8 +23,11 @@ import (
 	"github.com/calionauta/gogogo/config"
 	roomcomponents "github.com/calionauta/gogogo/features/room/components"
 	"github.com/calionauta/gogogo/internal/auth"
+	ic "github.com/calionauta/gogogo/internal/components"
+	dshelpers "github.com/calionauta/gogogo/internal/datastar"
 	"github.com/calionauta/gogogo/internal/demo"
 	appgoakt "github.com/calionauta/gogogo/internal/goakt"
+	"github.com/calionauta/gogogo/internal/i18n"
 	"github.com/calionauta/gogogo/internal/observability"
 	"github.com/calionauta/gogogo/internal/queue"
 )
@@ -35,6 +37,7 @@ import (
 type roomSystem interface {
 	Roster(ctx context.Context, id string) (appgoakt.Roster, error)
 	Tell(ctx context.Context, id string, msg any) error
+	Acquire(ctx context.Context, id, name, clientID string) (appgoakt.AcquireResult, error)
 }
 
 // mutateTimeout bounds one click (tell + read-back) so a stalled grain
@@ -55,6 +58,13 @@ const rejoinRetryDelay = 50 * time.Millisecond
 // count) is the real bound.
 const rosterRetryDelay = 50 * time.Millisecond
 
+// watcherState tracks one open room SSE connection and whether the tab has
+// explicitly left the room while keeping its socket open.
+type watcherState struct {
+	email string
+	left  bool
+}
+
 // Handler serves the room demo on chi. Roster state lives in grains, never
 // here; the ONE thing this handler remembers is who is watching, because a
 // crashed grain restarts EMPTY and presence is the connection — see
@@ -66,12 +76,15 @@ type Handler struct {
 	hub   *queue.SSEHub
 	// readBudget bounds readRoster's retries (overridable in tests).
 	readBudget time.Duration
-	// watchers maps a room to its live streams (clientID -> member email).
+	// heartbeatInterval bounds how often live SSE streams keep grain
+	// presence fresh (overridable in tests).
+	heartbeatInterval time.Duration
+	// watchers maps a room to its live streams (clientID -> watcherState).
 	// The hub cannot supply this: room streams deliberately register with no
 	// userID (BroadcastToAllUsers would otherwise feed todo record envelopes
 	// into a Datastar connection), so the name is kept where it is known.
 	mu       sync.Mutex
-	watchers map[string]map[string]string
+	watchers map[string]map[string]watcherState
 }
 
 // NewHandler builds the chi room handler. Nil deps panic: wire errors
@@ -82,8 +95,9 @@ func NewHandler(cfg *config.Config, a *auth.Auth, rooms roomSystem, hub *queue.S
 	}
 	return &Handler{
 		cfg: cfg, auth: a, rooms: rooms, hub: hub,
-		readBudget: rosterReadBudget,
-		watchers:   make(map[string]map[string]string),
+		readBudget:        rosterReadBudget,
+		heartbeatInterval: config.DefaultSSEHeartbeatInterval,
+		watchers:          make(map[string]map[string]watcherState),
 	}
 }
 
@@ -217,10 +231,10 @@ func (h *Handler) handleRoster(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) mutate(
 	w http.ResponseWriter, r *http.Request,
 	msg func(name, clientID string) any, extra map[string]any,
-) {
+) (string, string, bool) {
 	name, _, ok := h.owner(w, r)
 	if !ok {
-		return
+		return "", "", false
 	}
 	id := appgoakt.SanitizeRoomID(roomID(r))
 	clientID := r.URL.Query().Get("clientID")
@@ -228,7 +242,7 @@ func (h *Handler) mutate(
 	defer cancel()
 	if err := h.rooms.Tell(ctx, id, msg(name, clientID)); err != nil {
 		h.unavailable(r.Context(), w, id, "tell", err)
-		return
+		return id, clientID, false
 	}
 	// The clicker is excluded from the broadcast: it gets the same roster in
 	// the response below, rendered WITH its identity. A broadcast carries no
@@ -237,9 +251,10 @@ func (h *Handler) mutate(
 	roster, err := h.pushRosterExcept(ctx, id, clientID)
 	if err != nil {
 		h.unavailable(r.Context(), w, id, "read-after-tell", err)
-		return
+		return id, clientID, false
 	}
 	h.answerRoster(w, r, id, roster, name, extra)
+	return id, clientID, true
 }
 
 // answerRoster replies with the card patch (Datastar) when the caller is a
@@ -268,7 +283,7 @@ func (h *Handler) answerRoster(
 // per-name presence entry (see goakt.presenceKey) stays alive. The stream
 // does not use it: a live connection IS the liveness signal.
 func (h *Handler) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
-	h.mutate(w, r, func(name, clientID string) any {
+	_, _, _ = h.mutate(w, r, func(name, clientID string) any {
 		return appgoakt.RoomHeartbeat{Name: name, ClientID: clientID}
 	}, nil)
 }
@@ -277,19 +292,63 @@ func (h *Handler) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 // connection, so the stream never left — the grain just stopped counting it;
 // a join is what resumes it, and the answer clears $roomLeft on the card.
 func (h *Handler) handleJoin(w http.ResponseWriter, r *http.Request) {
-	h.mutate(w, r, func(name, clientID string) any {
+	id, clientID, ok := h.mutate(w, r, func(name, clientID string) any {
 		return appgoakt.RoomJoin{Name: name, ClientID: clientID}
 	}, nil)
+	if ok && clientID != "" {
+		h.setWatcherLeft(id, clientID, false)
+	}
 }
 
 func (h *Handler) handleAcquire(w http.ResponseWriter, r *http.Request) {
-	h.mutate(w, r, func(name, clientID string) any {
-		return appgoakt.RoomAcquire{Name: name, ClientID: clientID}
-	}, nil)
+	name, _, ok := h.owner(w, r)
+	if !ok {
+		return
+	}
+	id := appgoakt.SanitizeRoomID(roomID(r))
+	clientID := r.URL.Query().Get("clientID")
+	ctx, cancel := context.WithTimeout(r.Context(), mutateTimeout)
+	defer cancel()
+	res, err := h.rooms.Acquire(ctx, id, name, clientID)
+	if err != nil {
+		h.unavailable(r.Context(), w, id, "acquire", err)
+		return
+	}
+	roster, err := h.pushRosterExcept(ctx, id, clientID)
+	if err != nil {
+		h.unavailable(r.Context(), w, id, "read-after-acquire", err)
+		return
+	}
+	if r.Header.Get("Datastar-Request") != "true" {
+		writeJSON(w, http.StatusOK, roster)
+		return
+	}
+	sse := sdk.NewSSE(w, r)
+	if err := sendRosterPatch(r.Context(), sse, id, roster, name, nil); err != nil {
+		obsArgs := append(observability.WithComponent("room", "feature"), "room", id, "error", err)
+		observability.Warn(r.Context(), "room: answer patch failed", obsArgs...)
+		return
+	}
+	if !res.OK && res.Holder != "" {
+		h.emitHeldToast(r, sse, id, res.Holder)
+	}
+}
+
+func (h *Handler) emitHeldToast(r *http.Request, sse *sdk.ServerSentEventGenerator, id, holder string) {
+	msg := i18n.T(r.Context(), "room.hintHeld", map[string]any{"Holder": holder})
+	if err := dshelpers.RenderAndPatch(
+		sse,
+		ic.Toast(msg, "warning", ic.NewToastID()),
+		sdk.WithSelectorID("toast-container"),
+		sdk.WithModeAppend(),
+	); err != nil {
+		obsArgs := append(observability.WithComponent("room", "feature"), "room", id, "error", err)
+		observability.Warn(r.Context(), "room: acquire toast failed", obsArgs...)
+	}
 }
 
 func (h *Handler) handleRelease(w http.ResponseWriter, r *http.Request) {
-	h.mutate(w, r, func(name, _ string) any { return appgoakt.RoomRelease{Name: name} }, nil)
+	_, _, _ = h.mutate(w, r, func(name, _ string) any { return appgoakt.RoomRelease{Name: name} }, nil)
 }
 
 // handleLeave is the one mutation whose answer carries per-viewer state: this
@@ -298,9 +357,17 @@ func (h *Handler) handleRelease(w http.ResponseWriter, r *http.Request) {
 // Rejoin; the flag lives in the tab's signals, so no later broadcast (which
 // cannot know who is reading) can bring the buttons back.
 func (h *Handler) handleLeave(w http.ResponseWriter, r *http.Request) {
-	h.mutate(w, r, func(name, clientID string) any {
+	reqID := appgoakt.SanitizeRoomID(roomID(r))
+	reqClient := r.URL.Query().Get("clientID")
+	if reqClient != "" {
+		h.setWatcherLeft(reqID, reqClient, true)
+	}
+	_, _, ok := h.mutate(w, r, func(name, clientID string) any {
 		return appgoakt.RoomLeave{Name: name, ClientID: clientID}
 	}, roomcomponents.RoomLeftSignal())
+	if !ok && reqClient != "" {
+		h.setWatcherLeft(reqID, reqClient, false)
+	}
 }
 
 func (h *Handler) handleCrash(w http.ResponseWriter, r *http.Request) {
@@ -363,9 +430,9 @@ func (h *Handler) addWatcher(id, clientID, email string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.watchers[id] == nil {
-		h.watchers[id] = make(map[string]string)
+		h.watchers[id] = make(map[string]watcherState)
 	}
-	h.watchers[id][clientID] = email
+	h.watchers[id][clientID] = watcherState{email: email, left: false}
 }
 
 // dropWatcher forgets one stream (its last one — the reconnect guard makes
@@ -379,12 +446,40 @@ func (h *Handler) dropWatcher(id, clientID string) {
 	}
 }
 
-// watchersOf snapshots the room's live streams, so a crash never holds the
-// handler lock while talking to the grain.
+// setWatcherLeft marks whether a connected stream explicitly left the room.
+func (h *Handler) setWatcherLeft(id, clientID string, left bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	roomWatchers := h.watchers[id]
+	if roomWatchers == nil {
+		return
+	}
+	st, ok := roomWatchers[clientID]
+	if !ok {
+		return
+	}
+	st.left = left
+	roomWatchers[clientID] = st
+}
+
+// watcherActive reports whether clientID is still watching id without leaving.
+func (h *Handler) watcherActive(id, clientID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	st, ok := h.watchers[id][clientID]
+	return ok && !st.left
+}
+
+// watchersOf snapshots the room's active streams, so a crash never holds the
+// handler lock while talking to the grain and does not resurrect leavers.
 func (h *Handler) watchersOf(id string) map[string]string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := make(map[string]string, len(h.watchers[id]))
-	maps.Copy(out, h.watchers[id])
+	for clientID, st := range h.watchers[id] {
+		if !st.left {
+			out[clientID] = st.email
+		}
+	}
 	return out
 }
