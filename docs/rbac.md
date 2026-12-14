@@ -263,6 +263,12 @@ surfaces hit them by design — each failure tells you what to decide:
   `viewerWildcards` with a one-line justification.
 - **New feature paths**: extend the coverage test (fail-closed
   otherwise) and mirror the user block.
+- **A genuinely public write** (a guest room, an RSVP form, a webhook): call
+  `rbac.RegisterPublicWrite(pattern, reason)` at boot. The reason is required
+  and is what a reviewer reads — name how anonymous abuse is mitigated
+  (signed `gogogo_guest` cookie, per-guest and per-IP throttles, an explicit
+  `anonymous` policy row). `TestNoMutatingRouteIsAnonymous` then accepts the
+  pattern instead of failing the build.
 
 ## Dynamic permissions
 

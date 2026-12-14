@@ -27,8 +27,9 @@ two-file layout (`.env.age` is read, `.env` is the plaintext working copy):
 | `HTTP_ACCESS_LOG` | `false` | Emit one structured `http: request` line per request (method, path, status, bytes, duration, stream). A stream is logged when it closes, with its real duration. Off by default: a busy SSE page logs a line per stream. A request owned by a mounted capability (every recipe and feature route) is logged **even when this is false**, with a `capability` field — the structural interaction log. The write is flusher-preserving, so enabling it never breaks an SSE handler. |
 | `DATA_DIR` | `data` | Root for runtime data. The per-store defaults below (`TURSO_DB_PATH`, `NATS_STORE_DIR`, `DAGNATS_STORE_DIR`, `LICENSE_FILE`, the queue and credentials ledgers) live **under** it, so moving `DATA_DIR` moves all of them; an explicit per-store variable overrides its default. |
 | `APP_URL` | unset | Public origin used to build links that leave the process (the magic-link email), e.g. `https://app.example.com`. Required for magic links: without it the endpoint fails closed rather than trusting the request `Host` (which a proxy may rewrite and an attacker may forge). Malformed values fail the boot. Magic, verification and reset links are built from this origin. |
-| `RATE_LIMIT_RPM` | `1200` | Per-session dynamic-request budget per minute. `0` disables the in-process limiter; the edge reverse proxy remains the primary throttle for a fleet. Signed-out requests are not counted (their expensive surfaces have dedicated throttles). |
+| `RATE_LIMIT_RPM` | `1200` | Per-session dynamic-request budget per minute, falling back to the `gogogo_guest` cookie and then the peer IP for callers without a session so guests cannot bypass it. `0` disables the in-process limiter; the edge reverse proxy remains the primary throttle for a fleet. Behind a proxy the peer IP is the proxy's, so keep the limiter for signed-in/guest identities there. |
 | `MAGIC_LINK_BIND_BROWSER` | `false` | Strict mode: a magic link only completes in the browser that requested it (cookie + `bind`). Off by default because email clients open links in another browser/webview; cross-device works either way, and the emailed GET is read-only. |
+| `MAGIC_LINK_AUTO_SIGNUP` | `false` | Create a new account on a valid magic-link confirm for an unknown address instead of answering 404. Off by default: existing flows only sign in people who already have an account. |
 | `REQUIRE_EMAIL_VERIFICATION` | `false` | Block password login until the address confirms the emailed verification link. OAuth-verified addresses bypass it. |
 | `SESSION_IDLE_TIMEOUT` | `0` | Inactivity window (e.g. `30m`, `12h`). `0` keeps the absolute seven-day session TTL only. |
 | `SMTP_ADDR` / `SMTP_FROM` | unset | SMTP relay and envelope sender for verification/reset mail, e.g. `smtp.example.com:587` / `no-reply@example.com`. Empty leaves those endpoints closed (503). |
@@ -92,6 +93,8 @@ Both are off by default and share one in-process bus; see [Hooks, events and ana
 | `GOAI_API_KEY` | unset | Any OpenAI-compatible provider key. Unset → the AI suggest route is not registered and the button is hidden. |
 | `GOAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible base URL |
 | `GOAI_MODEL` | `gpt-4o-mini` | Default model |
+| `AI_PROVIDERS` | unset | JSON array of OpenAI-compatible providers (`[{id,label,baseUrl,key,model,timeoutSeconds}]`); when set it replaces the single `GOAI_*` provider and callers may pick one per request. `internal/llm.NewRegistryFromConfig` reads it |
+| `AI_DEFAULT` | unset | Provider `id` used when a caller names none (falls back to the first declared provider) |
 | `SIMULATE_LLM` | anything but `false` | In-process fake LLM scripting 500 → retry → slow → 200, so you can watch the retry toasts without a provider key. Enabled unless explicitly set to `false` — including in production |
 
 ### Review loop (jev judge)

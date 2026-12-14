@@ -213,6 +213,18 @@ resolves to zero without it, so the board renders but cannot be drawn on.
 `scripts/whiteboard-client.test.mjs` pins the canvas height for exactly that
 reason, and `smoke.mjs` pins both rail states at their breakpoints.
 
+## Chromeless pages: `ui.FocusShell`
+
+A public or focused flow (a guest room, an onboarding wizard, a form someone
+opens from a link) must not inherit the signed-in chrome: the rail, the AppDock
+and the 401-redirect listener all assume a session. `internal/ui.FocusShell(
+title, signals, head, body)` renders the same theme bootstrap, CSP nonces,
+static assets and `#toast-container` **without** that chrome, and its test
+(`TestFocusShellIsChromelessAndHasNoLoginRedirect`) fails if the rail, the dock
+or the login redirect ever comes back. Reach for it instead of hand-writing an
+`<html>` document: the assets and the nonce wiring are the part that breaks
+silently when copied.
+
 ## Adding a module
 
 1. One entry in `internal/ui/modules.go` (`ID`, `Title`, `Group`, `Icon`, `URL`,

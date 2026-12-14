@@ -35,6 +35,11 @@ window. Before the heartbeat the window had to cover the slowest legitimate job
 anyway: goqite caps redelivery at MaxReceive, and persistence dedupes by idem key
 while live SSE sends do not.
 
+Due dates are the queue's, not a timer's: `Queue.EnqueueWithDelay(ctx, body, d)`
+sets goqite's `Delay`, so a deferred job (a reminder, a debounce, a room's next
+due time) survives a restart and fires once instead of being re-created by an
+in-memory ticker that dies with the process.
+
 ## Transport matrix (queryable)
 
 Which wire carries what, what it falls back to, and the switch. There is
