@@ -281,6 +281,9 @@ func blockEndLine(lines []string, start int, r stripRule) int {
 // run here: the scaffold's proof step already builds the tree, and a formatting
 // pass over a half-declared edit would hide a syntax error behind a reformat.
 func writeSourceLines(tree *treeFS, path string, lines []string) error {
+	if strings.HasSuffix(path, ".go") {
+		lines = pruneUnusedImportLines(lines)
+	}
 	body := strings.Join(lines, "\n")
 	// Collapse the blank-line run a deletion can leave behind, so the result
 	// still reads like code someone wrote.

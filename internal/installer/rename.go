@@ -422,7 +422,7 @@ func rewriteRenameFile(
 			text = strings.ReplaceAll(text, newName, token)
 		}
 	}
-	text = strings.ReplaceAll(text, oldName, newName)
+	text = replaceBareName(text, oldName, newName)
 	for token, repo := range placeholders {
 		text = strings.ReplaceAll(text, token, repo)
 	}
@@ -435,6 +435,39 @@ func rewriteRenameFile(
 		}
 	}
 	return nil
+}
+
+// replaceBareName rewrites the template's bare name everywhere the pass used
+// to, except inside a longer identifier: there a hyphenated newName
+// (`bussola-coletiva-gogogo`) is a syntax error — the module-root package
+// (`gogogofullstacktemplate`) and the JS globals (`__gogogoClientID`) take the
+// name with its hyphens removed instead. For a newName with no hyphen the two
+// forms are identical.
+func replaceBareName(text, oldName, newName string) string {
+	ident := strings.ReplaceAll(newName, "-", "")
+	var b strings.Builder
+	for i := 0; i < len(text); {
+		j := strings.Index(text[i:], oldName)
+		if j < 0 {
+			b.WriteString(text[i:])
+			break
+		}
+		j += i
+		b.WriteString(text[i:j])
+		end := j + len(oldName)
+		if (j > 0 && isIdentByte(text[j-1])) || (end < len(text) && isIdentByte(text[end])) {
+			b.WriteString(ident)
+		} else {
+			b.WriteString(newName)
+		}
+		i = end
+	}
+	return b.String()
+}
+
+// isIdentByte reports whether b continues a Go/JS identifier.
+func isIdentByte(b byte) bool {
+	return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 }
 
 // ownerConstantRE matches the tool's owner constant declaration, whatever the
