@@ -6,6 +6,8 @@ package installer
 // separately.
 
 import (
+	"slices"
+
 	"github.com/calionauta/gogogo/internal/capabilities"
 )
 
@@ -15,10 +17,7 @@ import (
 // Preset name consts. The presets themselves are retired with the trim
 // operation; the names survive only as advise match keywords.
 const (
-	presetMinimal = "minimal"
-)
-
-const (
+	presetMinimal  = "minimal"
 	unitDagnats    = "dagnats"
 	unitGoAkt      = "goakt"
 	unitWhiteboard = "whiteboard"
@@ -161,6 +160,11 @@ type stripRule struct {
 	addBefore          string
 	addAfter           string
 	alsoDeleteContains []string
+	// legacy marks a rule that matches only a tree scaffolded by an older
+	// release (the update-loop scaffolds the previous release's source tree).
+	// The drift test skips it: the current tree is expected NOT to carry the
+	// old shape. Drop the rule once no supported release has that shape.
+	legacy bool
 }
 
 // fileStrip applies stripRules to one repo-relative file, skipping the
@@ -175,6 +179,7 @@ type fileStrip struct {
 type fileDrop struct {
 	path    string
 	substrs []string
+	legacy  bool
 }
 
 // fileReplace replaces old with new inside the first line containing
@@ -184,6 +189,7 @@ type fileReplace struct {
 	matchSubstr string
 	old         string
 	newStr      string
+	legacy      bool
 }
 
 // soundsDropLines are the .templ lines removed from every page layout
@@ -221,7 +227,10 @@ const (
 // chiGoFile is the shared route-wiring file: BootChi composes one handler per
 // capability and buildChiMux mounts one route subtree per capability,
 // so trims here are line drops (both files live in this one source file).
-const chiGoFile = "internal/server/chi.go"
+const (
+	chiGoFile      = "internal/server/chi.go"
+	mountGraphFile = "internal/server/mount_graph.go"
+)
 
 // bootHelpersFile holds the BootChi helpers (seed, RBAC, LLM, review)
 // that chi.go would otherwise outgrow: the file-size gate caps every
@@ -318,8 +327,33 @@ var baseBuiltinUnits = []builtinUnit{
 				},
 			},
 			{
-				path:    "internal/server/mount_graph.go",
+				path:    mountGraphFile,
 				substrs: []string{"attachGraphPresence(h)"},
+			},
+			{
+				// A tree scaffolded by an older release still carries the graph's
+				// GoAkt presence adapter inline in mount_graph.go.
+				path:    mountGraphFile,
+				substrs: []string{`appgoakt "github.com/calionauta/gogogo/internal/goakt"`},
+				legacy:  true,
+			},
+		},
+		// Older trees pass the room host into mountGraph; the trimmed root has
+		// no host to pass (current trees already call it without the argument).
+		replaces: []fileReplace{
+			{
+				path:        chiGoFile,
+				matchSubstr: "mountGraph(mux, a, cfg, roomHost)",
+				old:         "mountGraph(mux, a, cfg, roomHost)",
+				newStr:      "mountGraph(mux, a, cfg)",
+				legacy:      true,
+			},
+			{
+				path:        mountGraphFile,
+				matchSubstr: "func mountGraph(m *Router, a *auth.Auth, cfg *config.Config, roomHost *appgoakt.Host) {",
+				old:         "func mountGraph(m *Router, a *auth.Auth, cfg *config.Config, roomHost *appgoakt.Host) {",
+				newStr:      "func mountGraph(m *Router, a *auth.Auth, cfg *config.Config) {",
+				legacy:      true,
 			},
 		},
 
@@ -340,6 +374,26 @@ var baseBuiltinUnits = []builtinUnit{
 		},
 		goModDrops: []string{"github.com/tochemey/goakt/v4"},
 		extraStrips: []fileStrip{
+			{
+				// Older trees: the graph's GoAkt presence adapter (if-block, type
+				// and Roster method) leaves with the engine, and mountGraph loses
+				// its roomHost parameter.
+				path: mountGraphFile,
+				rules: []stripRule{
+					{
+						startMarker:       "if roomHost != nil {",
+						endIsClosingBrace: true,
+						endBrace:          "}",
+						legacy:            true,
+					},
+					{
+						startMarker:       "// presenceReader adapts the GoAkt room host",
+						endIsClosingBrace: true,
+						endBrace:          "}",
+						legacy:            true,
+					},
+				},
+			},
 			{
 				// The room-absence test is the room slice's own assertion: it
 				// checks the mux has no /room route when the engine is off.
@@ -419,4 +473,28 @@ var baseBuiltinUnits = []builtinUnit{
 var servantOwners = map[string][]string{
 	recipeNotes:      {"internal/collab"},
 	recipeWhiteboard: {"internal/collab"},
+}
+
+// keptByAnotherSlice reports whether a capability is a SLICE that survives this
+// scaffold, in which case removing its package would break the tree.
+//
+// Slices are the capabilities with a recipe receipt; a servant like collab has
+// none, so it is never kept on its own behalf — only as a dependency of a slice
+// that stays.
+func keptByAnotherSlice(capID string, drop []string) bool {
+	if !slices.Contains(demoSlices, capID) {
+		return false
+	}
+	return !slices.Contains(drop, capID)
+}
+
+// allDropped reports whether every capability an AlsoWhenDropped declaration
+// names is in the drop list.
+func allDropped(ids, drop []string) bool {
+	for _, id := range ids {
+		if !slices.Contains(drop, id) {
+			return false
+		}
+	}
+	return true
 }

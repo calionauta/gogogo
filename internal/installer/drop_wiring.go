@@ -201,7 +201,8 @@ func countBraceDelta(line string) int {
 	return strings.Count(line, "{") - strings.Count(line, "}")
 }
 
-// stripMarkedBlock removes the span a stripRule marks.
+// stripMarkedBlock removes every span a stripRule marks (substring match, so
+// repeated marker pairs all go).
 //
 // Two forms are supported, because the units use both:
 //
@@ -228,18 +229,26 @@ func stripMarkedBlock(tree *treeFS, relPath string, r stripRule) error {
 		return err
 	}
 	lines := strings.Split(string(raw), "\n")
-	start := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, r.startMarker) })
-	if start < 0 {
+	changed := false
+	for {
+		start := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, r.startMarker) })
+		if start < 0 {
+			break
+		}
+		end := blockEndLine(lines, start, r)
+		if end < 0 {
+			break
+		}
+		out := make([]string, 0, len(lines)-(end-start))
+		out = append(out, dropNolintAbove(lines[:start])...)
+		out = append(out, lines[end+1:]...)
+		lines = out
+		changed = true
+	}
+	if !changed {
 		return nil
 	}
-	end := blockEndLine(lines, start, r)
-	if end < 0 {
-		return nil
-	}
-	out := make([]string, 0, len(lines)-(end-start))
-	out = append(out, dropNolintAbove(lines[:start])...)
-	out = append(out, lines[end+1:]...)
-	return writeSourceLines(tree, path, out)
+	return writeSourceLines(tree, path, lines)
 }
 
 // blockEndLine is the last line of the span a stripRule selects, or -1.
@@ -336,41 +345,20 @@ func removeUnitCapabilities(tree *treeFS, u builtinUnit, receiptID string, drop 
 				return fmt.Errorf("removing %s: %w", dir, err)
 			}
 		}
-		// A file this capability OWNS may be shared with another one, so it only
-		// goes when the package it IMPORTS is gone. presence.go is the case: it is
-		// whiteboard's declared file, but notes is often the last consumer, so
-		// keying on the recipe that happened to run never matched. The import list
-		// is already the declaration and the filesystem is already the answer.
+		// A shared file names its other consumers (AlsoWhenDropped) and stays
+		// while one survives; every other owned file leaves with the
+		// capability, even when its imports still resolve (todo's panel seam).
 		for _, f := range c.Files {
-			path := filepath.Join(tree.root, filepath.FromSlash(f))
-			if strings.HasSuffix(f, ".go") {
-				orphaned, serr := fileImportsMissingPackage(tree, path)
-				if serr != nil {
-					return fmt.Errorf("inspecting %s: %w", f, serr)
-				}
-				if !orphaned {
-					continue
-				}
+			if len(c.AlsoWhenDropped) > 0 && !allDropped(c.AlsoWhenDropped, drop) {
+				continue
 			}
+			path := filepath.Join(tree.root, filepath.FromSlash(f))
 			if err := tree.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return fmt.Errorf("removing %s: %w", f, err)
 			}
 		}
 	}
 	return nil
-}
-
-// keptByAnotherSlice reports whether a capability is a SLICE that survives this
-// scaffold, in which case removing its package would break the tree.
-//
-// Slices are the capabilities with a recipe receipt; a servant like collab has
-// none, so it is never kept on its own behalf — only as a dependency of a slice
-// that stays.
-func keptByAnotherSlice(capID string, drop []string) bool {
-	if !slices.Contains(demoSlices, capID) {
-		return false
-	}
-	return !slices.Contains(drop, capID)
 }
 
 // builtinUnitByID looks a unit up in the canonical list.

@@ -20,6 +20,8 @@ const (
 	// configPageTempl is the admin page both the components section and the
 	// sounds trim address: one spelling so a rename cannot strand a rule.
 	configPageTempl = "features/config/components/page.templ"
+	// todoMutationsFile holds the todo mutation handlers the panel seam edits.
+	todoMutationsFile = "features/todo/handlers/mutations.go"
 )
 
 var genuiBuiltinUnits = []builtinUnit{
@@ -29,21 +31,6 @@ var genuiBuiltinUnits = []builtinUnit{
 		// genui components (no-compile without it), so one unit is the only
 		// honest shape (see internal/capabilities).
 		extraStrips: []fileStrip{
-			{
-				// The panel branches in the todo mutations go with the unit:
-				// they answer through panel_action.go, which the unit deletes
-				// (its Files entry), so a trimmed tree must not call it. The
-				// page paths they wrap stay byte-identical. One rule covers
-				// all nine regions (toggle/delete × target/read/save/outcome):
-				// markers match by substring, so repeats are stripped too.
-				path: "features/todo/handlers/mutations.go",
-				rules: []stripRule{
-					{
-						startMarker: "// trim-genui:panel:start",
-						endMarker:   "// trim-genui:panel:end",
-					},
-				},
-			},
 			{
 				// The panel's slice-tab branch in the list route answers
 				// through answerPanelList (panel_action.go), so it leaves with
@@ -112,6 +99,17 @@ var genuiBuiltinUnits = []builtinUnit{
 					endBrace:          "}",
 				}},
 			},
+			{
+				// The todo declaration's panel spec names the panel this unit owns;
+				// without the catalog nothing installs it (its ListFilters vocabulary
+				// leaves with files/panel.go above).
+				path: "features/todo/handlers/recipe.go",
+				rules: []stripRule{{
+					startMarker:       "Panel: &recipe.PanelSpec{",
+					endIsClosingBrace: true,
+					endBrace:          "},",
+				}},
+			},
 		},
 		blockStrips: []stripRule{
 			{
@@ -120,8 +118,38 @@ var genuiBuiltinUnits = []builtinUnit{
 				endIsClosingBrace: true,
 				endBrace:          "\t}",
 			},
+			{
+				// The todo panel branches answer through panel_action.go, which
+				// this unit deletes; the page path each wraps stays byte-identical.
+				// Matched structurally (the if + its body) instead of by marker so
+				// a tree scaffolded by an older release — whose delete branch had
+				// no start marker — trims to the same result.
+				path:              todoMutationsFile,
+				startMarker:       "if h.answerPanelReadErr(",
+				endIsClosingBrace: true,
+				endBrace:          "}",
+			},
+			{
+				path:              todoMutationsFile,
+				startMarker:       "if h.answerPanelWriteErr(",
+				endIsClosingBrace: true,
+				endBrace:          "}",
+			},
 		},
 		extraDrops: []fileDrop{
+			{
+				// The panel seam's single-line remnants in the todo mutations:
+				// the slot target, the panel outcome calls, and the marker
+				// comments the blocks above consume by structure. None opens a
+				// brace, so a whole-line drop is safe here.
+				path: todoMutationsFile,
+				substrs: []string{
+					"// trim-genui:panel:start",
+					"target := formTarget(r) // trim-genui:panel:end",
+					"h.answerToggleOutcome(",
+					"h.answerDeleteOutcome(",
+				},
+			},
 			{
 				path: chiGoFile,
 				substrs: []string{
@@ -170,5 +198,14 @@ var genuiBuiltinUnits = []builtinUnit{
 				},
 			},
 		},
+		// handleDelete's `item` feeds only the panel outcome the strip above
+		// removes; without it the declaration is unused and the proof build
+		// fails with "declared and not used: item".
+		replaces: []fileReplace{{
+			path:        todoMutationsFile,
+			matchSubstr: "item, derr := h.svc().Delete(ctx, owner, role, id)",
+			old:         "item, derr :=",
+			newStr:      "_, derr :=",
+		}},
 	},
 }
