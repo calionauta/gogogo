@@ -375,7 +375,9 @@ jobs:
         run: |
           set -euo pipefail
           host="$(printf '%s' "$DEPLOY_HOST" | tr -d '[:space:]')"
-          for i in $(seq 1 30); do
+          tailscale status --json | python3 -c "import json,sys; d=json.load(sys.stdin); s=d['Self']; print('self', s.get('TailscaleIPs'), s.get('Tags'), 'relay', s.get('Relay')); [print('peer', p.get('HostName'), p.get('TailscaleIPs'), 'relay', p.get('Relay'), 'online', p.get('Online'), 'cur', p.get('CurAddr'), 'endpoints', p.get('Endpoints')) for p in d['Peer'].values()]"
+          timeout 15 tailscale ping -c 2 --timeout 5s "$host" || true
+          for i in $(seq 1 10); do
             if timeout 12 tailscale ping -c 1 --timeout 5s "$host" >/dev/null 2>&1; then
               echo "tailnet path to $host is up (attempt $i)"
               exit 0
