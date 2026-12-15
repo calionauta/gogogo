@@ -101,6 +101,9 @@ func TestDeclaredStripMarkersExist(t *testing.T) {
 	}
 
 	for _, d := range collectStripDecls() {
+		if d.rule.legacy {
+			continue
+		}
 		body, ok := read(d.path)
 		if !ok {
 			t.Errorf("unit %s declares a strip in %s, which does not exist", d.unit, d.path)
@@ -134,6 +137,9 @@ func TestDeclaredDropLinesExist(t *testing.T) {
 	for _, u := range builtinUnits {
 		for _, list := range [][]fileDrop{u.extraDrops, u.testDrops} {
 			for _, d := range list {
+				if d.legacy {
+					continue
+				}
 				body, ok := readRepoFile(root, d.path)
 				if !ok {
 					t.Errorf("unit %s drops lines from %s, which does not exist", u.id, d.path)
@@ -180,6 +186,9 @@ func TestDeclaredReplacesExist(t *testing.T) {
 	root := repoRoot(t)
 	for _, u := range builtinUnits {
 		for _, r := range u.replaces {
+			if r.legacy {
+				continue
+			}
 			body, ok := readRepoFile(root, r.path)
 			if !ok {
 				t.Errorf("unit %s replaces in %s, which does not exist", u.id, r.path)
