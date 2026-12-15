@@ -77,7 +77,10 @@ agent has:
   `capabilities_list` / `recipe_describe` / `recipe_source` let the agent read
   before it writes. Wire it per client (Claude Code `.mcp.json`, Codex
   `~/.codex/config.toml` `[mcp_servers.gogogo]`, `opencode mcp add gogogo -- …`,
-  `pi mcp add gogogo -- …`); see `docs/mcp.md`.
+  `pi mcp add gogogo -- …`); see `docs/mcp.md`. If the agent runs in a
+  container that cannot spawn a host process, see its “Agents that cannot
+  spawn a local process” section: the stdio→HTTP bridge lives in the runtime's
+  host stack, never in the product repository.
 - **CLI (`gogogo`)** — one verb, scriptable, same output with
   `--format json`. Use it when the agent has a shell and prefers one command to
   a tool call, or when a human is typing.

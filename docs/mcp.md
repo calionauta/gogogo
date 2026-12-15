@@ -67,6 +67,25 @@ expands it before the client ever sees it, or write the absolute path
 (`echo $HOME`) into a config file. Cursor, VS Code, BB and other
 JSON-config clients take the Claude Code block verbatim.
 
+### Agents that cannot spawn a local process
+
+An agent inside a container platform reaches MCP over HTTP and cannot spawn a
+host binary, so put a stdio→HTTP bridge (for example `supergateway`) in front of
+`gogogo-mcp`. Only the transport changes: the binary, the tools and their `dir`
+argument stay the same.
+
+The bridge belongs to the runtime's own host stack, never to a product
+repository — one bridge serves every checkout, and a copy inside a product repo
+turns a global service into that project's private concern. Publish no port:
+these tools rewrite the tree `dir` names, so keep the bridge on the runtime's
+private network and confine paths with `GOGOGO_ALLOWED_ROOTS` to one mounted
+workspace root (the agent passes container paths under it, not host paths).
+Two image facts are measured: the base image must be glibc (the release binary
+is dynamically linked) and must carry the system CA file (Go reads it, not
+node's bundled roots) — `node:22-bookworm`, not alpine or slim; the mutating
+tools also shell out to the toolchain the tree declares (`go`, `gcc`, `make`,
+`git`).
+
 ## Evolution surface vs consumer surface
 
 Two roles, two pairs of surfaces, and each pair lives in the tree that serves
