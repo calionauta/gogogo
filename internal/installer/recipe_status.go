@@ -79,7 +79,7 @@ func parseRecipeLookupArgs(command string, args []string) (recipeLookupArgs, err
 		}
 	}
 	if len(opt.locales) == 0 {
-		opt.locales = []string{"en"}
+		opt.locales = []string{projectlocales.Default[0]}
 	}
 	return opt, nil
 }

@@ -8,11 +8,33 @@ import (
 	"testing"
 )
 
-func TestEnsureExistingDirTouchesNothing(t *testing.T) {
+func TestEnsureExistingNonEmptyDirTouchesNothing(t *testing.T) {
 	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	opt := options{dir: dir}
 	if err := ensureCheckoutDir(context.Background(), opt, devNull(t), devNull(t)); err != nil {
-		t.Fatalf("existing dir should pass untouched: %v", err)
+		t.Fatalf("existing non-empty dir should pass untouched: %v", err)
+	}
+}
+
+func TestEnsureExistingEmptyDirClonesIntoIt(t *testing.T) {
+	old := gitClone
+	defer func() { gitClone = old }()
+	cloned := ""
+	gitClone = func(_ context.Context, dir string) error {
+		cloned = dir
+		return nil
+	}
+	dir := t.TempDir() // exists and is empty, as bb/IDE project dirs are
+	opt := options{dir: dir, yes: true}
+	var out strings.Builder
+	if err := ensureCheckoutDir(context.Background(), opt, devNull(t), &out); err != nil {
+		t.Fatalf("empty existing dir should clone into it: %v", err)
+	}
+	if cloned != dir {
+		t.Errorf("cloned into %q, want %q", cloned, dir)
 	}
 }
 

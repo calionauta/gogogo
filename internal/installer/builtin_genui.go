@@ -32,6 +32,16 @@ var genuiBuiltinUnits = []builtinUnit{
 		// honest shape (see internal/capabilities).
 		extraStrips: []fileStrip{
 			{
+				// The inbox panel file left with the unit; its registration in
+				// the notifications recipe must go with it.
+				path: "features/notifications/handlers/register.go",
+				rules: []stripRule{{
+					startMarker:       "if d.Panels != nil && h.inbox != nil {",
+					endIsClosingBrace: true,
+					endBrace:          "\t}",
+				}},
+			},
+			{
 				// The panel's slice-tab branch in the list route answers
 				// through answerPanelList (panel_action.go), so it leaves with
 				// the unit; the page's own filter/scope path stays as it was.

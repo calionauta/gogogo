@@ -33,18 +33,11 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 		return err
 	}
 	// Prune and record BEFORE the rename, while every path still has the name
-	// this binary was compiled against.
-	//
-	// The builder goes first: after the rename `cmd/gogogo-mcp` becomes
-	// `cmd/<product>-mcp`, which is the consumer MCP's own new name, so the two
-	// become indistinguishable. The shape record goes last of the three
-	// because it is written to `.gogogo/shape.yml`, and the rename then moves
-	// the directory to `.<product>/` and rewrites the entrypoint paths inside
-	// it in step with the directory move. Recording after the rename recreates
-	// `.gogogo/` and leaves the real tree without a record.
-	if err := removeEvolutionPair(opt.dir); err != nil {
-		return err
-	}
+	// this binary was compiled against. The shape record is written to
+	// `.gogogo/shape.yml`; the rename then moves the directory to `.<product>/`
+	// and rewrites the entrypoint paths inside it in step with the directory
+	// move. Recording after the rename recreates `.gogogo/` and leaves the real
+	// tree without a record.
 	if err := applyShapeIfNeeded(opt, stdout); err != nil {
 		return err
 	}
@@ -79,7 +72,7 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 // registry conformance test looks for directories nobody meant to keep.
 func writeAgentsForPlan(ctx context.Context, dir, projectName string, plan scaffoldPlan) error {
 	ids := collectRemovedIDs(plan)
-	paths := collectRemovedPaths(projectName, ids, plan)
+	paths := collectRemovedPaths(ids, plan)
 	return writeAgentsWith(ctx, dir, projectName, ids, paths)
 }
 
@@ -98,7 +91,7 @@ func collectRemovedIDs(plan scaffoldPlan) []string {
 	return ids
 }
 
-func collectRemovedPaths(projectName string, ids []string, plan scaffoldPlan) []string {
+func collectRemovedPaths(ids []string, plan scaffoldPlan) []string {
 	seen := map[string]bool{}
 	var paths []string
 	add := func(items ...string) {
@@ -123,7 +116,6 @@ func collectRemovedPaths(projectName string, ids []string, plan scaffoldPlan) []
 	}
 	add(plan.ShapeRemove...)
 	add(plan.ShapeOrphans...)
-	add(evolutionEntrypointsAfterRename(projectName)...)
 	sort.Strings(paths)
 	return paths
 }
@@ -162,10 +154,7 @@ func applyAndProveJSON(ctx context.Context, opt options, stdout io.Writer, plan 
 	if err := writeLocalesRecord(opt); err != nil {
 		return err
 	}
-	// Same order as applyAndProve: builder, shape record, then the rename.
-	if err := removeEvolutionPair(opt.dir); err != nil {
-		return err
-	}
+	// Same order as applyAndProve: shape record, then the rename.
 	if err := applyShapeIfNeeded(opt, io.Discard); err != nil {
 		return err
 	}
@@ -242,7 +231,7 @@ func prove(ctx context.Context, dir string, stdout io.Writer) error {
 func proveWithTempl(ctx context.Context, dir string, needTempl bool, stdout io.Writer) error {
 	if needTempl && hasTemplTool(dir) {
 		fmt.Fprintln(stdout, "gogogo: prove: go tool templ generate …")
-		if out, err := runIn(ctx, dir, "go", "tool", "templ", "generate"); err != nil {
+		if out, err := runIn(ctx, dir, "go", "tool", "templ", generateCommand); err != nil {
 			return &ExitError{code: 2, msg: fmt.Sprintf(
 				"templ generate failed (%v):\n%s", err, tailLines(string(out), proofTemplTailLines))}
 		}
@@ -272,7 +261,61 @@ func proveWithTempl(ctx context.Context, dir string, needTempl bool, stdout io.W
 			err, tailLines(string(out), proofBuildTailLines))}
 	}
 	fmt.Fprintln(stdout, "gogogo: prove: build OK")
-	return proveToolchainPin(ctx, dir, stdout)
+	if err := proveToolchainPin(ctx, dir, stdout); err != nil {
+		return err
+	}
+	return proveScaffoldGates(ctx, dir, stdout)
+}
+
+// proveScaffoldGates runs the generated tree's own cheap gates, so a scaffold
+// fails here instead of handing the operator a tree that is red on its first
+// `make ci-local-fast`:
+//   - check-docs regenerates the generated docs (client weight, index) and
+//     then verifies no dead path or stale claim remains;
+//   - check-surface refreshes the accepted-debt baselines after the trim and
+//     then verifies both exports and methods;
+//   - check-shape proves the shape record matches the tree.
+//
+// A fixture without the gate tools is skipped (unit tests scaffold synthetic
+// trees); anything else is fatal with the gate's own output.
+func proveScaffoldGates(ctx context.Context, dir string, stdout io.Writer) error {
+	if _, err := os.Stat(filepath.Join(dir, "cmd", "check-shape", "main.go")); err != nil {
+		return nil //nolint:nilerr // synthetic fixtures omit the gate tools and are skipped.
+	}
+	type gateStep struct {
+		name string
+		args []string
+	}
+	steps := []gateStep{
+		// Trimming offline-sync/shape edits recipe-owned templates; templ
+		// generate then rewrites the generated Go beside them, so the hashes
+		// recorded in .recipes/*.yml must be refreshed before check-recipes.
+		{"go", []string{"run", evolutionCLIPath, "recipe", "receipts", "--dir", ".", "--write"}},
+		{"go", []string{"run", "./cmd/check-docs", "-write"}},
+		{"go", []string{"run", "./cmd/check-surface", dirFlag, ".", "-methods", "-update-allow"}},
+		{"go", []string{"run", "./cmd/check-shape"}},
+		{"go", []string{"run", "./cmd/check-docs"}},
+		{"go", []string{"run", "./cmd/check-surface", dirFlag, ".", "-methods"}},
+		{makeCommand, []string{"check-recipes"}},
+		{makeCommand, []string{"check-locales"}},
+		{"go", []string{testVerb, "./internal/capabilities", countOnceFlag}},
+		{"go", []string{testVerb, "./features/dashboard/handlers", "./features/authviews", countOnceFlag}},
+		// Trimming changes which Tailwind classes remain in the tree; rebuild
+		// the bundle, then verify every generated artifact is idempotent.
+		{"go", []string{"run", evolutionCLIPath, generateCommand, "--only", "css"}},
+		{"go", []string{"run", evolutionCLIPath, generateCommand, "--check"}},
+	}
+	for _, step := range steps {
+		fmt.Fprintf(stdout, "gogogo: prove: %s %s\n", step.name, strings.Join(step.args, " "))
+		if out, err := runIn(ctx, dir, step.name, step.args...); err != nil {
+			return &ExitError{code: 2, msg: fmt.Sprintf(
+				"scaffold gate failed: %s %s (%v):\n%s",
+				step.name, strings.Join(step.args, " "), err,
+				tailLines(string(out), proofBuildTailLines))}
+		}
+	}
+	fmt.Fprintln(stdout, "gogogo: prove: scaffold gates OK")
+	return nil
 }
 
 func hasTemplTool(dir string) bool {
@@ -297,8 +340,8 @@ func runIn(ctx context.Context, dir, name string, args ...string) ([]byte, error
 // silent. Shared with the preset composition gate, which proves it on
 // copies.
 func proveAPIRoutesDoc(ctx context.Context, dir string, stdout io.Writer) error {
-	if out, err := runIn(ctx, dir, "go", "test", "./internal/capabilities/",
-		"-run", "Test(ApiRoutes|CapabilityContracts)DocFresh", "-update", "-count=1"); err != nil {
+	if out, err := runIn(ctx, dir, "go", testVerb, "./internal/capabilities/",
+		"-run", "Test(ApiRoutes|CapabilityContracts)DocFresh", "-update", countOnceFlag); err != nil {
 		fmt.Fprintf(stdout,
 			"gogogo: WARN: generated docs regen failed (%v) — run "+
 				"`go test ./internal/capabilities/ -run 'Test(ApiRoutes|CapabilityContracts)DocFresh' -update` manually:\n%s\n",

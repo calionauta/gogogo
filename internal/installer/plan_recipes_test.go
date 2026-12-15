@@ -293,9 +293,9 @@ func TestProvenanceRecordsWhatTheScaffoldActuallyDropped(t *testing.T) {
 	agents := readOrEmpty(t, dir, "AGENTS.md")
 	for _, want := range []string{
 		"removed: chat, kiosk",
-		// The builder's two surfaces lead the list; chat resolves unitGenUI
-		// (features/chat + features/genui), so both directories are recorded.
-		"removed-paths: cmd/gui, cmd/my-app, cmd/my-app-mcp, features/chat",
+		// chat resolves unitGenUI (features/chat + features/genui), so both
+		// directories are recorded; the evolution pair stays in the checkout.
+		"removed-paths: cmd/gui, features/chat",
 		"features/genui",
 		"features/kiosk",
 	} {
@@ -317,10 +317,8 @@ func TestProvenanceSaysNoneWhenNothingWasDropped(t *testing.T) {
 		t.Fatalf("writeAgentsForPlan: %v", err)
 	}
 	agents := readOrEmpty(t, dir, "AGENTS.md")
-	// No RECIPE was dropped, so `removed:` says none. `removed-paths:` still
-	// names the builder: a product never ships it, and the docs it leaves behind
-	// would otherwise look dead.
-	for _, want := range []string{"removed: none", "removed-paths: cmd/my-app, cmd/my-app-mcp"} {
+	// No RECIPE was dropped, so both provenance lists say none.
+	for _, want := range []string{"removed: none", "removed-paths: none"} {
 		if !strings.Contains(agents, want) {
 			t.Errorf("an untouched tree is missing %q:\n%s", want, agents)
 		}

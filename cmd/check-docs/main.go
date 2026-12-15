@@ -151,6 +151,9 @@ var exampleSegments = map[string]bool{
 // binary name).
 var commandRE = regexp.MustCompile(`(?:^|[\s/])gogogo\s+([a-z][a-z-]*)`)
 
+// flagRE names a long flag cited inside a command span.
+var flagRE = regexp.MustCompile(`--([a-z][a-z0-9-]*)`)
+
 // subcommandRE extracts the dispatch cases from the installer entrypoint, so
 // the allowed list cannot drift when a subcommand is added or renamed.
 var subcommandRE = regexp.MustCompile(`case "([a-z][a-z-]*)":`)
@@ -336,6 +339,10 @@ func trimmedPath(trimmed map[string]bool, path string) bool {
 // checkCommands rejects `gogogo <word>` invocations naming a subcommand the
 // CLI does not dispatch.
 func checkCommands(root string, files, known []string) []string {
+	flags, ferr := installerFlags(root)
+	if ferr != nil {
+		return []string{ferr.Error()}
+	}
 	var out []string
 	for _, rel := range files {
 		if slices.Contains(historyDocs, rel) || rel == glossaryPage {
@@ -351,6 +358,15 @@ func checkCommands(root string, files, known []string) []string {
 				if !strings.Contains(span, "gogogo") {
 					continue
 				}
+				if isGogogoCommand(span) {
+					for _, fm := range flagRE.FindAllStringSubmatch(span, -1) {
+						if !slices.Contains(flags, fm[1]) && fm[1] != "help" {
+							out = append(out, fmt.Sprintf(
+								"%s:%d: `--%s` is not a CLI flag (known: --%s)",
+								rel, i+1, fm[1], strings.Join(flags, ", --")))
+						}
+					}
+				}
 				m := commandRE.FindStringSubmatch(span)
 				if m == nil {
 					continue
@@ -364,6 +380,21 @@ func checkCommands(root string, files, known []string) []string {
 		}
 	}
 	return out
+}
+
+// isGogogoCommand says the inline span asks the reader to run the CLI, not
+// merely mention a word or path containing gogogo.
+func isGogogoCommand(span string) bool {
+	s := strings.TrimSpace(span)
+	for _, prefix := range []string{
+		"gogogo ", "go run ./cmd/gogogo ", "./cmd/gogogo ",
+		"go run github.com/calionauta/gogogo/cmd/gogogo ",
+	} {
+		if strings.HasPrefix(s, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // knownSubcommands reads the dispatch list from the installer entrypoint.

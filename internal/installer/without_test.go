@@ -186,7 +186,7 @@ func TestScaffoldWebRecipesNoneWithoutBuildProof(t *testing.T) {
 		t.Errorf("AGENTS.md removed-paths missing features/app:\n%s", agents)
 	}
 
-	if out, err := runIn(t.Context(), dst, "go", "test", "-count=1",
+	if out, err := runIn(t.Context(), dst, "go", testVerb, countOnceFlag,
 		"./internal/ui/...", "./internal/auth/...", "./internal/rbac/...", "./internal/components/..."); err != nil {
 		t.Fatalf("trimmed unit tests failed: %v\n%s", err, out)
 	}

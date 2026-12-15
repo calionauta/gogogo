@@ -11,7 +11,7 @@ files:
   features/notes/components/notes_test.go: b1b2a898ed8ca8076020610451a86b21bcc7f7e4c84fdf3be92d8cbc40e7ec66
   features/notes/embed.go: b68a3f0837950860aef549e55bbc16e4a07bc1c9fd58b58a010a35fb987c928f
   features/notes/handlers/chi.go: 58454ad5ef1b26f766e1e61b94179a77ec2e34914e90efc8c7ad9ad97c4dcdcb
-  features/notes/handlers/chi_test.go: ccc692f039c63e2b08350da9baad016099132df55f846f267d11dd3c12cc4b9c
+  features/notes/handlers/chi_test.go: 3613e938b580a9fec5a440052ff70db5a6c5b75404c1c0a8a328482e1e9e9929
   features/notes/handlers/headless.go: 5b400ed0519aa7966ecbfd85c3e31958c3a12ee76943e0864edc26c700453d4c
   features/notes/handlers/peers.go: 45c506bed84320f55dfb8b5156041894a596876cf1e6f90ae99d1d817db6ac86
   features/notes/handlers/permissions.go: b01bfd06e6f55cad7d9da1f0e521fbdf203857ab0bd0be375d709755a2e2c586

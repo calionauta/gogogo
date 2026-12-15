@@ -57,7 +57,7 @@ func newFixture(tb testing.TB) *fixture {
 
 func (f *fixture) signup(email string) *http.Cookie {
 	f.t.Helper()
-	body := `{"email":` + strconv.Quote(email) + `,"password":"Correct-horse-99!"}`
+	body := `{"email":` + strconv.Quote(email) + `,"password":"Correct-horse-99!"}` //betterleaks:allow
 	req := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/api/auth/signup/credential", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

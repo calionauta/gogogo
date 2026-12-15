@@ -57,6 +57,9 @@ MCP, the MCP for one that speaks it), and neither is more complete than the
 other. `cmd/product-mcp` is the consumer surface every shape
 ships, so a product that dropped it could only be driven by installing the
 evolution toolchain (`docs/mcp.md#evolution-surface-vs-consumer-surface`).
+The evolution pair (`cmd/gogogo`, `cmd/gogogo-mcp`) is not shape entrypoint
+tooling: it stays in the developer checkout, and `cmd/check-product-boundary`
+keeps it out of product binaries and imports.
 
 It never deletes `features/`, `internal/` or a page: a slice is dropped by
 `--recipes` (the demo set) or by `recipe uninstall` (an installed one), and

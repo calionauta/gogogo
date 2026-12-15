@@ -23,7 +23,7 @@ const fails = [];
 const check = (c, l) => { console.log(`  ${c ? "✓" : "❌"} ${l}`); if (!c) fails.push(l); };
 try {
   const res = await p.request.post(BASE + "/api/auth/signup/credential", {
-    data: { email: `card${Date.now()}@example.com`, password: "Correct-horse-99!", name: "C" },
+    data: { email: `card${Date.now()}@example.com`, password: "Correct-horse-99!", name: "C" },  //betterleaks:allow
   });
   const v = /gogogo_auth=([^;]+)/.exec(res.headers()["set-cookie"] || "")?.[1];
   await p.context().addCookies([{ name: "gogogo_auth", value: v, domain: "127.0.0.1", path: "/" }]);

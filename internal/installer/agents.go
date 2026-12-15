@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/calionauta/gogogo/internal/prompts"
@@ -37,6 +38,13 @@ func writeAgents(ctx context.Context, dir string, drop []builtinUnit) error {
 // registry conformance test looks for directories the operator deliberately
 // removed.
 func writeAgentsWith(ctx context.Context, dir, projectName string, removedIDs, removedPaths []string) error {
+	// A re-scaffold in place (a product checkout copied as a template in
+	// installer tests, or an operator re-running scaffold) must not lose the
+	// provenance of paths an earlier trim removed: docs and skills still name
+	// them, and check-docs exempts only what the ledger records.
+	oldIDs, oldPaths := readProvenance(dir)
+	removedIDs = mergeProvenance(oldIDs, removedIDs)
+	removedPaths = mergeProvenance(oldPaths, removedPaths)
 	list := joinOrNone(removedIDs)
 	paths := joinOrNone(removedPaths)
 	out := prompts.MustRender("installer/agents-md", map[string]string{
@@ -116,4 +124,52 @@ func gitHead(ctx context.Context, dir string) string {
 		return markerUnknown
 	}
 	return head
+}
+
+var (
+	removedLineRE      = regexp.MustCompile(`(?m)^removed:[ \t]*(\S.*)$`)
+	removedPathsLineRE = regexp.MustCompile(`(?m)^removed-paths:[ \t]*(\S.*)$`)
+)
+
+func readProvenance(dir string) (ids, paths []string) {
+	raw, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	if err != nil {
+		return nil, nil
+	}
+	ids = parseProvenanceLine(removedLineRE, raw)
+	paths = parseProvenanceLine(removedPathsLineRE, raw)
+	return ids, paths
+}
+
+func parseProvenanceLine(re *regexp.Regexp, raw []byte) []string {
+	m := re.FindSubmatch(raw)
+	if m == nil {
+		return nil
+	}
+	value := strings.TrimSpace(string(m[1]))
+	if value == "" || value == "none" {
+		return nil
+	}
+	var out []string
+	for item := range strings.SplitSeq(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func mergeProvenance(old, add []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, list := range [][]string{old, add} {
+		for _, item := range list {
+			if item != "" && !seen[item] {
+				seen[item] = true
+				out = append(out, item)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }

@@ -25,7 +25,7 @@ import (
 
 const (
 	nativeEmail    = "native@demo.app"
-	nativePassword = "testpassword"
+	nativePassword = "testpassword" //betterleaks:allow
 )
 
 func newNativeState(t *testing.T) *windowState {

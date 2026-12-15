@@ -106,21 +106,23 @@ func runAllChecks(only ...string) (doctorReport, int) {
 	}
 	// Go version
 	add(doctorCheck{ID: "go.version", Name: "go version", Status: goVersionStatus(), Version: runtime.Version(), Required: "go 1.27.x", Fix: "install pinned toolchain from go.mod"})
-	// Tools via PATH
+	// Tools via PATH (plus the agent-tool dirs hostLookPath probes)
+	add(checkGoToolPass("go.tool.templ", toolNameTempl, "go mod download (templ is pinned in go.mod's tool block)"))
 	for _, t := range []struct {
 		id, name, fix, min string
 	}{
-		{"go.tool.templ", toolNameTempl, "go tool templ generate", "pinned in go.mod"},
-		{"tool.ripwire", "ripwire", "brew install ripwire or https://github.com/redhat-et/ripwire", "*"},
-		{"tool.sem", "sem", "brew install sem-cli", "*"},
-		{"tool.cymbal", "cymbal", "brew install cymbal && cymbal index .", "*"},
-		{"tool.xerj", "xerj", "curl -fsSL https://xerj.org/get | sh", "*"},
+		{"tool.ripwire", "ripwire", "optional agent tool: install to ~/.local/bin (https://github.com/redhat-et/ripwire)", "*"},
+		{"tool.sem", "sem", "optional agent tool: install to ~/.local/bin (see AGENTS.md Tools)", "*"},
+		{"tool.cymbal", "cymbal", "optional agent tool: install to ~/.local/bin, then `cymbal index .`", "*"},
+		{"tool.xerj", "xerj", "optional agent tool: install to ~/.local/bin (https://xerj.org)", "*"},
 		{"tool.lefthook", "lefthook", "make setup (core.hooksPath=.githooks)", "*"},
-		{"tool.sqlc", "sqlc", "go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest", "*"},
-		{"tool.docker", "docker", "brew install docker (cross/desktop)", "*"},
+		{"tool.docker", "docker", "install docker (cross/desktop); not needed for a web-only dev loop", "*"},
 	} {
 		add(checkBinary(t.id, t.name, t.fix, t.min))
 	}
+	// sqlc is standalone (not a go.mod tool); sqlc-check skips when absent, so
+	// a missing binary is a warning, not a failed preflight.
+	add(checkBinaryWarn("tool.sqlc", "sqlc", "optional codegen: see the Makefile sqlc target (make sqlc-check skips when absent)", "*"))
 	// zig is opt-in (wails-cross / MyGo lite) — missing is warn, not fail
 	add(checkBinaryWarn("tool.zig", "zig", "brew install zig (wails-cross / MyGo lite)", "*"))
 	// mygo CLI is opt-in (packaging only; plain go build needs no CLI) — missing is warn, not fail
@@ -180,7 +182,7 @@ func checkBinary(id, name, fix, min string) doctorCheck {
 	if err != nil || path == "" {
 		return doctorCheck{ID: id, Name: name, Status: checkFail, Required: min, Fix: fix}
 	}
-	cmd := exec.Command(name, "--version")
+	cmd := exec.Command(path, "--version")
 	out, _ := cmd.CombinedOutput()
 	ver := strings.TrimSpace(string(out))
 	if i := strings.Index(ver, "\n"); i >= 0 {
@@ -188,7 +190,7 @@ func checkBinary(id, name, fix, min string) doctorCheck {
 	}
 	if ver == "" || strings.HasPrefix(ver, "│") {
 		// lefthook returns usage on --version; probe help instead
-		help, _ := exec.Command(name, "--help").CombinedOutput()
+		help, _ := exec.Command(path, "--help").CombinedOutput()
 		ver = strings.TrimSpace(strings.Split(strings.TrimSpace(string(help)), "\n")[0])
 		if ver == "" {
 			ver = path
@@ -203,10 +205,10 @@ func checkBinaryWarn(id, name, fix, min string) doctorCheck {
 		return doctorCheck{ID: id, Name: name, Status: checkWarn, Required: min, Fix: fix}
 	}
 	// zig answers to `zig version`, not --version; probe both
-	out, err2 := exec.Command(name, "version").CombinedOutput()
+	out, err2 := exec.Command(path, "version").CombinedOutput()
 	ver := strings.TrimSpace(string(out))
 	if err2 != nil || ver == "" {
-		out, _ = exec.Command(name, "--version").CombinedOutput()
+		out, _ = exec.Command(path, "--version").CombinedOutput()
 		ver = strings.TrimSpace(string(out))
 		if i := strings.Index(ver, "\n"); i >= 0 {
 			ver = ver[:i]
@@ -226,6 +228,23 @@ func checkGoToolWarn(id, name, fix string) doctorCheck {
 	out, err := exec.Command("go", "tool", name, "--version").CombinedOutput()
 	if err != nil {
 		return doctorCheck{ID: id, Name: name, Status: checkWarn, Required: "pinned in go.mod", Fix: fix}
+	}
+	ver := strings.TrimSpace(string(out))
+	if i := strings.Index(ver, "\n"); i >= 0 {
+		ver = ver[:i]
+	}
+	if ver == "" {
+		ver = "pinned"
+	}
+	return doctorCheck{ID: id, Name: name, Status: checkPass, Version: ver, Required: "pinned in go.mod"}
+}
+
+// checkGoToolPass requires a tool pinned in go.mod's tool block, probed the
+// way the Makefile runs it (`go tool <name>`), not via PATH.
+func checkGoToolPass(id, name, fix string) doctorCheck {
+	out, err := exec.Command("go", "tool", name, "version").CombinedOutput()
+	if err != nil {
+		return doctorCheck{ID: id, Name: name, Status: checkFail, Required: "pinned in go.mod", Fix: fix}
 	}
 	ver := strings.TrimSpace(string(out))
 	if i := strings.Index(ver, "\n"); i >= 0 {
@@ -258,7 +277,7 @@ func checkPkg(id, name, fix string) doctorCheck {
 	}
 	out, err := exec.Command("pkg-config", "--modversion", name).CombinedOutput()
 	if err != nil {
-		return doctorCheck{ID: id, Name: name, Status: checkFail, Fix: fix}
+		return doctorCheck{ID: id, Name: name, Status: checkWarn, Fix: fix}
 	}
 	var buf bytes.Buffer
 	buf.Write(out)
@@ -410,30 +429,43 @@ func checkRecipes() doctorCheck {
 	if len(ids) == 0 {
 		return doctorCheck{ID: "recipe.declarations", Name: "recipe declarations", Status: checkSkip, Fix: binName + " recipe check --format json"}
 	}
-	blocked := 0
-	warnings := 0
+	blocked, warnings, checked := 0, 0, 0
 	for _, id := range ids {
+		// A dropped recipe keeps its receipt marked removed for provenance; it
+		// is not an installed slice the doctor can grade (checkOneRecipe would
+		// report it as blocked forever on every scaffolded product).
+		r, rerr := recipe.LoadReceipt(".", id)
+		if rerr != nil || r.Removed != "" {
+			continue
+		}
+		checked++
 		report := checkOneRecipe(".", id)
 		if !report.Healthy {
 			blocked++
 		}
 		warnings += len(report.Warnings)
 	}
+	if checked == 0 {
+		return doctorCheck{
+			ID: "recipe.declarations", Name: "recipe declarations", Status: checkSkip,
+			Fix: binName + " recipe check --format json",
+		}
+	}
 	if blocked > 0 {
 		return doctorCheck{
 			ID: "recipe.declarations", Name: "recipe declarations", Status: checkFail,
-			Version: fmt.Sprintf("%d checked", len(ids)),
+			Version: fmt.Sprintf("%d checked", checked),
 			Fix:     "gogogo recipe check --format json",
 		}
 	}
 	if warnings > 0 {
 		return doctorCheck{
 			ID: "recipe.declarations", Name: "recipe declarations", Status: checkWarn,
-			Version: fmt.Sprintf("%d checked", len(ids)),
+			Version: fmt.Sprintf("%d checked", checked),
 			Fix:     "gogogo recipe check --format json",
 		}
 	}
-	return doctorCheck{ID: "recipe.declarations", Name: "recipe declarations", Status: checkPass, Version: fmt.Sprintf("%d checked", len(ids))}
+	return doctorCheck{ID: "recipe.declarations", Name: "recipe declarations", Status: checkPass, Version: fmt.Sprintf("%d checked", checked)}
 }
 
 func jsonMarshal(v any) ([]byte, error) {

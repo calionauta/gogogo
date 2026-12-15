@@ -304,7 +304,7 @@ func signedInServer(t *testing.T, h *Handler, email string) (*httptest.Server, *
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 
-	body := `{"email":"` + email + `","password":"[LEAKGUARD_REDACTED] — Password Assignment"}`
+	body := `{"email":"` + email + `","password":"[LEAKGUARD_REDACTED] — Password Assignment"}` //betterleaks:allow
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
 		server.URL+"/api/auth/signup/credential", strings.NewReader(body))
 	if err != nil {

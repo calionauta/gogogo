@@ -30,7 +30,7 @@ import (
 // `fs.Bool("no-tui", …)` style helpers name the flag in the first argument, and
 // the tree does not use them.
 var installerFlagRE = regexp.MustCompile(
-	`fs\.(?:StringVar|BoolVar|IntVar|DurationVar)\(&[^,]+,\s*"([a-z][a-z0-9-]*)"`)
+	`fs\.(?:(?:String|Bool|Int|Duration)(?:Var)?\((?:&[^,]+,\s*)?|Var\([^,]+,\s*)"([a-z][a-z0-9-]*)"`)
 
 // checkCLIFlags rejects a flag the installer registers and the reference page
 // never names.
@@ -63,6 +63,9 @@ func installerFlags(root string) ([]string, error) {
 	}
 	var out []string
 	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
 		raw, rerr := os.ReadFile(path)
 		if rerr != nil {
 			return nil, fmt.Errorf("read %s: %w", path, rerr)

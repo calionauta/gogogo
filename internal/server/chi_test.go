@@ -106,12 +106,12 @@ func TestServeChiOnListener(t *testing.T) {
 		resp, derr := client.Do(req)
 		if derr != nil {
 			t.Fatalf("POST %s: %v", path, derr)
-		}
+		} //betterleaks:allow
 		defer resp.Body.Close()
 		return resp
 	}
 
-	signupBody := `{"email":"serve@example.com","password":"Correct-horse-99!"}`
+	signupBody := `{"email":"serve@example.com","password":"Correct-horse-99!"}` //betterleaks:allow
 	if resp := post("/api/auth/signup/credential",
 		signupBody, "application/json"); resp.StatusCode != http.StatusOK {
 		t.Fatalf("signup status = %d", resp.StatusCode)
@@ -156,7 +156,7 @@ func chiQForTest(t *testing.T) *queue.Queue {
 // Register needs in the mux fixtures: no network on construction.
 func newReviewHandlerForTestLLM() *llm.Client {
 	return llm.New("")
-}
+} //betterleaks:allow
 
 // TestBuildChiMuxRoomDisabledPinsRouteAbsence is the port of the router
 // suite's RegisterRoomStackDisabledRegistersNothing: when the actor system
@@ -208,7 +208,7 @@ func TestBuildChiMuxRoomDisabledPinsRouteAbsence(t *testing.T) {
 func TestBuildChiMux(t *testing.T) {
 	f := buildMuxFixture(t)
 	mux := f.mux
-	body := `{"email":"mux@example.com","password":"Correct-horse-99!"}`
+	body := `{"email":"mux@example.com","password":"Correct-horse-99!"}` //betterleaks:allow
 	req := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/api/auth/signup/credential", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

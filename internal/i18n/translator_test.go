@@ -57,7 +57,7 @@ func TestNumAndDateAreLocaleShaped(t *testing.T) {
 }
 
 func TestLocaleDefaultsWhenUnset(t *testing.T) {
-	if got := Locale(context.Background()); got != DefaultLocale {
+	if got := Locale(context.Background()); got != Default().Fallback() {
 		t.Fatalf("unset locale = %q", got)
 	}
 }

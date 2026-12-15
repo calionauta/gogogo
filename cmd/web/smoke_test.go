@@ -100,7 +100,7 @@ func freeTCPPortForTest() (int, error) {
 // against a logged-in client.
 const (
 	demoEmail    = "demo1@demo.app"
-	demoPassword = "demo1234456"
+	demoPassword = "demo1234456" //betterleaks:allow
 )
 
 // TestSmoke_BootedBinaryServesAndSyncs boots the REAL compiled binary (not a

@@ -38,7 +38,7 @@ func TestHandlersTodoReplayReachesOtherTab(t *testing.T) {
 
 	const (
 		email    = "replay-other@example.com"
-		password = "Correct-horse-99!"
+		password = "Correct-horse-99!" //betterleaks:allow
 		title    = "Replayed-to-tab-B"
 	)
 
@@ -113,7 +113,7 @@ func signupClient(base, email, password string) (*http.Client, error) {
 		return nil, err
 	}
 	client := &http.Client{Jar: jar, Timeout: 15 * time.Second}
-	body := strings.NewReader(`{"email":` + strconv.Quote(email) + `,"password":"` + password + `"}`)
+	body := strings.NewReader(`{"email":` + strconv.Quote(email) + `,"password":"` + password + `"}`) //betterleaks:allow
 	req, err := http.NewRequestWithContext(context.Background(),
 		http.MethodPost, base+"/api/auth/signup/credential", body)
 	if err != nil {
@@ -143,7 +143,7 @@ func TestHandlersTodoReplayReachesOriginator(t *testing.T) {
 
 	const (
 		email    = "replay-origin@example.com"
-		password = "Correct-horse-99!"
+		password = "Correct-horse-99!" //betterleaks:allow
 		title    = "Replayed-from-tab-A"
 	)
 
@@ -152,7 +152,7 @@ func TestHandlersTodoReplayReachesOriginator(t *testing.T) {
 		t.Fatalf("jar: %v", err)
 	}
 	client := &http.Client{Jar: jar, Timeout: 15 * time.Second}
-	signup := strings.NewReader(`{"email":` + strconv.Quote(email) + `,"password":"` + password + `"}`)
+	signup := strings.NewReader(`{"email":` + strconv.Quote(email) + `,"password":"` + password + `"}`) //betterleaks:allow
 	signupReq, err := http.NewRequestWithContext(context.Background(),
 		http.MethodPost, srv.URL+"/api/auth/signup/credential", signup)
 	if err != nil {

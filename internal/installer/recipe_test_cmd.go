@@ -223,7 +223,7 @@ func runRecipeTest(ctx context.Context, args []string, stdout, stderr io.Writer)
 	if !looksLikeTemplate(root) {
 		return &ExitError{code: 1, msg: "recipe test: " + opt.dir + " is not a gogogo checkout"}
 	}
-	ids, ierr := statusIDs("test", root, opt.id)
+	ids, ierr := statusIDs(testVerb, root, opt.id)
 	if ierr != nil {
 		return ierr
 	}
@@ -247,7 +247,7 @@ func runRecipeTest(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return nil
 	}
 
-	goArgs := []string{"test", "-count=1"}
+	goArgs := []string{testVerb, countOnceFlag}
 	if opt.race {
 		goArgs = append(goArgs, "-race")
 	}

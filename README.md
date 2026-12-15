@@ -160,7 +160,7 @@ Languages are one tracked record, not a flag per command:
 
 ```bash
 go run ./cmd/gogogo locales            # what this product ships, and why
-go run ./cmd/gogogo locales --set en,pt-BR
+go run ./cmd/gogogo locales --set en-US,pt-BR
 ```
 
 `new feature` seeds one catalog per recorded tag, `recipe check` grades coverage

@@ -131,6 +131,7 @@ func RunTo(ctx context.Context, args []string, stdin io.Reader, stdout, stderr i
 	if werr := applyWithoutSelection(&plan, opt); werr != nil {
 		return werr
 	}
+	annotatePlanPreflight(&plan, opt)
 	if opt.format == planFormatJSON {
 		if opt.dryRun {
 			return printPlanJSON(stdout, plan)
@@ -193,7 +194,7 @@ func loadOptions(args []string, stdin io.Reader, stdout io.Writer) (options, err
 		"successful proof (takes this terminal; Ctrl-C stops dev; humans only)")
 	fs.StringVar(&opt.format, "format", planFormatText, "plan format: text|json")
 	fs.StringVar(&opt.locales, "locales", "",
-		"languages to ship, comma-separated (e.g. en,pt-BR); records locales.yml and seeds every new catalog")
+		"languages to ship, comma-separated (e.g. en-US,pt-BR); records locales.yml and seeds every new catalog")
 	fs.StringVar(&opt.recipes, "recipes", recipesNone,
 		"demo slices to keep: none|all|<ids> (default none; read one with: recipe source <id>)")
 	fs.StringVar(&opt.without, "without", "",
@@ -279,13 +280,23 @@ const templateCloneURL = "https://github.com/" + templateOwner + "/" + templateR
 // exist. The rename rewrites templateRepo, so this follows the tree.
 const binName = templateRepo
 
-// ensureCheckoutDir is the apply-path gate: an existing directory is used
-// as-is, a missing one is cloned from the template with explicit consent
-// (--yes, or an interactive [y/N]). Cloning rides on the same consent
-// model as removal: never on an assumption.
+// ensureCheckoutDir is the apply-path gate: a non-empty existing directory is
+// used as-is, a missing one (or an existing EMPTY one — a host/IDE often
+// creates the project directory before the scaffold runs) is cloned into the
+// template with explicit consent (--yes, or an interactive [y/N]). Cloning
+// rides on the same consent model as removal: never on an assumption.
 func ensureCheckoutDir(ctx context.Context, opt options, stdin io.Reader, stdout io.Writer) error {
-	if _, err := os.Stat(opt.dir); err == nil {
-		return nil
+	if st, err := os.Stat(opt.dir); err == nil {
+		if !st.IsDir() {
+			return &ExitError{code: 1, msg: opt.dir + " exists and is not a directory"}
+		}
+		entries, rerr := os.ReadDir(opt.dir)
+		if rerr != nil {
+			return &ExitError{code: 1, msg: fmt.Sprintf("read %s: %v", opt.dir, rerr)}
+		}
+		if len(entries) > 0 {
+			return nil
+		}
 	}
 	if !opt.yes && !confirmClone(stdout, stdin, opt.dir) {
 		return &ExitError{code: 1, msg: fmt.Sprintf(

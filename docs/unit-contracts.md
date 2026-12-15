@@ -205,7 +205,7 @@ AI credits + BYOK ledger (ai-credits)
 
 durable workflows (DagNats over JetStream) + onboarding worker
 
-- **Owned:** `internal/dagnats`, `features/onboarding`, `internal/nats/single_nats_test.go`, `cmd/web/dagnats.go`, `cmd/web/notify.go`, `internal/server/onboarding.go`, `internal/server/mount_graph.go`, `cmd/web/dagnats_reminder_test.go`, `cmd/web/start_nats_test.go`, `cmd/web/notify_feed_integration_test.go`, `cmd/web/notify_integration_test.go`
+- **Owned:** `internal/dagnats`, `features/onboarding`, `internal/nats/single_nats_test.go`, `cmd/web/dagnats.go`, `cmd/web/notify.go`, `internal/server/onboarding.go`, `internal/server/mount_graph_dagnats.go`, `cmd/web/dagnats_reminder_test.go`, `cmd/web/start_nats_test.go`, `cmd/web/notify_feed_integration_test.go`, `cmd/web/notify_integration_test.go`
 - **Routes:** `/api/onboarding/start`
 - **Runtime off:** `DAGNATS_ENABLED=false`
 - **UI signal:** `todo.Signals.DagNatsEnabled`
@@ -252,7 +252,7 @@ typed AI flows (Genkit Go): orchestration + traces above internal/llm
 
 generative UI: the Chat demo renders LLM answers as Templ directives over the SSE hub
 
-- **Owned:** `features/genui`, `features/todo/handlers/genui_panel.go`, `features/todo/handlers/genui_panel_test.go`, `features/todo/handlers/genui_owner_test.go`, `features/todo/handlers/panel_action.go`, `features/todo/handlers/panel_action_test.go`, `features/config/components/safe_view_catalog_test.go`, `features/todo/panel.go`, `features/todo/panel_filter_test.go`, `features/todo/components/panel.templ`, `features/todo/components/panel_templ.go`, `features/todo/components/panel_delete_test.go`, `web/resources/static/pele.global.js`, `web/resources/static/diagram.js`, `web/resources/pele_version_test.go`
+- **Owned:** `features/genui`, `features/todo/handlers/genui_panel.go`, `features/todo/handlers/genui_panel_test.go`, `features/todo/handlers/genui_owner_test.go`, `features/todo/handlers/panel_action.go`, `features/todo/handlers/panel_action_test.go`, `features/config/components/safe_view_catalog_test.go`, `features/notifications/handlers/genui_panel.go`, `features/todo/panel.go`, `features/todo/panel_filter_test.go`, `features/todo/components/panel.templ`, `features/todo/components/panel_templ.go`, `features/todo/components/panel_delete_test.go`, `web/resources/static/pele.global.js`, `web/resources/static/diagram.js`, `web/resources/pele_version_test.go`
 - **Store calls:** `dbgen.ListTodosByOwner`
 - **Note:** Deletion removes the Chat demo (one bundle: chat imports genui components, so chat without genui does not compile — same honest shape as whiteboard+collab+notes). The Chat sidebar entry is stripped automatically.
 - **Warning:** ci-local smoke: export SMOKE_FEATURES without genui (e.g. SMOKE_FEATURES=todo,room,login) or the harness fails on the removed route.
@@ -271,10 +271,10 @@ entity actors (GoAkt: room lease + collaborative presence)
 
 panorama graph (capabilities + recipes)
 
-- **Owned:** `features/graph`, `internal/graph`
+- **Owned:** `features/graph`, `internal/graph`, `internal/server/mount_graph.go`
 - **Routes:** `/api/graph/dagnats`, `/api/graph/panorama`, `/api/graph/ping`, `/api/graph/presence`, `/graph`
 - **Depends on:** sounds
-- **Why that class:** Delete dirs + MountFeature line.
+- **Why that class:** Delete dirs + MountFeature line; the DagNats adapter lives in mount_graph_dagnats.go and leaves with dagnats.
 
 ## `i18n` — servant
 

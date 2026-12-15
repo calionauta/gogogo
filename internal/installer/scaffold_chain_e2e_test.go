@@ -4,9 +4,10 @@
 // `go run ./cmd/hopb` in a generated product and asserted the second hop kept
 // the product's identity. That was correct while `cmd/<product>` WAS the
 // evolution CLI. It is not any more: the product ships the CONSUMER pair
-// (`cmd/<product>` + `cmd/<product>-mcp`), neither of which can scaffold —
-// building a product is the builder's job, and the builder is removed from
-// every product.
+// (`cmd/<product>` + `cmd/<product>-mcp`), neither of which can scaffold.
+// The evolution CLI (`cmd/gogogo`) stays in the generated checkout as
+// dev-only tooling because the Makefile and docs call it; it is never the
+// shipped product binary, and the consumer pair stays the only user surface.
 //
 // So the assertion inverted, and it is the more valuable one: the hop that used
 // to be exercised is now a hop that must FAIL, loudly, instead of half-working
@@ -48,13 +49,32 @@ func TestProductCannotScaffoldAndKeepsItsIdentity(t *testing.T) {
 	first := filepath.Join(work, "first")
 	second := filepath.Join(work, "second")
 
-	// Hop 1: the template scaffolds a product in place.
-	if err := copyTree(repo, first); err != nil {
-		t.Fatalf("copy the template: %v", err)
+	// Hop 1: the template scaffolds the canonical product matrix in place:
+	// web shape, no demo recipes, none of the optional units. Every gate the
+	// proof names must stay green without manual edits.
+	if cerr := copyTree(repo, first); cerr != nil {
+		t.Fatalf("copy the template: %v", cerr)
 	}
-	scaffoldIn(t, repo, "./cmd/gogogo", first, "hopb", "e2e")
+	scaffoldIn(t, repo, evolutionCLIPath, first, "hopb", "e2e")
+	canonical := []string{
+		"--name", "hopc", "--owner", "e2e", "--no-tui", "--yes",
+		"--shape", "web", "--recipes", "none",
+		"--without", "credits,dagnats,genui,goakt,offline-sync,perf,review,search,whiteboard",
+	}
+	matrix := filepath.Join(work, "matrix")
+	if cerr := copyTree(repo, matrix); cerr != nil {
+		t.Fatalf("copy the template for the matrix: %v", cerr)
+	}
+	args := append([]string{"run", evolutionCLIPath}, canonical...)
+	args = append(args, "--dir", matrix)
+	out, err := runIn(t.Context(), repo, "go", args...)
+	if err != nil {
+		t.Fatalf("canonical scaffold matrix: %v\n%s", err, out)
+	}
+	assertCanonicalGreen(t, matrix)
 
-	// The product's identity is its own, and the builder is gone.
+	// The product's identity is its own; the evolution CLI is kept only as
+	// checkout tooling.
 	assertIdentity(t, first)
 
 	// Hop 2 must not exist: a product cannot scaffold. The consumer CLI is
@@ -62,7 +82,8 @@ func TestProductCannotScaffoldAndKeepsItsIdentity(t *testing.T) {
 	if err := copyTree(first, second); err != nil {
 		t.Fatalf("copy the first product: %v", err)
 	}
-	out, hopErr := runIn(t.Context(), first, "go", "run", "./cmd/hopb",
+	var hopErr error
+	out, hopErr = runIn(t.Context(), first, "go", "run", "./cmd/hopb",
 		"--name", "hopc", "--owner", "acme",
 		"--no-tui", "--yes", "--shape", "api", "--recipes", "none",
 		"--dir", second)
@@ -124,6 +145,39 @@ func assertIdentity(t *testing.T, root string) {
 	if out, err := runIn(t.Context(), root, "go", "build", "-o", os.DevNull,
 		"./cmd/web", "./cmd/hopb", "./cmd/hopb-mcp"); err != nil {
 		t.Fatalf("the product does not build: %v\n%s", err, out)
+	}
+}
+
+// assertCanonicalGreen proves the canonical matrix (web shape, no demo
+// recipes, no optional units) leaves a tree where the whole suite and the
+// scaffold's own gates run without manual edits.
+func assertCanonicalGreen(t *testing.T, root string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(root, "cmd", "gogogo", "main.go")); err != nil {
+		t.Errorf("the evolution CLI must stay in the checkout for Makefile/docs commands: %v", err)
+	}
+	for _, gone := range []string{"features/todo", "features/chat"} {
+		if _, err := os.Stat(filepath.Join(root, gone)); err == nil {
+			t.Errorf("dropped recipe path survived the scaffold: %s", gone)
+		}
+	}
+	if out, err := runIn(t.Context(), root, "git", "init", "-q"); err != nil {
+		t.Fatalf("git init matrix: %v\n%s", err, out)
+	}
+	// Clear the slow-chain opt-in for the child suite: the product copy still
+	// carries this test, and inheriting the flag would recursively scaffold the
+	// product into itself (its template name is already the requested name).
+	t.Setenv("RUN_SCAFFOLD_CHAIN", "")
+	if out, err := runIn(t.Context(), root, "go", testVerb, "./...", countOnceFlag); err != nil {
+		t.Fatalf("canonical matrix go test ./... is red: %v\n%s", err, tailLines(string(out), 60))
+	}
+	for _, args := range [][]string{
+		{"run", evolutionCLIPath, generateCommand, "--check"},
+		{"run", evolutionCLIPath, "doctor", "--only", "recipe.declarations", "--json"},
+	} {
+		if out, err := runIn(t.Context(), root, "go", args...); err != nil {
+			t.Fatalf("canonical matrix go %v is red: %v\n%s", args, err, tailLines(string(out), 30))
+		}
 	}
 }
 

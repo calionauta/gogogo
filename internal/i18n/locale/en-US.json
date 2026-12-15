@@ -1,15 +1,19 @@
 {
   "account.account": "Account",
   "account.authenticatorCode": "Authenticator code",
-  "account.changePassword": "Change password",
+  "account.changePassword":
+    "Change password",
   "account.cloudSync": "Cloud sync",
-  "account.confirmNewPassword": "Confirm new password",
-  "account.confirmWithPassword": "Confirm with your password",
+  "account.confirmNewPassword":
+    "Confirm new password",
+  "account.confirmWithPassword":
+    "Confirm with your password",
   "account.connect": "Connect",
   "account.copyAll": "Copy all",
   "account.copySecret": "Copy secret",
   "account.copySetupLink": "Copy setup link",
-  "account.currentPassword": "Current password",
+  "account.currentPassword":
+    "Current password",
   "account.deviceToken": "Device token",
   "account.deviceTokenOptional": "Device token (optional)",
   "account.disableTwoFactor": "Disable two-factor",
@@ -19,9 +23,11 @@
   "account.enableTwoFactor": "Enable two-factor",
   "account.generateToken": "Generate device token",
   "account.menu": "Menu",
-  "account.newPassword": "New password",
+  "account.newPassword":
+    "New password",
   "account.noSessions": "No sessions to show.",
-  "account.password": "Password",
+  "account.password":
+    "Password",
   "account.recoveryCodes": "Generate new recovery codes",
   "account.recoveryShownOnce": "They are shown once and each works once.",
   "account.resendVerification": "Resend verification email",
@@ -40,7 +46,8 @@
   "account.twoFactor": "Two-factor authentication",
   "account.twoFactorBlurb": "Add a second factor for every sign-in.",
   "account.unverified": "unverified",
-  "account.updatePassword": "Update password",
+  "account.updatePassword":
+    "Update password",
   "account.verified": "verified",
   "chat.answerComponents": "Answer components",
   "chat.connecting": "Connecting to the live stream…",
@@ -166,13 +173,15 @@
   "login.demo2": "Demo 2",
   "login.demo2Rights": "Full rights over own todos; reads, creates, toggles shared. No paid actions.",
   "login.email": "Email",
-  "login.forgotPassword": "Forgot password?",
+  "login.forgotPassword":
+    "Forgot password?",
   "login.fullAccess": "Full access +",
   "login.howPermissions": "How permissions work (Casbin)",
   "login.magic": "Email me a sign-in link",
   "login.newhere": "New here?",
   "login.orEmail": "or use email",
-  "login.password": "Password",
+  "login.password":
+    "Password",
   "login.passwordForBoth": "Password for both:",
   "login.proveCollab": "Prove collab:",
   "login.rbacNote": "Per-request decision over a users.role column (internal/rbac, see docs/rbac.md). Enforce with RBAC_ENABLED=true; re-map addresses without a rebuild via ADMIN_EMAILS / VIEWER_EMAILS.",
@@ -234,9 +243,12 @@
   "prefs.language": "Language",
   "prefs.theme": "Theme",
   "reset.choose": "Choose a new password",
-  "reset.confirmNewPassword": "Confirm new password",
-  "reset.newPassword": "New password",
-  "reset.setPassword": "Set password",
+  "reset.confirmNewPassword":
+    "Confirm new password",
+  "reset.newPassword":
+    "New password",
+  "reset.setPassword":
+    "Set password",
   "reset.title": "Reset password — gogogo",
   "review.confidence": "Confidence",
   "review.contentToReview": "Content to review",
@@ -275,10 +287,12 @@
   "shell.stack": "Stack",
   "shell.state": "State",
   "shell.stateUpper": "STATE",
-  "signup.confirmPassword": "Confirm password",
+  "signup.confirmPassword":
+    "Confirm password",
   "signup.email": "Email",
   "signup.name": "Name",
-  "signup.password": "Password",
+  "signup.password":
+    "Password",
   "signup.signIn": "Sign in",
   "signup.title": "Create account — gogogo",
   "todo.aiSuggest": "AI Suggest",

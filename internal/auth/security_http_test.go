@@ -51,7 +51,7 @@ func TestSignupGateClosesPublicCreation(t *testing.T) {
 	a.SetSignupEnabled(false)
 	mux := securityMux(a)
 	rec := postJSON(t, mux, "/api/auth/signup/credential", map[string]string{
-		"email": "closed@example.com", "password": "Correct-horse-99!",
+		"email": "closed@example.com", "password": "Correct-horse-99!", //betterleaks:allow
 	})
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("signup with gate closed = %d, want 403", rec.Code)
@@ -60,7 +60,7 @@ func TestSignupGateClosesPublicCreation(t *testing.T) {
 		t.Fatalf("seed existing user: %v", err)
 	}
 	rec = postJSON(t, mux, "/api/auth/signin/credential", map[string]string{
-		"credential": "existing@example.com", "password": "Correct-horse-99!",
+		"credential": "existing@example.com", "password": "Correct-horse-99!", //betterleaks:allow
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("existing user signin = %d, want 200", rec.Code)
@@ -271,8 +271,8 @@ func TestPasswordChangeRevokesOtherSessions(t *testing.T) {
 	}
 	mux := securityMux(a)
 	rec := postJSON(t, mux, "/api/auth/password", map[string]string{
-		"currentPassword": "Correct-horse-99!",
-		"newPassword":     "New-correct-horse-99!",
+		"currentPassword": "Correct-horse-99!",     //betterleaks:allow
+		"newPassword":     "New-correct-horse-99!", //betterleaks:allow
 		// #nosec G124 — test-only request cookie.
 	}, &http.Cookie{Name: CookieName, Value: first})
 	if rec.Code != http.StatusOK {
@@ -313,7 +313,7 @@ func TestRevokeAllSessions(t *testing.T) {
 		t.Fatalf("wrong-password revoke-all = %d, want 401", bad.Code)
 	}
 	rec := postJSON(t, mux, "/api/auth/sessions/revoke-all",
-		map[string]string{"password": "Correct-horse-99!"}, cookie)
+		map[string]string{"password": "Correct-horse-99!"}, cookie) //betterleaks:allow
 	if rec.Code != http.StatusOK {
 		t.Fatalf("revoke-all = %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -474,7 +474,7 @@ func TestTOTPRecoveryRequiresPassword(t *testing.T) {
 		t.Fatalf("no-password recovery = %d, want 401", bad.Code)
 	}
 	ok := postJSON(t, mux, "/api/auth/totp/recovery",
-		map[string]string{"password": "Correct-horse-99!"}, cookie)
+		map[string]string{"password": "Correct-horse-99!"}, cookie) //betterleaks:allow
 	if ok.Code != http.StatusOK {
 		t.Fatalf("recovery = %d (%s)", ok.Code, ok.Body.String())
 	}

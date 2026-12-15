@@ -79,7 +79,7 @@ func presenceClient(t *testing.T, baseURL, email string) *http.Client {
 		t.Fatalf("jar: %v", jarErr)
 	}
 	client := &http.Client{Jar: jar, Timeout: 15 * time.Second}
-	body := strings.NewReader(`{"email":` + strconv.Quote(email) + `,"password":"Correct-horse-99!"}`)
+	body := strings.NewReader(`{"email":` + strconv.Quote(email) + `,"password":"Correct-horse-99!"}`) //betterleaks:allow
 	signupReq, reqErr := http.NewRequestWithContext(context.Background(),
 		http.MethodPost, baseURL+"/api/auth/signup/credential", body)
 	if reqErr != nil {

@@ -54,7 +54,7 @@ func TestParseSupported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || got[0] != "en" || got[1] != "pt-BR" {
+	if len(got) != 2 || got[0] != "en-US" || got[1] != "pt-BR" {
 		t.Fatalf("ParseSupported = %v", got)
 	}
 	if _, err := ParseSupported("!!!"); err == nil || err.Error() == "" {

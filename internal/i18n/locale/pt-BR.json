@@ -1,15 +1,19 @@
 {
   "account.account": "Conta",
   "account.authenticatorCode": "Código do autenticador",
-  "account.changePassword": "Alterar senha",
+  "account.changePassword":
+    "Alterar senha",
   "account.cloudSync": "Sincronização na nuvem",
-  "account.confirmNewPassword": "Confirme a nova senha",
-  "account.confirmWithPassword": "Confirme com sua senha",
+  "account.confirmNewPassword":
+    "Confirme a nova senha",
+  "account.confirmWithPassword":
+    "Confirme com sua senha",
   "account.connect": "Conectar",
   "account.copyAll": "Copiar tudo",
   "account.copySecret": "Copiar segredo",
   "account.copySetupLink": "Copiar link de configuração",
-  "account.currentPassword": "Senha atual",
+  "account.currentPassword":
+    "Senha atual",
   "account.deviceToken": "Token do dispositivo",
   "account.deviceTokenOptional": "Token do dispositivo (opcional)",
   "account.disableTwoFactor": "Desativar dois fatores",
@@ -19,9 +23,11 @@
   "account.enableTwoFactor": "Ativar dois fatores",
   "account.generateToken": "Gerar token do dispositivo",
   "account.menu": "Menu",
-  "account.newPassword": "Nova senha",
+  "account.newPassword":
+    "Nova senha",
   "account.noSessions": "Nenhuma sessão para mostrar.",
-  "account.password": "Senha",
+  "account.password":
+    "Senha",
   "account.recoveryCodes": "Gerar novos códigos de recuperação",
   "account.recoveryShownOnce": "Eles aparecem uma vez e cada um funciona uma vez.",
   "account.resendVerification": "Reenviar e-mail de verificação",
@@ -40,7 +46,8 @@
   "account.twoFactor": "Autenticação em dois fatores",
   "account.twoFactorBlurb": "Adicione um segundo fator a cada login.",
   "account.unverified": "não verificado",
-  "account.updatePassword": "Atualizar senha",
+  "account.updatePassword":
+    "Atualizar senha",
   "account.verified": "verificado",
   "chat.answerComponents": "Componentes de resposta",
   "chat.connecting": "Conectando ao fluxo ao vivo…",
@@ -166,13 +173,15 @@
   "login.demo2": "Demo 2",
   "login.demo2Rights": "Direitos totais sobre as próprias tarefas; lê, cria e alterna as compartilhadas. Sem ações pagas.",
   "login.email": "E-mail",
-  "login.forgotPassword": "Esqueceu a senha?",
+  "login.forgotPassword":
+    "Esqueceu a senha?",
   "login.fullAccess": "Acesso total +",
   "login.howPermissions": "Como as permissões funcionam (Casbin)",
   "login.magic": "Enviar um link de acesso por e-mail",
   "login.newhere": "Ainda não tem conta?",
   "login.orEmail": "ou use e-mail",
-  "login.password": "Senha",
+  "login.password":
+    "Senha",
   "login.passwordForBoth": "Senha para ambos:",
   "login.proveCollab": "Comprove a colaboração:",
   "login.rbacNote": "Decisão por requisição sobre uma coluna users.role (internal/rbac, veja docs/rbac.md). Aplique com RBAC_ENABLED=true; remapeie endereços sem rebuild via ADMIN_EMAILS / VIEWER_EMAILS.",
@@ -234,9 +243,12 @@
   "prefs.language": "Idioma",
   "prefs.theme": "Tema",
   "reset.choose": "Escolha uma nova senha",
-  "reset.confirmNewPassword": "Confirme a nova senha",
-  "reset.newPassword": "Nova senha",
-  "reset.setPassword": "Definir senha",
+  "reset.confirmNewPassword":
+    "Confirme a nova senha",
+  "reset.newPassword":
+    "Nova senha",
+  "reset.setPassword":
+    "Definir senha",
   "reset.title": "Redefinir senha — gogogo",
   "review.confidence": "Confiança",
   "review.contentToReview": "Conteúdo para revisar",
@@ -275,10 +287,12 @@
   "shell.stack": "Pilha",
   "shell.state": "Estado",
   "shell.stateUpper": "ESTADO",
-  "signup.confirmPassword": "Confirme a senha",
+  "signup.confirmPassword":
+    "Confirme a senha",
   "signup.email": "E-mail",
   "signup.name": "Nome",
-  "signup.password": "Senha",
+  "signup.password":
+    "Senha",
   "signup.signIn": "Entrar",
   "signup.title": "Criar conta — gogogo",
   "todo.aiSuggest": "Sugestão por IA",

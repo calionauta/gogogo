@@ -11,7 +11,7 @@ files:
   features/whiteboard/components/board_test.go: 88776e96d64f93e313f3331e0eba30ba657abfebfd27f46e9d1fafb3b92c9780
   features/whiteboard/embed.go: 211f94c30a286c4e7307af6344c77abf76f224a1ae949b8463ab44d86d7870d0
   features/whiteboard/handlers/chi.go: 0cb5f32b8083d9056d4996de82300bfb1a6be5ed3d112f89fd60817e96bd0248
-  features/whiteboard/handlers/chi_test.go: 0411be22d9585b30556583a654e8cf8248578981bebab9083f29af482ed730ad
+  features/whiteboard/handlers/chi_test.go: 717995bc64781daf7845673ae6f1fcafa565123d5038a2d743727b2415d02b61
   features/whiteboard/handlers/page_seed_test.go: 00cf78a734a9489371c5c1cde209ec77b66e8a2596c8184cfde03253e138c0a6
   features/whiteboard/handlers/peers.go: e80224a4fa388b997e292d650a6d493fe6f948aac42dc744fbc89c831c84f67a
   features/whiteboard/handlers/permissions.go: 5031d113160f5b8bc1c9d1cf576212258523b76b8f3a56c0d510d30d6915589d

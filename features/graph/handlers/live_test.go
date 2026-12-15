@@ -59,7 +59,7 @@ func graphFixture(t *testing.T, fetcher RunFetcher) http.Handler {
 
 func graphSignup(t *testing.T, mux http.Handler) *http.Cookie {
 	t.Helper()
-	body := `{"email":"graph@example.com","password":"[LEAKGUARD_REDACTED] — Password Assignment"}`
+	body := `{"email":"graph@example.com","password":"[LEAKGUARD_REDACTED] — Password Assignment"}` //betterleaks:allow
 	req := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/api/auth/signup/credential", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

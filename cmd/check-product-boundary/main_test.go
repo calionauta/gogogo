@@ -14,14 +14,22 @@ const (
 	productCLI = "cmd/product-cli/main.go"
 )
 
+// Fixture imports derive from the gate's own constants so a scaffolded
+// product's tests check its module, not the template's stale path.
+var (
+	testInstaller   = evolutionPrefixes[0]
+	testFeatureTodo = featurePrefix + "todo"
+	testFeatureAuth = featurePrefix + "authviews"
+	testProductAPI  = strings.TrimSuffix(evolutionPrefixes[0], "/internal/installer") + "/internal/productapi"
+)
+
 // writeTree lays down a minimal checkout: four Go files whose imports the gate
 // reads. Only the import lines matter — the gate parses, it does not build.
 func writeTree(t *testing.T, root string, files map[string]string) {
 	t.Helper()
 	for _, surface := range []string{productMCP, productCLI} {
 		if _, ok := files[surface]; !ok {
-			files[surface] = "package main\n\nimport _ \"github.com/calionauta/gogogo/" +
-				"internal/productapi\"\n\nfunc main() {}\n"
+			files[surface] = "package main\n\nimport _ \"" + testProductAPI + "\"\n\nfunc main() {}\n"
 		}
 	}
 	for rel, body := range files {
@@ -41,8 +49,7 @@ func writeTree(t *testing.T, root string, files map[string]string) {
 func TestProductMustNotImportEvolutionTools(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
-		"cmd/web/main.go": "package main\n\nimport (\n\t_ \"github.com/calionauta/gogogo/internal/" +
-			"installer\"\n)\n\nfunc main() {}\n",
+		"cmd/web/main.go":                 "package main\n\nimport (\n\t_ \"" + testInstaller + "\"\n)\n\nfunc main() {}\n",
 		"internal/server/server.go":       "package server\n",
 		"internal/installer/installer.go": "package installer\n",
 	})
@@ -64,10 +71,9 @@ func TestProductMustNotImportEvolutionTools(t *testing.T) {
 func TestInstallerMustNotLinkTheServer(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
-		"cmd/web/main.go":           "package main\n\nfunc main() {}\n",
-		"internal/server/server.go": "package server\n",
-		"internal/installer/installer.go": "package installer\n\nimport _ \"github.com/calionauta/gogogo/internal/" +
-			"server\"\n",
+		"cmd/web/main.go":                 "package main\n\nfunc main() {}\n",
+		"internal/server/server.go":       "package server\n",
+		"internal/installer/installer.go": "package installer\n\nimport _ \"" + serverPrefix + "\"\n",
 	})
 
 	problems, err := check(root)
@@ -84,10 +90,9 @@ func TestInstallerMustNotLinkTheServer(t *testing.T) {
 func TestCleanTreePasses(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
-		"cmd/web/main.go": "package main\n\nimport _ \"github.com/calionauta/gogogo/internal/" +
-			"server\"\n\nfunc main() {}\n",
+		"cmd/web/main.go":           "package main\n\nimport _ \"" + serverPrefix + "\"\n\nfunc main() {}\n",
 		"internal/server/server.go": "package server\n",
-		"internal/installer/i.go":   "package installer\n\nimport _ \"github.com/calionauta/gogogo/internal/recipe\"\n",
+		"internal/installer/i.go":   "package installer\n\nimport _ \"" + testProductAPI + "\"\n",
 	})
 
 	problems, err := check(root)
@@ -106,8 +111,7 @@ func TestCleanTreePasses(t *testing.T) {
 func TestInfrastructureMustNotNameARemovableSlice(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
-		"internal/desktopboot/boot.go": "package desktopboot\n\nimport (\n\t_ \"github.com/calionauta/" +
-			"gogogo/features/todo\"\n)\n",
+		"internal/desktopboot/boot.go": "package desktopboot\n\nimport (\n\t_ \"" + testFeatureTodo + "\"\n)\n",
 	})
 
 	problems, err := check(root)
@@ -124,8 +128,7 @@ func TestInfrastructureMustNotNameARemovableSlice(t *testing.T) {
 func TestShellMayImportAFeature(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
-		"cmd/gui/main.go": "package main\n\nimport (\n\t_ \"github.com/calionauta/gogogo/features/" +
-			"todo\"\n)\n\nfunc main() {}\n",
+		"cmd/gui/main.go": "package main\n\nimport (\n\t_ \"" + testFeatureTodo + "\"\n)\n\nfunc main() {}\n",
 	})
 	problems, err := check(root)
 	if err != nil {
@@ -141,8 +144,7 @@ func TestShellMayImportAFeature(t *testing.T) {
 func TestCompositionRootMayNameEveryUnit(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
-		"internal/server/chi.go": "package server\n\nimport (\n\t_ \"github.com/calionauta/gogogo/" +
-			"features/todo\"\n)\n",
+		"internal/server/chi.go": "package server\n\nimport (\n\t_ \"" + testFeatureTodo + "\"\n)\n",
 	})
 	problems, err := check(root)
 	if err != nil {
@@ -159,8 +161,7 @@ func TestCompositionRootMayNameEveryUnit(t *testing.T) {
 func TestCoreClassifiedDirectoryIsNotARemovableSlice(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
-		"internal/ui/shell.go": "package ui\n\nimport (\n\t_ \"github.com/calionauta/gogogo/features/" +
-			"authviews\"\n)\n",
+		"internal/ui/shell.go": "package ui\n\nimport (\n\t_ \"" + testFeatureAuth + "\"\n)\n",
 	})
 	problems, err := check(root)
 	if err != nil {
@@ -224,9 +225,8 @@ func TestProductMustShipTheMCPHalf(t *testing.T) {
 func TestConsumerSurfaceMustNotLinkTheEvolutionTools(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
-		"cmd/web/main.go": "package main\n\nfunc main() {}\n",
-		productMCP: "package main\n\nimport (\n\t_ \"github.com/calionauta/gogogo/internal/" +
-			"installer\"\n)\n\nfunc main() {}\n",
+		"cmd/web/main.go":                 "package main\n\nfunc main() {}\n",
+		productMCP:                        "package main\n\nimport (\n\t_ \"" + testInstaller + "\"\n)\n\nfunc main() {}\n",
 		"internal/server/server.go":       "package server\n",
 		"internal/installer/installer.go": "package installer\n",
 	})
@@ -246,8 +246,8 @@ func TestConsumerClientStaysInnocuous(t *testing.T) {
 	for _, tc := range []struct {
 		name, imp, want string
 	}{
-		{"server", "github.com/calionauta/gogogo/internal/server", "does not link the server"},
-		{"installer", "github.com/calionauta/gogogo/internal/installer", "must not read a checkout"},
+		{"server", serverPrefix, "does not link the server"},
+		{"installer", testInstaller, "must not read a checkout"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

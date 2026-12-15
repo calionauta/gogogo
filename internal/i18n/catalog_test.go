@@ -3,6 +3,8 @@ package i18n
 import (
 	"embed"
 	"testing"
+
+	"github.com/calionauta/gogogo/internal/projectlocales"
 )
 
 //go:embed locale/en-US.json locale/pt-BR.json
@@ -44,5 +46,18 @@ func TestSupportedReturnsCopy(t *testing.T) {
 	sup[0] = "mutated"
 	if c.Supported()[0] != "en-US" {
 		t.Fatal("Supported must return a copy")
+	}
+}
+
+// TestDefaultFollowsTheLocalesRecord: the catalog fallback is the first tag of
+// the tracked record, not a second literal that silently disagrees.
+func TestDefaultFollowsTheLocalesRecord(t *testing.T) {
+	tags, _ := projectlocales.Resolve(".", "")
+	cat := Default()
+	if cat.Fallback() != tags[0] {
+		t.Fatalf("Default fallback = %q, want record first tag %q", cat.Fallback(), tags[0])
+	}
+	if len(cat.Supported()) != len(tags) {
+		t.Fatalf("Default supports %v, want record %v", cat.Supported(), tags)
 	}
 }

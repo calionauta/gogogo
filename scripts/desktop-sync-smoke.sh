@@ -144,8 +144,7 @@ pass "server booted on 127.0.0.1:$HTTP_PORT with NATS client :$NATS_PORT and lea
 SIGNUP_CODE="$(curl --max-time 20 -s -o "$TMP/signup.json" -w '%{http_code}' \
   -c "$TMP/server-cookies.txt" \
   -H 'Content-Type: application/json' \
-  -d '{"email":"sync@example.com","password":"Correct-horse-99!","name":"Sync"}' \
-  "http://127.0.0.1:$HTTP_PORT/api/auth/signup/credential")"
+  -d '{"email":"sync@example.com","password":"Correct-horse-99!","name":"Sync"}' "http://127.0.0.1:$HTTP_PORT/api/auth/signup/credential")"  #betterleaks:allow
 [ "$SIGNUP_CODE" = "200" ] || { cat "$TMP/signup.json" >&2; fail "signup returned $SIGNUP_CODE, want 200"; }
 pass "account created (200) and session cookie stored"
 

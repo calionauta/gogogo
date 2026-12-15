@@ -87,7 +87,7 @@ func newHandlersFixture(tb testing.TB) *handlersFixture {
 // signup creates a user over HTTP and returns the session cookie.
 func (f *handlersFixture) signup(email string) *http.Cookie {
 	f.t.Helper()
-	body := `{"email":` + strconv.Quote(email) + `,"password":"Correct-horse-99!"}`
+	body := `{"email":` + strconv.Quote(email) + `,"password":"Correct-horse-99!"}` //betterleaks:allow
 	req := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/api/auth/signup/credential", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

@@ -14,7 +14,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"sync"
+
+	"github.com/calionauta/gogogo/internal/projectlocales"
 )
 
 // Catalog is the immutable set of localized messages.
@@ -108,7 +112,7 @@ func MustLoadFS(fsys fs.FS, supported []string, fallback string) *Catalog {
 // fall back to it through CatalogFromContext when no
 // request catalog was injected.
 
-//go:embed locale/en-US.json locale/pt-BR.json
+//go:embed locale/*.json
 var bundledFS embed.FS
 
 // LoadBundled loads the shipped catalogs for the supported
@@ -118,16 +122,38 @@ func LoadBundled(supported []string, fallback string) (*Catalog, error) {
 	return LoadFS(bundledFS, supported, fallback)
 }
 
-// Default returns the production catalog, loading both
-// shipped locales once. It is immutable; callers share it.
+// Default returns the production catalog, loading the tags the tree's
+// locales.yml record names (first entry = fallback). The embedded directory
+// covers every shipped catalog, so the set is derived from the record, not
+// from a second hardcoded list here. It is immutable; callers share it.
 func Default() *Catalog {
 	return defaultOnce()
 }
 
 var defaultOnce = sync.OnceValue(func() *Catalog {
-	// en-US is first, so it is the language a page renders in when the request
-	// names none. pt-BR ships beside it: it is what proves the mechanism
-	// end-to-end (a second catalog, a real picker, a merge under the recipe
-	// prefix) and what a tree keeps when it wants two languages.
-	return MustLoadFS(bundledFS, []string{"en-US", "pt-BR"}, "en-US")
+	tags := recordTags()
+	return MustLoadFS(bundledFS, tags, tags[0])
 })
+
+// recordTags reads the tracked record from the nearest ancestor checkout (a
+// package test runs below the module root); without a record the template
+// default answers.
+func recordTags() []string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return append([]string(nil), projectlocales.Default...)
+	}
+	for {
+		if _, serr := os.Stat(filepath.Join(dir, projectlocales.File)); serr == nil {
+			if tags, _ := projectlocales.Resolve(dir, ""); len(tags) > 0 {
+				return tags
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return append([]string(nil), projectlocales.Default...)
+}

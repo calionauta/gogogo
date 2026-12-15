@@ -55,7 +55,7 @@ func wbFixture(t *testing.T) http.Handler {
 
 func wbSignup(t *testing.T, mux http.Handler, email string) *http.Cookie {
 	t.Helper()
-	body := `{"email":"` + email + `","password":"Correct-horse-99!"}`
+	body := `{"email":"` + email + `","password":"Correct-horse-99!"}` //betterleaks:allow
 	req := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/api/auth/signup/credential", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

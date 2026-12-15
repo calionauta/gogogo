@@ -396,7 +396,7 @@ compiles `cmd/desktop`/`cmd/gui`/`cmd/mobile`, which need GTK + WebKit or the An
 [desktop & mobile](desktop-mobile.md)). If a compilation error mentions the
 deleted package in a test file, delete that test file too. Cross-package tests
 that import a removed package are the usual culprit; `make check-flatdeps` and
-`gogogo --check` catch the wiring half before you build.
+`make check-surface` catch the wiring half before you build.
 
 ## Related
 

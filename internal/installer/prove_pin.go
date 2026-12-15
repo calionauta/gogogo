@@ -33,7 +33,7 @@ func proveToolchainPin(ctx context.Context, dir string, stdout io.Writer) error 
 		return fmt.Errorf("look for the toolchain pin surface: %w", statErr)
 	}
 	fmt.Fprintln(stdout, "gogogo: prove: go test ./internal/ -run TestGoToolchainPin …")
-	out, err := runIn(ctx, dir, "go", "test", "-count=1", "./internal/", "-run", "TestGoToolchainPin")
+	out, err := runIn(ctx, dir, "go", testVerb, countOnceFlag, "./internal/", "-run", "TestGoToolchainPin")
 	if err != nil {
 		return &ExitError{code: 2, msg: fmt.Sprintf(
 			"toolchain pin proof failed (%v) - a path the pin surface names does not "+

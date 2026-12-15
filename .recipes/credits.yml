@@ -12,7 +12,7 @@ files:
   features/credits/gateway.go: 4bf4e35ff282da2a78e0143811ce47ea73d5f45c8a5b627551740c73aa87fed9
   features/credits/gateway_test.go: ba577d6af8e05fe4629bab04a2ee9d4d3dab7d9545e20da36595a0e12bf52e92
   features/credits/handlers/chi.go: ab7202af4951c3be4b4d1b5303c70a3691040ed5a2a455420354d83770fc94a9
-  features/credits/handlers/chi_test.go: ff694c632ef43dfd45477ca54e35027b73d601703815b727cb107b4062f57236
+  features/credits/handlers/chi_test.go: 9cbf2d3113508edda6256c1067ae213e199b59028091af322216b90ca1f9d9fd
   features/credits/handlers/driver_android.go: 0456c4150c6674aecad5b2cad51eddb04c4d4691cf2629b85b8afded40814cf7
   features/credits/handlers/driver_other.go: f18d89b85028097ab367d5da41094e58b364eedcd76ac455ee3ac9d6902504d3
   features/credits/handlers/recipe.go: 35738de71819ee5694b2f747b1e3cbefbf67fc60b3b607e27191d40c00581765

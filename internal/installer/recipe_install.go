@@ -454,7 +454,7 @@ func reviewedUnder(files map[string]string, dir string) bool {
 func splitInstallPositional(args []string) (src string, rest []string) {
 	valueFlags := map[string]bool{
 		"--entry": true, "--dir": true, "--format": true,
-		"-entry": true, "-dir": true, "-format": true,
+		"-entry": true, dirFlag: true, "-format": true,
 	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]

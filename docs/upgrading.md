@@ -15,7 +15,7 @@ neither runs on its own: there is no background check, no nag, no telemetry.
 | Is an installed recipe behind the reviewed catalog? | `gogogo recipe outdated --dir .` | No. **Exit 3 means "yes"**: a verdict, not a failure |
 | What changed since my base? | `gogogo migrate --dir .` | No |
 | Which files does it touch, and do they apply to me? | `gogogo migrate --dir . --files` | No — read-only report, needs the compare API |
-| Does the tree still match the unit manifest? | `gogogo --check --dir .` | No |
+| Did generated output drift from its source? | `gogogo generate --check` (run at the project root) | No |
 | Which command, for my goal? | `gogogo advise --intent update\|port\|new-feature --dir .` | No — it prints the ordered route for this tree |
 | My app already exists; I want one piece | `gogogo export <unit> --dir <template> --to <scratch>` | Only the scratch directory |
 
@@ -124,7 +124,7 @@ that prove the result:
 gogogo: 0.50.0 → 0.53.0 — 3 release(s), 14 change(s), from calionauta/gogogo@v0.53.0
 ...
 prove the result with:
-  gogogo --check --dir .
+  gogogo generate --check
   make check-docs
   make ci-local-fast
 ```
@@ -229,8 +229,7 @@ So the loop is:
 scaffolding is the only moment the installer knows which revision it is writing
 down, and a command that edits provenance on request would let a project claim a
 base it never ran. The failure is cheap and self-reporting — `--check-update`
-keeps saying `behind` until you bump the line, and `--check` prints the base it
-read on every run.
+keeps saying `behind` until you bump the line.
 
 ## The installer is the one framework-shaped piece, and only at build time
 

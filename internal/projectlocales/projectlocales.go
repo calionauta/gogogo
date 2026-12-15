@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/text/language"
 	"gopkg.in/yaml.v3"
 )
 
@@ -32,7 +33,9 @@ const recordMode = 0o644
 // worked second catalog. A product that wants English only says so in its
 // record and the set shrinks — Default is what answers a tree that has no
 // record at all, and it has to keep the mechanism visible.
-var Default = []string{"en-US", "pt-BR"}
+const defaultTag = "en-US"
+
+var Default = []string{defaultTag, "pt-BR"}
 
 // Record is the on-disk shape. One field, because a second list would be a
 // second answer to the same question.
@@ -64,7 +67,11 @@ func Load(root string) (Record, bool, error) {
 	return rec, true, nil
 }
 
-// Write records the tags at root, normalized and validated.
+// Write records the tags at root, normalized and validated, and seeds a core
+// catalog for any tag the tree does not ship yet. The runtime embeds the whole
+// locale directory and loads exactly the tags this record names, so the record
+// and the catalog files are the single source; there is no hardcoded list to
+// edit beside them.
 func Write(root string, tags []string) (Record, error) {
 	norm, err := Normalize(tags)
 	if err != nil {
@@ -82,34 +89,110 @@ func Write(root string, tags []string) (Record, error) {
 	if werr := os.WriteFile(path, content, recordMode); werr != nil {
 		return Record{}, werr
 	}
+	if serr := seedCatalogs(root, norm); serr != nil {
+		return Record{}, serr
+	}
 	return rec, nil
 }
 
-// Normalize trims, de-duplicates and refuses an empty set. It does not judge
-// the tag's grammar: `internal/i18n` owns tag parsing, and a project record
-// must be readable before the plugin is loaded.
+// catalogDir is where the core catalogs live, one JSON file per tag. A tree
+// without the localization plugin has no directory to seed and writes only the
+// record.
+const catalogDir = "internal/i18n/locale"
+
+// seedCatalogs copies an existing catalog to any requested tag that has none,
+// so a new language boots with a complete (English) fallback instead of a
+// missing-file catalog error. Existing files are never overwritten: a
+// translation is the operator's work.
+func seedCatalogs(root string, tags []string) error {
+	dir := filepath.Join(root, filepath.FromSlash(catalogDir))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	var source string
+	for _, name := range []string{defaultTag, "en"} {
+		if _, serr := os.Stat(filepath.Join(dir, name+".json")); serr == nil {
+			source = name + ".json"
+			break
+		}
+	}
+	if source == "" {
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
+				source = e.Name()
+				break
+			}
+		}
+	}
+	if source == "" {
+		return nil
+	}
+	raw, rerr := os.ReadFile(filepath.Join(dir, source))
+	if rerr != nil {
+		return rerr
+	}
+	for _, tag := range tags {
+		dst := filepath.Join(dir, tag+".json")
+		if _, serr := os.Stat(dst); serr == nil {
+			continue
+		}
+		werr := os.WriteFile(dst, raw, recordMode) //nolint:gosec // tag is a validated BCP-47 tag inside catalogDir.
+		if werr != nil {
+			return werr
+		}
+	}
+	return nil
+}
+
+// NormalizeTag canonicalizes one tag: a bare "en" becomes the full catalog tag
+// defaultTag (x/text keeps "en" short, which would look for a file that does not
+// exist), and any other tag takes x/text's canonical casing.
+func NormalizeTag(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	parsed, err := language.Parse(trimmed)
+	if err != nil || parsed.String() == "und" {
+		return "", fmt.Errorf("invalid locale tag %q", raw)
+	}
+	tag := parsed.String()
+	if tag == "en" {
+		tag = defaultTag
+	}
+	return tag, nil
+}
+
+// Normalize trims, canonicalizes, de-duplicates and refuses an empty set. A
+// bare "en" becomes defaultTag because the catalog is named after a full tag and
+// the browser's en-US only matches that full tag; other tags keep their parsed
+// form (casing is canonicalized by x/text/language).
 func Normalize(tags []string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
-	for _, tag := range tags {
-		tag = strings.TrimSpace(tag)
-		if tag == "" {
+	for _, raw := range tags {
+		if strings.TrimSpace(raw) == "" {
 			continue
 		}
-		if seen[strings.ToLower(tag)] {
+		tag, err := NormalizeTag(raw)
+		if err != nil {
+			return nil, err
+		}
+		key := strings.ToLower(tag)
+		if seen[key] {
 			continue
 		}
-		seen[strings.ToLower(tag)] = true
+		seen[key] = true
 		out = append(out, tag)
 	}
 	if len(out) == 0 {
 		return nil, errors.New("no locales: a product ships at least English")
 	}
-	// English is the floor. Any English tag satisfies it: a tree that says "en"
-	// has English, and rewriting it to en-US would be this function overruling
-	// the operator's own record.
+	// English is the floor. Any English tag satisfies it; "en" was already
+	// canonicalized to en-US above so the catalog lookup matches.
 	if !hasEnglish(out) {
-		out = append([]string{"en-US"}, out...)
+		out = append([]string{defaultTag}, out...)
 	}
 	return out, nil
 }
@@ -134,7 +217,7 @@ func splitCSV(raw string) []string {
 	return out
 }
 
-// hasEnglish reports an English tag in any form ("en", "en-GB", "en-US").
+// hasEnglish reports an English tag in any form ("en", "en-GB", defaultTag).
 func hasEnglish(tags []string) bool {
 	for _, t := range tags {
 		base, _, _ := strings.Cut(strings.ToLower(t), "-")

@@ -22,13 +22,13 @@ type localesArgs struct {
 	format string
 }
 
-// runLocales is `gogogo locales [--set en,pt-BR]`. No flag reads; `--set`
+// runLocales is `gogogo locales [--set en-US,pt-BR]`. No flag reads; `--set`
 // writes and prints what was recorded.
 func runLocales(args []string, stdout io.Writer) error {
 	opt := localesArgs{dir: ".", format: planFormatText}
 	fs := flag.NewFlagSet("locales", flag.ContinueOnError)
 	fs.StringVar(&opt.dir, "dir", ".", "checkout whose locales.yml to read or write")
-	fs.StringVar(&opt.set, "set", "", "comma-separated locale tags to record (e.g. en,pt-BR,es)")
+	fs.StringVar(&opt.set, "set", "", "comma-separated locale tags to record (e.g. en-US,pt-BR,es)")
 	fs.StringVar(&opt.format, "format", planFormatText, "output format: text|json")
 	fs.SetOutput(io.Discard)
 	if err := fs.Parse(args); err != nil {
@@ -58,7 +58,7 @@ func runLocales(args []string, stdout io.Writer) error {
 }
 
 // printLocales renders the set and where it came from: an operator reading
-// "en, pt-BR" needs to know whether that is a decision or a default.
+// "en-US, pt-BR" needs to know whether that is a decision or a default.
 func printLocales(w io.Writer, format string, tags []string, source string, written bool) error {
 	if format == planFormatJSON {
 		enc := json.NewEncoder(w)

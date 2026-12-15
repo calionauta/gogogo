@@ -65,11 +65,12 @@ and every removable unit records its manual removal in the registry `Reason`.
 
 What it does, in order: shows the plan with every consequence (never
 silent), and on confirmation clones the template when the directory is
-missing, renames it (same rules as `scripts/rename-project.py`, which also
-moves `cmd/gogogo`, `cmd/gogogo-mcp` and
-`skills/gogogo-coding-standards` with the text), writes `AGENTS.md`, then
-proves it with `go mod tidy` + `go build ./cmd/web` + the toolchain pin test
-when the tree carries it, and prints the exact next commands
+missing, renames the product shell and consumer pair (`cmd/<product>` and
+`cmd/<product>-mcp`) while keeping `cmd/gogogo` and `cmd/gogogo-mcp` as
+developer-only tooling for the tree's Makefile and recipe proof, writes
+`AGENTS.md`, then proves it with `go mod tidy` + `go build ./cmd/web` + the
+toolchain pin test and the scaffold gates when the tree carries them, and
+prints the exact next commands
 (`cd <name> && make dev` — a child process cannot `cd` its parent, which
 is why every scaffolder from `create-vite` to `create-t3-app` prints the
 `cd` instead of doing it).

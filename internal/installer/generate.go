@@ -161,7 +161,7 @@ func fileHash(path string) (string, error) {
 }
 
 func runGenerate(ctx context.Context, args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("generate", flag.ContinueOnError)
+	fs := flag.NewFlagSet(generateCommand, flag.ContinueOnError)
 	jsonOut := fs.Bool("json", false, "machine-readable")
 	check := fs.Bool("check", false, "fail on drift (CI)")
 	only := fs.String("only", "", "templ|sqlc|css|docs (comma-separated)")
@@ -201,14 +201,14 @@ func runGenerate(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	// 3. css (make css — tailwind v4 + daisyui)
 	if runOnlyTrue(runOnly, "css") {
-		if out, err := runIn(ctx, ".", "make", "css"); err != nil {
+		if out, err := runIn(ctx, ".", makeCommand, "css"); err != nil {
 			return &ExitError{code: 2, msg: fmt.Sprintf("make css failed: %v\n%s", err, tailLines(string(out), generateTail30))}
 		}
 		ran = append(ran, "css")
 	}
 	// 4. docs regen
 	if runOnlyTrue(runOnly, "docs") {
-		if out, err := runIn(ctx, ".", "go", "test", "./internal/capabilities/", "-run", "Test(ApiRoutes|CapabilityContracts)DocFresh", "-update", "-count=1"); err != nil {
+		if out, err := runIn(ctx, ".", "go", testVerb, "./internal/capabilities/", "-run", "Test(ApiRoutes|CapabilityContracts)DocFresh", "-update", countOnceFlag); err != nil {
 			return &ExitError{code: 2, msg: fmt.Sprintf("docs regen failed: %v\n%s", err, tailLines(string(out), generateTail30))}
 		}
 		ran = append(ran, "docs")

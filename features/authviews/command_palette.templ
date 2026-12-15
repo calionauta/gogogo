@@ -1,9 +1,6 @@
 package authviews
 
-import (
-	"github.com/calionauta/gogogo/internal/rbac"
-	"github.com/calionauta/gogogo/internal/i18n"
-)
+import "github.com/calionauta/gogogo/internal/i18n"
 
 // CommandPalette is the keyboard-first jump menu (Ctrl/Cmd+K). It is a
 // Datastar-native combobox/listbox: the input owns the filter signal, every
@@ -28,17 +25,17 @@ func appHref(path string, guest bool) string {
 	return path
 }
 
-// showRestricted reports whether the role may see the non-collab destinations
-// (AI + Room). Guests always do — their links route through login, and the
-// post-login role decides. Signed-in viewers do not: the viewer policy denies
-// those paths, so offering the link would render a destination that 403s on
-// open. Mirrors ui.Visible (sidebar); visibility_policy_test.go pins the
-// parity from the policy side.
-func showRestricted(userRole string, guest bool) bool {
-	return guest || !rbac.IsViewer(userRole)
+// PaletteEntry is one destination the palette offers. The shell builds the
+// list from the same module registry the sidebar reads (ui.Visible), so a
+// trimmed feature leaves no dead link behind and the role gates cannot drift
+// from the policy.
+type PaletteEntry struct {
+	Label string
+	URL   string
+	Hint  string
 }
 
-templ CommandPalette(userRole string, guest bool) {
+templ CommandPalette(guest bool, entries []PaletteEntry) {
 	<div
 		data-signals={ `{"cmdQuery":""}` }
 		data-on:keydown__window="(evt.metaKey || evt.ctrlKey) && evt.key.toLowerCase() === 'k' ? (evt.preventDefault(), document.getElementById('command-palette').showModal()) : null"
@@ -86,16 +83,8 @@ templ CommandPalette(userRole string, guest bool) {
 					</label>
 				</div>
 				<ul id="command-palette-list" role="listbox" class="menu w-full max-h-96 overflow-y-auto p-2">
-					@commandLink("Collab Todo", appHref("/todo", guest), "Tasks")
-					@commandLink("Collab whiteboard", appHref("/whiteboard", guest), "Canvas")
-					@commandLink("Collab notes", appHref("/notes", guest), "Docs")
-					if showRestricted(userRole, guest) {
-						@commandLink("Chat", appHref("/chat", guest), "AI")
-						@commandLink("Review", appHref("/review", guest), "AI")
-						@commandLink("Room", appHref("/room", guest), "Realtime")
-					}
-					if userRole == "admin" {
-						@commandLink("Config", "/config", "Operator")
+					for _, e := range entries {
+						@commandLink(e.Label, appHref(e.URL, guest), e.Hint)
 					}
 				</ul>
 			</div>

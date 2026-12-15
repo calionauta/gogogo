@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"golang.org/x/text/language"
+
+	"github.com/calionauta/gogogo/internal/projectlocales"
 )
 
 // CookieName is the locale preference cookie. It is the only
@@ -14,7 +16,7 @@ import (
 const CookieName = "gogogo_locale"
 
 // ParseSupported validates and normalizes comma-separated
-// tags (for example "en,pt-BR"). Invalid tags are skipped;
+// tags (for example "en-US,pt-BR"). Invalid tags are skipped;
 // callers remain responsible for loading catalogs for the
 // returned set.
 func ParseSupported(raw string) ([]string, error) {
@@ -25,15 +27,15 @@ func ParseSupported(raw string) ([]string, error) {
 		if p == "" {
 			continue
 		}
-		tag, err := language.Parse(p)
+		s, err := projectlocales.NormalizeTag(p)
 		if err != nil {
 			return nil, err
 		}
-		s := tag.String()
-		if seen[s] {
+		key := strings.ToLower(s)
+		if seen[key] {
 			continue
 		}
-		seen[s] = true
+		seen[key] = true
 		out = append(out, s)
 	}
 	return out, nil

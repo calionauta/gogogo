@@ -9,7 +9,7 @@ files:
   features/room/components/page.templ: b8839dcc4f4a99dfe157dd9aa62ef6e981cc009757c7fa16dae0e3e632247589
   features/room/components/page_templ.go: 926c9bfbe09489dc8def801db34fa2f4386f1e3c406bffe3c1e107566669623d
   features/room/handlers/chi.go: 1e8ec1fd3a7b70128e06bc23cdb79ded65e0a2938dbb364437c1ce6461367dd3
-  features/room/handlers/chi_test.go: 994273338570a4cdd8cac6717c1cbe78e81100efe67e5c323848e2d59b630719
+  features/room/handlers/chi_test.go: df11cdaa446377ad21418ac3a96e2191bcbd05e613c2748924223b64f685bbe9
   features/room/handlers/integration_test.go: 064869482037fa1330922b9d8f29845077b53c9f9d7fab814392498e5db95ea2
   features/room/handlers/patch_test.go: cce186622597ded83d2bb10466780d988a4f93e97f059247868d1a44032be583
   features/room/handlers/recipe.go: 2f82e4e3eb3eadee032a87f4939492956c4b310945991610ad4ffea5828d1e3a

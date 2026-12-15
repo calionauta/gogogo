@@ -176,7 +176,7 @@ var baseUnits = []Capability{
 			// The boot/mount helpers split out of the composition root; they
 			// import features/onboarding, which leaves with Dirs above.
 			"internal/server/onboarding.go",
-			"internal/server/mount_graph.go",
+			"internal/server/mount_graph_dagnats.go",
 			// The reminder worker's payload/port tests reference symbols the
 			// engine owns, so they go with it or the tree fails vet after removal.
 			"cmd/web/dagnats_reminder_test.go",
@@ -310,6 +310,9 @@ var baseUnits = []Capability{
 			// catalog: its wiring test asserts a section the removed page
 			// does not render.
 			"features/config/components/safe_view_catalog_test.go",
+			// The inbox's native panel implements the genui panel contract;
+			// without genui no registry renders it, so it leaves with the unit.
+			"features/notifications/handlers/genui_panel.go",
 			"features/todo/panel.go",
 			"features/todo/panel_filter_test.go",
 			"features/todo/components/panel.templ",

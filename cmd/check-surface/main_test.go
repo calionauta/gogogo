@@ -416,10 +416,11 @@ func TestOwnPackageUseIsCredited(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := classes(t, root)
-	// Job is a struct type used unqualified by its own package's test. It must
-	// come out consumed, or every tested-but-unexported type reads as dead.
-	if c := got[modulePath+"/internal/queue.Job"]; c != classConsumed && c != classInternal {
-		t.Errorf("internal/queue.Job: class = %v, want consumed or internal (its own test names it)", c)
+	// Job is a struct type named by tests. In a full tree another package uses
+	// it in production (consumed); in a trimmed product only its tests do, which
+	// is classTestOnly or classInternal. Either way it must never read dead.
+	if c := got[modulePath+"/internal/queue.Job"]; c == classDead {
+		t.Errorf("internal/queue.Job: class = classDead, want consumed, internal or test-only")
 	}
 	// DecodeJob is used by the owner's test AND by handlers: never a finding.
 	if c := got[modulePath+"/internal/queue.DecodeJob"]; c == classDead {

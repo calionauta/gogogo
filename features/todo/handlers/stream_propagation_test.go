@@ -34,7 +34,7 @@ func TestHandlersTodoCrossSessionCreatePropagates(t *testing.T) {
 
 	const (
 		email    = "cross-tab@example.com"
-		password = "Correct-horse-99!"
+		password = "Correct-horse-99!" //betterleaks:allow
 		title    = "From-tab-A"
 	)
 
@@ -44,7 +44,7 @@ func TestHandlersTodoCrossSessionCreatePropagates(t *testing.T) {
 		t.Fatalf("jar: %v", err)
 	}
 	clientA := &http.Client{Jar: jarA, Timeout: 15 * time.Second}
-	signup := strings.NewReader(`{"email":` + strconv.Quote(email) + `,"password":"` + password + `"}`)
+	signup := strings.NewReader(`{"email":` + strconv.Quote(email) + `,"password":"` + password + `"}`) //betterleaks:allow
 	signupReq, err := http.NewRequestWithContext(context.Background(),
 		http.MethodPost, srv.URL+"/api/auth/signup/credential", signup)
 	if err != nil {

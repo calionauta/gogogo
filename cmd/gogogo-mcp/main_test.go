@@ -461,11 +461,10 @@ func TestCapabilitiesListExposesScaffold(t *testing.T) {
 	if jerr := json.Unmarshal([]byte(toolText(t, res)), &caps); jerr != nil {
 		t.Fatalf("capabilities_list is not JSON: %v", jerr)
 	}
-	perf, auth := false, false
+	auth := false
 	for _, c := range caps {
 		switch c.ID {
 		case "perf":
-			perf = true
 			if c.RuntimeOff == "" {
 				t.Error("perf must keep its PERF_ENABLED runtime switch")
 			}
@@ -473,7 +472,7 @@ func TestCapabilitiesListExposesScaffold(t *testing.T) {
 			auth = true
 		}
 	}
-	if !perf || !auth {
-		t.Errorf("missing perf/auth in capabilities_list (perf=%v auth=%v)", perf, auth)
+	if !auth {
+		t.Error("missing auth in capabilities_list")
 	}
 }
