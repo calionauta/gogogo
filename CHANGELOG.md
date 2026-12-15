@@ -15,6 +15,16 @@ merge commit and the branch commit. The `github` type takes its entries from the
 Pull Requests API instead (one entry per PR), which is why v0.43.0–v0.50.0 have
 no duplicates; `default` parsed raw commits and reintroduced them in 0.51.0.
 
+## 0.75.1 (2026-12-15)
+
+## What's Changed
+* fix(installer): scaffold a tree with --recipes none by @calionauta in https://github.com/calionauta/gogogo/pull/521
+* docs(mcp): explain the stdio-to-HTTP bridge for containerized agents by @calionauta in https://github.com/calionauta/gogogo/pull/523
+* fix(scaffold): deliver a green product tree on first try by @calionauta in https://github.com/calionauta/gogogo/pull/524
+
+
+**Full Changelog**: https://github.com/calionauta/gogogo/compare/v0.75.0...v0.75.1
+
 ## 0.75.0 (2026-12-14)
 
 ## What's Changed
