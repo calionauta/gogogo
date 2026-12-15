@@ -13,7 +13,7 @@ func TestLocalesReportsTheDefaultWhenNothingIsRecorded(t *testing.T) {
 	if err := runLocales([]string{"--dir", t.TempDir()}, &out); err != nil {
 		t.Fatalf("locales: %v", err)
 	}
-	if !strings.Contains(out.String(), "default") || !strings.Contains(out.String(), "en") {
+	if !strings.Contains(out.String(), "default") || !strings.Contains(out.String(), "en-US") {
 		t.Errorf("output does not name the default and its source:\n%s", out.String())
 	}
 }
@@ -32,8 +32,8 @@ func TestLocalesSetWritesAndReadsBack(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &rec); err != nil {
 		t.Fatalf("decode: %v\n%s", err, out.String())
 	}
-	if !rec.Written || rec.Source != "locales.yml" || len(rec.Locales) != 3 {
-		t.Fatalf("recorded %+v", rec)
+	if !rec.Written || rec.Source != "locales.yml" || len(rec.Locales) != 3 || rec.Locales[0] != "en-US" {
+		t.Fatalf("recorded %+v (bare en must canonicalize to en-US)", rec)
 	}
 	out.Reset()
 	if err := runLocales([]string{"--dir", root}, &out); err != nil {

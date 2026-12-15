@@ -49,7 +49,7 @@ async function verdictText(page) {
 async function signup(page) {
   const email = `patchcheck-${Date.now()}@example.com`;
   const res = await page.request.post(BASE + "/api/auth/signup/credential", {
-    data: { email, password: "Correct-horse-99!", name: "Patch Check" },
+    data: { email, password: "Correct-horse-99!", name: "Patch Check" },  //betterleaks:allow
   });
   if (!res.ok()) throw new Error(`signup ${res.status()}: ${await res.text()}`);
   const setCookie = res.headers()["set-cookie"] || "";

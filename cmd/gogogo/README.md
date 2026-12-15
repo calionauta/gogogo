@@ -61,7 +61,7 @@ overrides at deploy time.
 
 ```bash
 go run ./cmd/gogogo locales                    # what it ships, and where that came from
-go run ./cmd/gogogo locales --set en,pt-BR,es  # record the answer once
+go run ./cmd/gogogo locales --set en-US,pt-BR,es  # record the answer once
 ```
 
 `make check-locales` fails when a recipe that translates one shipped language

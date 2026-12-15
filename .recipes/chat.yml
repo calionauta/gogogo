@@ -13,7 +13,7 @@ files:
   features/chat/components/state_panel_templ.go: 324fdf7b66a8dcdcacd8d9022dec39453606ca6a9ba522c0c4bcf8c18608dc47
   features/chat/components_test.go: 31a2aa2206cb177aedd3b90f3fd9efa232bd0bc4e22bfdc7c61ad3c2b89c8875
   features/chat/handlers/chi.go: 8c8c0e04fe1bbafb2c959fb84d248359cc09e3ce00c0be2633ca5c55639cc767
-  features/chat/handlers/chi_test.go: 67f65a5883c8ea017272df67ef07ac4008dcad6496049e789482630d11e0b8dc
+  features/chat/handlers/chi_test.go: c82836f4a83f36eec391ca3c45a5758a969e3d352faf4af69cb4d597196c4924
   features/chat/handlers/history.go: efaeaa83e65f1b8da18df6acd419a7795b47c879ee31a149815828804289405d
   features/chat/handlers/history_test.go: 5bc9c41d4c50f337008d2e0266cb5194f4f904122a326861fa579c2d69d47b25
   features/chat/handlers/hydrate_test.go: 9f8d10e1c209416cc7802168745c7257a44b0aace310b27a518cd632dcdc0a7f

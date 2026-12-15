@@ -3,6 +3,7 @@ package installer
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	shapekit "github.com/calionauta/gogogo/internal/shape"
@@ -57,12 +58,9 @@ func TestApplyShapePrunesEntrypointsAndChecks(t *testing.T) {
 }
 
 // TestApplyShapeFullKeepsEveryProductTarget pins what `full` keeps: every
-// PRODUCT target and the consumer MCP. It does NOT keep the evolution pair.
-//
-// This runs on the scaffold path, not on the template's own tree, so `full`
-// meaning "every target" is about the product's shapes — a generated product
-// must never ship `cmd/gogogo` / `cmd/gogogo-mcp`, which rewrite a source tree
-// its users do not have.
+// PRODUCT target and the consumer MCP. The evolution pair lives beside them as
+// developer tooling in the checkout (kept out of product binaries by
+// cmd/check-product-boundary, not by pruning the tree).
 func TestApplyShapeFullKeepsEveryProductTarget(t *testing.T) {
 	requireTemplateIdentity(t)
 	root := t.TempDir()
@@ -77,8 +75,8 @@ func TestApplyShapeFullKeepsEveryProductTarget(t *testing.T) {
 		t.Fatalf("applyShape: %v", err)
 	}
 
-	// The shape keeps every PRODUCT target; the builder is removed separately
-	// (`removeEvolutionPair`), so it must not appear in the shape's own record.
+	// The shape keeps every PRODUCT target; the evolution pair is not a shape
+	// decision and never appears in the shape's own record.
 	if len(cfg.Removed) != 0 {
 		t.Fatalf("full recorded removals %v, want none — the builder is not a shape decision", cfg.Removed)
 	}
@@ -89,27 +87,29 @@ func TestApplyShapeFullKeepsEveryProductTarget(t *testing.T) {
 	}
 }
 
-// TestRemoveEvolutionPairDropsTheBuilder pins the separate rule: a product never
-// ships the builder, whatever its shape.
-func TestRemoveEvolutionPairDropsTheBuilder(t *testing.T) {
+// TestShapeKeepsEvolutionPair pins the developer-tooling rule: a shape prunes
+// product targets it does not ship, never the builder the product's own
+// Makefile and recipe gates call (`./cmd/gogogo`).
+func TestShapeKeepsEvolutionPair(t *testing.T) {
 	requireTemplateIdentity(t)
 	root := t.TempDir()
-	for _, ep := range []string{"cmd/gogogo", "cmd/gogogo-mcp", "cmd/web", "cmd/product-mcp"} {
+	for _, ep := range []string{"cmd/gogogo", "cmd/gogogo-mcp", "cmd/web", "cmd/desktop", "cmd/product-mcp"} {
 		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(ep)), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := removeEvolutionPair(root); err != nil {
-		t.Fatal(err)
+	cfg, err := applyShape(root, "web")
+	if err != nil {
+		t.Fatalf("applyShape: %v", err)
 	}
-	for _, gone := range []string{"cmd/gogogo", "cmd/gogogo-mcp"} {
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(gone))); !os.IsNotExist(err) {
-			t.Errorf("%s survived — a product must not ship the builder", gone)
+	for _, kept := range []string{"cmd/gogogo", "cmd/gogogo-mcp", "cmd/web", "cmd/product-mcp"} {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(kept))); err != nil {
+			t.Errorf("%s was removed; the builder and kept targets must survive: %v", kept, err)
 		}
 	}
-	for _, kept := range []string{"cmd/web", "cmd/product-mcp"} {
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(kept))); err != nil {
-			t.Errorf("%s was removed; only the builder goes: %v", kept, err)
+	for _, removed := range cfg.Removed {
+		if strings.HasPrefix(removed, "cmd/gogogo") {
+			t.Errorf("shape record lists the evolution pair as removed: %v", cfg.Removed)
 		}
 	}
 }

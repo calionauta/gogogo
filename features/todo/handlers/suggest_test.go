@@ -65,7 +65,7 @@ func newSuggestFixture(tb testing.TB, withQueue, withLLM bool) *suggestFixture {
 
 func (f *suggestFixture) signup(email string) *http.Cookie {
 	f.t.Helper()
-	body := `{"email":` + strconv.Quote(email) + `,"password":"Correct-horse-99!"}`
+	body := `{"email":` + strconv.Quote(email) + `,"password":"Correct-horse-99!"}` //betterleaks:allow
 	req := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/api/auth/signup/credential", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

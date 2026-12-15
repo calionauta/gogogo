@@ -25,11 +25,15 @@ func TestRenameTreeMovesNameBearingPaths(t *testing.T) {
 	root := t.TempDir()
 
 	files := map[string]string{
-		"go.mod":                   "module github.com/calionauta/gogogo\n\ngo 1.27\n",
-		"README.md":                "run `go run ./cmd/gogogo`, then `cd cmd/gogogo-mcp`\n",
-		"cmd/gogogo/main.go":       "package main\n\nfunc main() {}\n",
-		"cmd/gogogo-mcp/README.md": "the MCP server\n",
-		"cmd/web/main.go":          "package main\n",
+		"go.mod": "module github.com/calionauta/gogogo\n\ngo 1.27\n",
+		"README.md": "run `go run ./cmd/gogogo`, then `cd cmd/gogogo-mcp`, or " +
+			"`go install github.com/calionauta/gogogo/cmd/gogogo@latest`\n",
+		"cmd/gogogo/main.go": "package main\n\nimport _ " +
+			"\"github.com/calionauta/gogogo/internal/installer\"\n\nfunc main() {}\n",
+		"cmd/gogogo-mcp/README.md":                "the MCP server\n",
+		"cmd/product-cli/main.go":                 "package main\n\nfunc main() {}\n",
+		"cmd/product-mcp/main.go":                 "package main\n\nfunc main() {}\n",
+		"cmd/web/main.go":                         "package main\n",
 		"skills/gogogo-coding-standards/SKILL.md": "# skill\n",
 		// Vendored upstream skills keep their upstream names in every
 		// checkout: only gogogo-coding-standards carries the project name.
@@ -50,17 +54,19 @@ func TestRenameTreeMovesNameBearingPaths(t *testing.T) {
 	}
 
 	for _, gone := range []string{
-		"cmd/gogogo",
-		"cmd/gogogo-mcp",
 		"skills/gogogo-coding-standards",
+		"cmd/product-cli",
+		"cmd/product-mcp",
 	} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(gone))); !os.IsNotExist(err) {
 			t.Errorf("%s still exists (err=%v) — the path must move with the text", gone, err)
 		}
 	}
 	for _, want := range []string{
+		"cmd/gogogo/main.go",
+		"cmd/gogogo-mcp/README.md",
 		"cmd/my-app/main.go",
-		"cmd/my-app-mcp/README.md",
+		"cmd/my-app-mcp/main.go",
 		"skills/my-app-coding-standards/SKILL.md",
 		"cmd/web/main.go",
 	} {
@@ -69,12 +75,8 @@ func TestRenameTreeMovesNameBearingPaths(t *testing.T) {
 		}
 	}
 
-	// A directory that moved must not move again: cmd/my-app-mcp, never
-	// cmd/my-app-mcp-mcp.
-	for _, bad := range []string{"cmd/my-app-mcp-mcp", "cmd/my-app-app"} {
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(bad))); err == nil {
-			t.Errorf("%s exists — a path was moved twice", bad)
-		}
+	if _, err := os.Stat(filepath.Join(root, "cmd/my-app-mcp-mcp")); err == nil {
+		t.Error("cmd/my-app-mcp-mcp exists — a path was moved twice")
 	}
 
 	if _, err := os.Stat(filepath.Join(root, "site", "docs", "gogogo-coding-standards.md")); err != nil {
@@ -102,11 +104,23 @@ func TestRenameTreeMovesNameBearingPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(readme), "cmd/gogogo") {
-		t.Errorf("the README still names a path that no longer exists:\n%s", readme)
+	for _, want := range []string{
+		"`go run ./cmd/gogogo`",
+		"`cd cmd/gogogo-mcp`",
+		"`go install github.com/calionauta/gogogo/cmd/gogogo@latest`",
+	} {
+		if !strings.Contains(string(readme), want) {
+			t.Errorf("README lost the evolution tool reference %q:\n%s", want, readme)
+		}
 	}
-	if !strings.Contains(string(readme), "./cmd/my-app") {
-		t.Errorf("the README reference was not rewritten:\n%s", readme)
+	// The evolution CLI is part of the product module now: its Go import must
+	// follow the new module path, while its own path stays cmd/gogogo.
+	cli, err := os.ReadFile(filepath.Join(root, "cmd/gogogo/main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cli), `"github.com/me/my-app/internal/installer"`) {
+		t.Errorf("cmd/gogogo import was not rewritten to the product module:\n%s", cli)
 	}
 }
 
@@ -120,9 +134,12 @@ func TestRenameTreeMovesNameBearingPaths(t *testing.T) {
 // org. The identity comes from go.mod now; this drives two hops in one process,
 // which a constant could never survive.
 func TestRenameTreeSecondHopReadsTheTreeItIsIn(t *testing.T) {
+	// Neutral fixture identity: a product checkout rewrites literal copies of
+	// the template module/owner/name when it is scaffolded, which would collapse
+	// this test's first hop into a no-op (old owner already e2e).
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "go.mod"), "module github.com/calionauta/gogogo\n\ngo 1.27\n")
-	identity := "package installer\n\nconst (\n\ttemplateOwner = \"calionauta\"\n\ttemplateRepo  = \"gogogo\"\n)\n"
+	writeFile(t, filepath.Join(root, "go.mod"), "module github.com/example/tpl\n\ngo 1.27\n")
+	identity := "package installer\n\nconst (\n\ttemplateOwner = \"example\"\n\ttemplateRepo  = \"tpl\"\n)\n"
 	writeFile(t, filepath.Join(root, "internal/installer/run.go"), identity)
 	writeFile(t, filepath.Join(root, "cmd/gogogo/main.go"), "package main\n")
 
@@ -271,6 +288,7 @@ func TestRenameNameEndingInOldNameIsNotDoubled(t *testing.T) {
 
 	files := map[string]string{
 		"go.mod": "module github.com/calionauta/" + oldName + "\n\ngo 1.27\n",
+		"skills/" + oldName + "-coding-standards/SKILL.md": "# skill\n",
 		"cmd/" + oldName + "/main.go": "package main\n\n" +
 			"import _ \"github.com/calionauta/" + oldName + "/internal/installer\"\n",
 		"cmd/product-mcp/main.go": "package main\n\n// run ./cmd/product-mcp and ./cmd/" + oldName + "\n",
@@ -295,8 +313,14 @@ func TestRenameNameEndingInOldNameIsNotDoubled(t *testing.T) {
 	if !strings.HasPrefix(string(gomod), "module "+module+"\n") {
 		t.Errorf("go.mod = %q, want module %s", string(gomod), module)
 	}
-	if _, err := os.Stat(filepath.Join(root, "cmd", product, "main.go")); err != nil {
-		t.Errorf("cmd/%s/main.go missing after rename: %v", product, err)
+	if _, err := os.Stat(filepath.Join(root, "cmd", product, "main.go")); err == nil {
+		t.Errorf("cmd/%s/main.go exists — the consumer CLI owns the bare name; the evolution pair keeps cmd/gogogo", product)
+	}
+	if _, err := os.Stat(filepath.Join(root, "cmd", oldName, "main.go")); err != nil {
+		t.Errorf("cmd/%s/main.go missing after rename: %v", oldName, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "skills", product+"-coding-standards", "SKILL.md")); err != nil {
+		t.Errorf("skills/%s-coding-standards missing after rename: %v", product, err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "cmd", product+"-mcp", "main.go")); err != nil {
 		t.Errorf("cmd/%s-mcp/main.go missing after rename: %v", product, err)

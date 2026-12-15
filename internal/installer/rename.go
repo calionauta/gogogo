@@ -284,6 +284,13 @@ func rewriteRenameFile(
 			text = strings.ReplaceAll(text, repo, token)
 		}
 	}
+	// The evolution pair and its upstream distribution stay named `gogogo`
+	// in every generated checkout: the tree's Makefile, docs and recipe gates
+	// call `./cmd/gogogo`, while the consumer CLI owns the product's bare name.
+	// The module path inside those packages still follows the product (Go
+	// imports are rewritten below), only the literal path/binary/tool names
+	// are pinned.
+	text = protectEvolutionRefs(text, path, placeholders)
 	text = strings.ReplaceAll(text, oldModule, newModule)
 	if newOwner != oldOwner {
 		text = strings.ReplaceAll(text, oldOwner+"/"+oldName, newOwner+"/"+newName)
@@ -300,11 +307,18 @@ func rewriteRenameFile(
 	// (the shape enum, the boundary check, the docs). Without this, a generated
 	// product's own gates look for `cmd/product-mcp`, which no longer exists,
 	// and `make check-shape` fails inside the product.
-	text = strings.ReplaceAll(text, shapekit.CmdProductMCPBase, newName+"-mcp")
-	// The consumer CLI takes the product's BARE name — the slot the removed
-	// builder (`cmd/gogogo` -> `cmd/<product>`) frees, which is why
-	// removeEvolutionPair must run first.
-	text = strings.ReplaceAll(text, shapekit.CmdProductCLIBase, newName)
+	if shapekit.CmdProductMCPBase != oldName+"-mcp" {
+		text = strings.ReplaceAll(text, shapekit.CmdProductMCPBase, newName+"-mcp")
+	}
+	// The consumer CLI takes the product's BARE name; the evolution pair keeps
+	// its `gogogo` names (protected above) so the two never collide. When a
+	// product is re-scaffolded in place (its tests run the installer against the
+	// product checkout), the placeholder constants already carry the old
+	// product name; the bare-name pass below moves them and sanitizes
+	// identifiers, so the raw replace must not run first.
+	if shapekit.CmdProductCLIBase != oldName {
+		text = strings.ReplaceAll(text, shapekit.CmdProductCLIBase, newName)
+	}
 	// TOOL names carry the same placeholder: `product_describe` and
 	// `product_invoke` are what an MCP client sees in its tool list. Left
 	// alone, two products an agent connects to would advertise identically
@@ -340,6 +354,30 @@ func rewriteRenameFile(
 		}
 	}
 	return nil
+}
+
+func isNameNeighbor(b byte) bool {
+	return b == '/' || b == '.' || b == '-' || b == '_' ||
+		(b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+func protectCommandGogogo(text string, placeholders map[string]string) string {
+	matches := evolutionCommandRE.FindAllStringSubmatchIndex(text, -1)
+	if len(matches) == 0 {
+		return text
+	}
+	var b strings.Builder
+	last := 0
+	for i, m := range matches {
+		start, end := m[2], m[3]
+		token := fmt.Sprintf("\x00EVOLC%d\x00", i)
+		placeholders[token] = "gogogo"
+		b.WriteString(text[last:start])
+		b.WriteString(token)
+		last = end
+	}
+	b.WriteString(text[last:])
+	return b.String()
 }
 
 // replaceBareName rewrites the template's bare name everywhere the pass used

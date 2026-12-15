@@ -113,7 +113,7 @@ func Locale(ctx context.Context) string {
 	if v, ok := ctx.Value(ctxKey{}).(string); ok && v != "" {
 		return v
 	}
-	return DefaultLocale
+	return CatalogFromContext(ctx).Fallback()
 }
 
 // WithLocale stores tag in ctx. Handlers and components
@@ -130,9 +130,6 @@ func WithLocale(ctx context.Context, tag string) context.Context {
 type ctxKey struct{}
 
 type catalogKey struct{}
-
-// DefaultLocale is used when a context carries no locale.
-const DefaultLocale = "en-US"
 
 // WithCatalog stores catalog in ctx. Templates call T and
 // TCount with the request ctx; they never hold a catalog,

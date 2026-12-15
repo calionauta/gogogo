@@ -86,16 +86,28 @@ func TestRecipeWithNoCatalogIsAnError(t *testing.T) {
 	}
 }
 
-// TestPartialRecipeCatalogFallsBack: a recipe shipping only English still
-// answers pt-BR, through the core fallback.
+// TestPartialRecipeCatalogFallsBack: a recipe shipping only the default
+// language still answers another supported one, through the core fallback.
 func TestPartialRecipeCatalogFallsBack(t *testing.T) {
-	merged, err := Default().WithRecipes([]RecipeCatalog{{
-		ID: "half", FS: recipeFS(map[string]string{"locale/en-US.json": `{"title":"Half"}`}),
+	core := Default()
+	fallback := core.Fallback()
+	other := ""
+	for _, tag := range core.Supported() {
+		if tag != fallback {
+			other = tag
+			break
+		}
+	}
+	if other == "" {
+		t.Skip("only one shipped language")
+	}
+	merged, err := core.WithRecipes([]RecipeCatalog{{
+		ID: "half", FS: recipeFS(map[string]string{"locale/" + fallback + ".json": `{"title":"Half"}`}),
 	}})
 	if err != nil {
 		t.Fatalf("WithRecipes: %v", err)
 	}
-	if got, ok := merged.Lookup("pt-BR", "half.title"); !ok || got != "Half" {
+	if got, ok := merged.Lookup(other, "half.title"); !ok || got != "Half" {
 		t.Errorf("a partial catalog must fall back, got %q,%v", got, ok)
 	}
 }

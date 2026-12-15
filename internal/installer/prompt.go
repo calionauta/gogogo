@@ -70,6 +70,6 @@ func promptForm(stdin io.Reader, stdout io.Writer) formResult {
 	res.owner = ask("GitHub owner", "calionauta")
 	res.shape = ask("Product shape (full|web|api|desktop|gui|mobile)", string(shapekit.Full))
 	res.recipes = ask("Demo slices to keep (none|all|<ids>)", recipesNone)
-	res.locales = ask("Languages to ship, comma-separated (English is always included)", "en")
+	res.locales = ask("Languages to ship, comma-separated (English is always included)", "en-US")
 	return res
 }

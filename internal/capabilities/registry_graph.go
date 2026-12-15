@@ -11,7 +11,9 @@ var graphUnits = []Capability{
 		DependsOn: []string{
 			depSounds,
 		},
-		Dirs:   []string{"features/graph", "internal/graph"},
-		Reason: "Delete dirs + MountFeature line.",
+		Dirs:  []string{"features/graph", "internal/graph"},
+		Files: []string{"internal/server/mount_graph.go"},
+		Reason: "Delete dirs + MountFeature line; the DagNats adapter lives in " +
+			"mount_graph_dagnats.go and leaves with dagnats.",
 	},
 }

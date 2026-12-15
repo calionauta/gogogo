@@ -289,7 +289,7 @@ func handleRecipeUninstall(
 
 type localesArgs struct {
 	Dir     string `json:"dir,omitempty" jsonschema:"checkout whose locales.yml to read or write (default: current directory)"`
-	Set     string `json:"set,omitempty" jsonschema:"comma-separated tags to record (e.g. en,pt-BR,es); omit to read"`
+	Set     string `json:"set,omitempty" jsonschema:"comma-separated tags to record (e.g. en-US,pt-BR,es); omit to read"`
 	Format  string `json:"format,omitempty" jsonschema:"text or json (default json)"`
 	Confirm bool   `json:"confirm,omitempty" jsonschema:"must be true when set is given: it rewrites the tracked locales.yml"`
 }

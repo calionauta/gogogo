@@ -33,6 +33,9 @@ func moveRenamePaths(t *treeFS, root, oldName, newName string) error {
 func renamePathMoves(root, oldName, newName string) ([][2]string, error) {
 	prefixes := map[string]struct{}{}
 	if err := walkRenameTree(root, func(rel string, _ os.FileInfo) error {
+		if isEvolutionPath(rel) {
+			return nil
+		}
 		parts := strings.Split(rel, "/")
 		for i, part := range parts {
 			// A name-bearing path moves with the project. The consumer MCP is
@@ -84,6 +87,18 @@ func renamePathMoves(root, oldName, newName string) ([][2]string, error) {
 	return moves, nil
 }
 
+// isEvolutionPath reports whether rel is the evolution builder or its MCP and
+// therefore keeps its name across the rename.
+func isEvolutionPath(rel string) bool {
+	rel = strings.TrimSuffix(rel, "/")
+	for _, ep := range evolutionEntrypoints {
+		if rel == ep || strings.HasPrefix(rel, ep+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // renameTargetPath is the new path for one move. A name-bearing path swaps the
 // project name; the consumer MCP's placeholder segment becomes the product's
 // name instead, because `product-mcp` contains nothing to substitute.
@@ -93,9 +108,7 @@ func renameTargetPath(old, oldName, newName string) string {
 		return strings.TrimSuffix(old, shapekit.CmdProductMCPBase) + newName + "-mcp"
 	}
 	// The consumer CLI takes the BARE name: `cmd/product-cli` -> `cmd/<product>`.
-	// That is the slot the removed builder leaves, so this move fails loudly if
-	// removeEvolutionPair did not run first — which is the correct order
-	// dependency, not a coincidence.
+	// The evolution pair keeps its own `cmd/gogogo` paths (see isEvolutionPath).
 	if strings.HasSuffix(old, "/"+shapekit.CmdProductCLIBase) ||
 		old == shapekit.CmdProductCLIBase {
 		return strings.TrimSuffix(old, shapekit.CmdProductCLIBase) + newName

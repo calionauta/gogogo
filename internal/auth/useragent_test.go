@@ -13,7 +13,7 @@ func TestSignupCapturesUserAgent(t *testing.T) {
 	ctx := context.Background()
 	a := pluginAuth(t)
 	mux := securityMux(a)
-	body := `{"email":"agent@example.com","password":"Correct-horse-99!"}`
+	body := `{"email":"agent@example.com","password":"Correct-horse-99!"}` //betterleaks:allow
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/auth/signup/credential",
 		strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

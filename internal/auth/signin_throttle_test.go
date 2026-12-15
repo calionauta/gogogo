@@ -23,7 +23,7 @@ func TestSigninThrottlePerIP(t *testing.T) {
 	}
 	mux := a.Routes()
 	post := func(ip, password string) int {
-		body := `{"credential":"throttle@example.com","password":"` + password + `"}`
+		body := `{"credential":"throttle@example.com","password":"` + password + `"}` //betterleaks:allow
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost,
 			"/api/auth/signin/credential", strings.NewReader(body))
 		req.RemoteAddr = ip + ":1234"

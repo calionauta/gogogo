@@ -165,6 +165,11 @@ func TestAdminDashboardRendersAllScope(t *testing.T) {
 }
 
 func TestDashboardRendersSummaryAndCards(t *testing.T) {
+	// The todo recipe may be trimmed out of a product; pin the generic metric
+	// card path with a module present for the life of this test.
+	origModules := ui.Modules
+	ui.Modules = append(append([]ui.Module{}, origModules...), ui.Module{ID: "todo", Title: "Todo", URL: "/todo"})
+	t.Cleanup(func() { ui.Modules = origModules })
 	f := newFixture(t)
 	cookie := f.signup(t, "dash@example.com")
 	slots := recipe.NewSlotRegistry()
@@ -485,7 +490,6 @@ func TestDeclaredMetricsUsesTheDeclarationsOwnTranslations(t *testing.T) {
 	})
 	h := NewHandler(f.h.cfg, f.auth, f.q, nil)
 	h.SetRegistry(reg, f.sqlDB)
-
 	pt := i18n.WithLocale(context.Background(), "pt-BR")
 	if got := h.declaredMetrics(pt, owner, false)["todo"]; len(got) != 1 || got[0].Label != "Abertas" {
 		t.Fatalf("pt-BR label = %+v, want Abertas", got)

@@ -58,7 +58,7 @@ func TestSecRejectLogsEventAndReason(t *testing.T) {
 
 func TestSecRejectCarriesNoSecret(t *testing.T) {
 	buf := captureSecLogs(t)
-	const password = "Correct-horse-99!"
+	const password = "Correct-horse-99!" //betterleaks:allow
 	secReject(context.Background(), evLoginRejected, reasonBadPassword, "a@example.com", "user1")
 
 	out := buf.String()

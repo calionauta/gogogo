@@ -74,3 +74,24 @@ func writeFixture(t *testing.T, root, rel, body string) {
 		t.Fatal(err)
 	}
 }
+
+// TestCommandSpansRejectUnknownFlags: a cited command with a flag the CLI does
+// not accept (the retired `gogogo --check`) must be reported, while a shell
+// command that merely mentions a path containing gogogo is not a CLI claim.
+func TestCommandSpansRejectUnknownFlags(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "internal/installer/run.go", ""+
+		"package installer\n\nfunc f(fs *flag.FlagSet) {\n"+
+		"	opt := struct{ name, json string }{}\n"+
+		"	fs.StringVar(&opt.name, \"name\", \"\", \"\")\n"+
+		"	fs.Bool(\"json\", false, \"\")\n"+
+		"	_ = opt.json\n}\n")
+	writeFixture(t, root, "skills/x/SKILL.md", ""+
+		"`gogogo --check` is retired\n"+
+		"`gogogo doctor --json` is real\n"+
+		"`gh repo create my-app --template calionauta/gogogo --clone` is not a CLI span\n")
+	problems := checkCommands(root, []string{"skills/x/SKILL.md"}, []string{"doctor"})
+	if len(problems) != 1 || !strings.Contains(problems[0], "--check") {
+		t.Fatalf("expected only the unknown --check to be reported, got %v", problems)
+	}
+}

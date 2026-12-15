@@ -82,7 +82,7 @@ func runRecipe(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		return runRecipeInstall(args[1:], stdout, args[0] == recipeVerbUpdate)
 	case "check":
 		return runRecipeCheck(args[1:], stdout)
-	case "test":
+	case testVerb:
 		return runRecipeTest(ctx, args[1:], stdout, stderr)
 	case "status":
 		return runRecipeStatus(args[1:], stdout)

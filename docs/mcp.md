@@ -137,8 +137,10 @@ Rules that follow:
 - **Never ship the evolution MCP to end users.** It reads and rewrites a
   checkout; it is not a product feature. The product ships its own
   `<product>-mcp`, which links `internal/productapi` and nothing else. The
-  scaffold also REMOVES `cmd/gogogo` and `cmd/gogogo-mcp` from the generated
-  tree: a product's users have no checkout to rewrite.
+  scaffold keeps `cmd/gogogo` and `cmd/gogogo-mcp` in the generated checkout
+  as developer-only tooling (the Makefile and recipe proof call them); they
+  are never product binaries, and a product's users have no checkout to
+  rewrite. `cmd/check-product-boundary` keeps the two surfaces apart.
 
 - **The consumer half exists, and it is what a product ships.** The gap this
   closed was real: `recipe invoke` lived in `internal/installer` and read the

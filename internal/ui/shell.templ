@@ -237,7 +237,7 @@ templ Shell(d Data, head templ.Component, sound templ.Component, actions templ.C
 										<span class="app-demo-label">{ i18n.T(ctx, "shell.stack", nil) }</span>
 									</button>
 								}
-								@authviews.CommandPalette(d.Role, d.Email == "")
+								@authviews.CommandPalette(d.Email == "", PaletteEntries(d.Role))
 								if actions != nil {
 									@actions
 								}

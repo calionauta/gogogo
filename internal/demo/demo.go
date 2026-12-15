@@ -28,7 +28,7 @@ import (
 const (
 	Email     = "demo1@demo.app"
 	Email2    = "demo2@demo.app"
-	Password  = "demo1234456"
+	Password  = "demo1234456" //betterleaks:allow
 	demoName  = "Demo User"
 	demoName2 = "Demo User 2"
 )

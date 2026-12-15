@@ -89,7 +89,7 @@ func newLocaleSource(name string) string {
 func newLocaleTags() []string {
 	tags, _ := projectlocales.Resolve(".", os.Getenv("SUPPORTED_LOCALES"))
 	if len(tags) == 0 {
-		return []string{"en"}
+		return append([]string(nil), projectlocales.Default...)
 	}
 	out := tags
 	return out

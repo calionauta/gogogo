@@ -2,7 +2,6 @@
 package installer
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"go/parser"
@@ -55,18 +54,37 @@ type scaffoldPlan struct {
 	KeepRecipes []recipePin `json:"keepRecipes,omitempty"`
 	// Without lists non-recipe units trimmed at scaffold time (--without).
 	Without []string `json:"without,omitempty"`
+	// TargetDirState is the preflight answer for --dir: missing, empty,
+	// existing (clone skipped, scaffold in place). Warnings name redundant
+	// flags before an apply fails or surprises; Checks lists the real
+	// commands the generated tree will run.
+	TargetDirState string   `json:"targetDirState,omitempty"`
+	Warnings       []string `json:"warnings,omitempty"`
+	Checks         []string `json:"checks,omitempty"`
 }
 
 func buildPlan(name, owner, dir, shapeName string, dryRun bool) scaffoldPlan {
 	p := scaffoldPlan{
-		Name:    name,
-		Owner:   owner,
-		Module:  "github.com/" + owner + "/" + name,
-		Dir:     dir,
-		Keep:    []keptUnit{},
-		DryRun:  dryRun,
-		Shape:   shapeName,
-		Recipes: recipesNone,
+		Name:           name,
+		Owner:          owner,
+		Module:         "github.com/" + owner + "/" + name,
+		Dir:            dir,
+		Keep:           []keptUnit{},
+		DryRun:         dryRun,
+		Shape:          shapeName,
+		Recipes:        recipesNone,
+		TargetDirState: targetDirState(dir),
+		Checks: []string{
+			"go build ./cmd/web",
+			"go test ./...",
+			"make check-docs",
+			"make check-shape",
+			"make check-surface",
+			"make check-recipes",
+			"make check-locales",
+			"go run ./cmd/gogogo doctor --json",
+			"go run ./cmd/gogogo generate --check",
+		},
 	}
 	if shapeName == "" {
 		p.Shape = string(shapekit.Full)
@@ -135,7 +153,7 @@ type recipePin struct {
 
 func printPlanText(w io.Writer, p scaffoldPlan) {
 	fmt.Fprintf(w, "gogogo: scaffolding %s\n", p.Module)
-	fmt.Fprintf(w, "  dir:            %s\n", p.Dir)
+	fmt.Fprintf(w, "  dir:            %s (%s)\n", p.Dir, p.TargetDirState)
 	fmt.Fprintf(w, "  capabilities:   %s\n", kindLists(p.Keep))
 	if p.Shape != "" && p.Shape != string(shapekit.Full) {
 		drops := append([]string(nil), p.ShapeRemove...)
@@ -155,6 +173,10 @@ func printPlanText(w io.Writer, p scaffoldPlan) {
 			fmt.Fprintf(w, "  keeps %-9s %s\n", keep.ID+":", keep.Why)
 		}
 	}
+	for _, warning := range p.Warnings {
+		fmt.Fprintf(w, "  warning:        %s\n", warning)
+	}
+	fmt.Fprintf(w, "  checks:         %s\n", strings.Join(p.Checks, ", "))
 	fmt.Fprintln(w, "  removal:        core is never removed; servants by hand; `recipe uninstall` for a recipe")
 }
 
@@ -178,33 +200,6 @@ func kindLists(units []keptUnit) string {
 	return strings.Join(parts, "; ")
 }
 
-func printPlanJSON(w io.Writer, p scaffoldPlan) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(p)
-}
-
-// envelope is the single machine-readable document for apply runs: the plan as
-// previewed plus the proof. Each dropped slice keeps its receipt in
-// `.recipes/<id>.yml`, marked removed, which `recipe status` and `recipe source`
-// still read.
-type envelope struct {
-	Plan     scaffoldPlan `json:"plan"`
-	BuildOk  bool         `json:"buildOk"`
-	BuildErr string       `json:"buildError,omitempty"`
-	Next     nextSteps    `json:"next"`
-}
-
-func printEnvelopeJSON(w io.Writer, e envelope) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(e)
-}
-
-// applyRecipeSelection resolves the selector against the tree on disk.
-// `none` drops all demo slices (best-effort when something kept still imports
-// one), `all` keeps every demo slice, and `<ids>` keeps ONLY the listed demo
-// slices and drops the rest (again gating each removal on surviving imports).
 func applyRecipeSelection(p *scaffoldPlan, opt options) error {
 	selector := strings.TrimSpace(opt.recipes)
 	if selector == "" {

@@ -46,7 +46,7 @@ const maxChangelogBytes = 4 << 20
 // documented tiers, and a gate list that drifts from local-ci.md is worse than
 // no list.
 var migrationGates = []string{
-	"gogogo --check --dir .",
+	"gogogo generate --check",
 	"make check-docs",
 	"make ci-local-fast",
 }

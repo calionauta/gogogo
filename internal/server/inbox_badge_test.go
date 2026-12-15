@@ -81,7 +81,7 @@ func TestInboxBadgeMiddlewareSeedsTheCount(t *testing.T) {
 	srv := httptest.NewServer(authMux)
 	t.Cleanup(srv.Close)
 
-	body := `{"email":"badge@demo.app","password":"[LEAKGUARD_REDACTED] — Password Assignment"}`
+	body := `{"email":"badge@demo.app","password":"[LEAKGUARD_REDACTED] — Password Assignment"}` //betterleaks:allow
 	req, rerr := http.NewRequestWithContext(context.Background(), http.MethodPost,
 		srv.URL+"/api/auth/signup/credential", strings.NewReader(body))
 	if rerr != nil {

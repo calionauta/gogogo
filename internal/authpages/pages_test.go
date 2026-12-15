@@ -65,7 +65,7 @@ func TestHandlersLoginLogoutFlow(t *testing.T) {
 
 	// Form login sets the cookie and redirects to the ?next= it was given.
 	f.do(http.MethodPost, "/api/auth/signup/credential",
-		`{"email":"pages@example.com","password":"Correct-horse-99!"}`, nil)
+		`{"email":"pages@example.com","password":"Correct-horse-99!"}`, nil) //betterleaks:allow
 	login := f.do(http.MethodPost, "/login", "email=pages@example.com&password=Correct-horse-99%21&next=%2Fprobe", nil)
 	if login.Code != http.StatusSeeOther {
 		t.Fatalf("POST /login status = %d (body: %s)", login.Code, login.Body.String())

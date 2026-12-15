@@ -51,7 +51,7 @@ type codegenReport struct {
 
 // runTemplGenerate runs the module's pinned templ generator in root.
 func runTemplGenerate(root string) (bool, error) {
-	cmd := exec.CommandContext(context.Background(), "go", "tool", "templ", "generate")
+	cmd := exec.CommandContext(context.Background(), "go", "tool", "templ", generateCommand)
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -72,7 +72,8 @@ func runTemplGenerate(root string) (bool, error) {
 func runSQLCGenerate(root string) (bool, error) {
 	// Absent is not an error: install names the manual step instead of failing a
 	// copy that is otherwise complete.
-	if sqlcPath, _ := lookPath("sqlc"); sqlcPath == "" {
+	sqlcPath, _ := lookPath("sqlc")
+	if sqlcPath == "" {
 		return false, nil
 	}
 	// A trimmed tree can drop the data layer; there is then no config to read and
@@ -81,7 +82,7 @@ func runSQLCGenerate(root string) (bool, error) {
 	if info, _ := os.Stat(cfgPath); info == nil || info.IsDir() {
 		return false, nil
 	}
-	cmd := exec.CommandContext(context.Background(), "sqlc", "generate")
+	cmd := exec.CommandContext(context.Background(), sqlcPath, generateCommand)
 	cmd.Dir = filepath.Join(root, "internal", "db")
 	out, err := cmd.CombinedOutput()
 	if err != nil {

@@ -32,7 +32,7 @@ share=0
 ttl_min=30
 assume_yes=0
 email="verify@local.dev"
-password="Verify-local-99!"
+password="Verify-local-99!"  #betterleaks:allow
 
 while [ $# -gt 0 ]; do
 	case "$1" in

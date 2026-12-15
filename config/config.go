@@ -46,8 +46,8 @@
 //	I18N_ENABLED         (default: true) — localization plugin master switch;
 //	                       false keeps English markup, true enables locale
 //	                       resolution (see config/i18n.go)
-//	SUPPORTED_LOCALES    (default: "en,pt-BR") — tags the catalog loads
-//	DEFAULT_LOCALE       (default: "en") — fallback locale
+//	SUPPORTED_LOCALES    (default: "en-US,pt-BR") — tags the catalog loads
+//	DEFAULT_LOCALE       (default: first locales.yml tag, en-US) — fallback locale
 //	RBAC_ENABLED         (default: false) — opt-in Casbin RBAC middleware;
 //	                       enforces the embedded policy in internal/rbac/casbin
 //	JEV_API_URL          (default: THX-02) — jev-compatible primary judge endpoint

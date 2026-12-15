@@ -405,7 +405,7 @@ func proveNewFeature(ctx context.Context, root, name string, stdout io.Writer) e
 		args  []string
 	}{
 		{"gofmt", "gofmt", []string{"-w", "internal/server/chi.go", "internal/capabilities/registry.go"}},
-		{"templ generate", "go", []string{"tool", "templ", "generate"}},
+		{"templ generate", "go", []string{"tool", "templ", generateCommand}},
 	}
 	for _, step := range steps {
 		fmt.Fprintf(stdout, "gogogo: prove: %s …\n", step.label)
@@ -415,14 +415,14 @@ func proveNewFeature(ctx context.Context, root, name string, stdout io.Writer) e
 		}
 	}
 	fmt.Fprintln(stdout, "gogogo: prove: generated docs …")
-	if out, err := runIn(ctx, root, "go", "test", "./internal/capabilities/",
-		"-run", "Test(ApiRoutes|CapabilityContracts)DocFresh", "-update", "-count=1"); err != nil {
+	if out, err := runIn(ctx, root, "go", testVerb, "./internal/capabilities/",
+		"-run", "Test(ApiRoutes|CapabilityContracts)DocFresh", "-update", countOnceFlag); err != nil {
 		return &ExitError{code: 2, msg: "generated docs regen failed:\n" + tailLines(string(out), proofBuildTailLines)}
 	}
 	// Explicitly regen the bundled registration so a self-mounting scaffold
 	// lands in units.gen.go without a hand edit.
-	if out, err := runIn(ctx, root, "go", "test", "./internal/capabilities/",
-		"-run", "TestBundledUnitRegistrationIsCurrent", "-update", "-count=1"); err != nil {
+	if out, err := runIn(ctx, root, "go", testVerb, "./internal/capabilities/",
+		"-run", "TestBundledUnitRegistrationIsCurrent", "-update", countOnceFlag); err != nil {
 		return &ExitError{code: 2, msg: "units.gen regen failed:\n" + tailLines(string(out), proofBuildTailLines)}
 	}
 	for _, gate := range []struct{ label, pkg string }{
@@ -468,7 +468,7 @@ func proveNewFeature(ctx context.Context, root, name string, stdout io.Writer) e
 	}
 	fmt.Fprintln(stdout, "gogogo: prove: build OK")
 	fmt.Fprintf(stdout, "gogogo: prove: recipe check %s …\n", name)
-	if out, err := runIn(ctx, root, "go", "run", "./cmd/gogogo", "recipe", "check", name,
+	if out, err := runIn(ctx, root, "go", "run", evolutionCLIPath, "recipe", "check", name,
 		"--dir", ".", "--strict-headless"); err != nil {
 		return &ExitError{code: 2, msg: "recipe check failed — the scaffold is applied but blocked:\n" +
 			tailLines(string(out), proofBuildTailLines)}

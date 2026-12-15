@@ -16,13 +16,18 @@ var dagNatsBuiltinUnit = []builtinUnit{
 				path: chiGoFile,
 				substrs: []string{
 					"mountOnboarding(mux, onboardingH)",
-					"mountGraph(mux, a, cfg)",
 					// The engine package is gone with the unit: its import
 					// goes too. The import lives in onboarding.go, not chi.go,
 					// and that file is now declared as owned by the dagnats
 					// capability — so it leaves whole and the import needs no
 					// line drop here.
 				},
+			},
+			{
+				// Only the DagNats adapter inside the graph mount leaves; the
+				// graph page stays mounted and degrades to defs-only.
+				path:    mountGraphFile,
+				substrs: []string{"wireGraphDagnats(h, cfg)"},
 			},
 		},
 		// NOTE: no replaces needed. The mount-after-composition pattern keeps

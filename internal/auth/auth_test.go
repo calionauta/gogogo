@@ -212,7 +212,7 @@ func testRouter(t *testing.T) http.Handler {
 
 func doSignup(t *testing.T, r http.Handler, email, password string) *httptest.ResponseRecorder {
 	t.Helper()
-	body := `{"email":` + strconv.Quote(email) + `,"password":` + strconv.Quote(password) + `}`
+	body := `{"email":` + strconv.Quote(email) + `,"password":` + strconv.Quote(password) + `}` //betterleaks:allow
 	req := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/api/auth/signup/credential", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -250,7 +250,7 @@ func TestHTTPFlow(t *testing.T) {
 	// Signin round-trips through the same cookie.
 	signinReq := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/api/auth/signin/credential",
-		strings.NewReader(`{"credential":"http@example.com","password":"Correct-horse-99!"}`))
+		strings.NewReader(`{"credential":"http@example.com","password":"Correct-horse-99!"}`)) //betterleaks:allow
 	signinReq.Header.Set("Content-Type", "application/json")
 	signinRec := httptest.NewRecorder()
 	r.ServeHTTP(signinRec, signinReq)

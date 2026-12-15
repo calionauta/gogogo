@@ -158,7 +158,7 @@ func TestSignupWithVerificationDoesNotIssueSession(t *testing.T) {
 	a.SetMailer(func(_, _, _ string) error { return nil })
 	mux := securityMux(a)
 	rec := postJSON(t, mux, "/api/auth/signup/credential", map[string]string{
-		"email": "gate@example.com", "password": "Correct-horse-99!",
+		"email": "gate@example.com", "password": "Correct-horse-99!", //betterleaks:allow
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("signup = %d (%s)", rec.Code, rec.Body.String())

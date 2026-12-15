@@ -41,7 +41,7 @@ files:
   features/todo/event.go: c5c3bd97a987ee9b71b8f2c22ac46ea4fc561f2d907cb35382dfe3a7c848eb46
   features/todo/handlers/bench_test.go: b9a0a3d6a9fc9e038273f026c9589fe60e23fd9ca04a0bd1d1a2c94149e3a7e3
   features/todo/handlers/bridge.go: 582edc869e5a21194bfcc24ec315cf17a549d66cbc99d7da439cf5dd374ff09b
-  features/todo/handlers/bridge_test.go: 37c2b7cb57053e755e88a973db13c7c60da7768346e706240863778c471e452c
+  features/todo/handlers/bridge_test.go: 0d129aa7a2ee99c3ee5efef87449d4d81c300bb666ef88f4820fffda13715017
   features/todo/handlers/card_action.go: 9a04cc18c09a49d2fa2ad65d852fe40855da2966c1f7b34833f71d99f032cd27
   features/todo/handlers/chi.go: de56acd1a8f1864ae748c249de2725773f980dc93a58f721f601f13d7ad69ad2
   features/todo/handlers/composer_signal_test.go: ef11816a6aee425f54fced30fe180ab043d53fa3ef19ff7b2d90f0d6727fd5f0
@@ -56,7 +56,7 @@ files:
   features/todo/handlers/genui_owner_test.go: f53edf3d565b683a929e45f62dd54b2c22b0f125d2a43accd4161ebc3641fcd4
   features/todo/handlers/genui_panel.go: 0b5439f9036096b9112a9192c1b7be1a2c5ff04f327c102584057f3eef458d87
   features/todo/handlers/genui_panel_test.go: f2af426230c35150772668b70024f3c6a9d21fee35dd2268cfb3e6857a10e4df
-  features/todo/handlers/handler_test.go: a2980b132aadd61b2fc304d216c3d7d43f5cda2296bc4420868c9519e10ceb7d
+  features/todo/handlers/handler_test.go: c0a137eb10a2397a7b6b6dbd140c02c09bb8df097d240acebe8962b855863e2a
   features/todo/handlers/idempotency.go: 1696ae5275a594494bf52f0dc3bcbee2e912e7477e2936e773fdd63d58e90056
   features/todo/handlers/idempotency_test.go: aa3128c5d48347dfcff2f578e02382c99b350fa2e74c577a138d2f075fa4cdd0
   features/todo/handlers/index_write.go: f8b784c4e331c71ea5d321c0e5d4f94f032f364e6dc12827f6e7fad6f31609b1
@@ -68,11 +68,11 @@ files:
   features/todo/handlers/pages.go: 4c008cad23726e06f46182aa72b91cd39227ae8b01ccb2e8e9b340c55198d0e3
   features/todo/handlers/panel_action.go: 6f5657564cb6c7f023adab480f8fb4eacb21dc5a280f15de6626397bd83d4992
   features/todo/handlers/panel_action_test.go: 2eaf297f7666935d6c70fd98fef69daa22541a6a0c5e26ab03b9d7bee1d24bf5
-  features/todo/handlers/presence_propagation_test.go: a62a4ca0d1a6e8229e6ecc7b097b6a7064de9e0a2dd631aa57fdc10019502ba8
+  features/todo/handlers/presence_propagation_test.go: f4469e3ba6fc22f86b6b9e887ff82d9d20aa73cc4df39c275a3dc8ed80ed0bf2
   features/todo/handlers/recipe.go: f81c36f1ca3c0f6cc4c50d11236ef791c7064eaa1e76b9eeaec6cf8a23cb740a
   features/todo/handlers/recipe_migration_test.go: 368240e27a6d5fa7dd7d5d9894954a83de5ffc4e5454bf4e6af6c124bfcbb553
   features/todo/handlers/register.go: 4cfd93e53ee5288b5765f5fecbe0321f6dfbc141922de3085e1e8c0ca52ec38d
-  features/todo/handlers/replay_propagation_test.go: 0e16618981b67ff9423fe89e5fc0c3a411a44c7e30d463c29e88681af7d45f35
+  features/todo/handlers/replay_propagation_test.go: ddcc264b0d8ccd3ccd222e5f460cd3d425c13b30c2532e0d293cc4767f83093a
   features/todo/handlers/retry.go: 8c6e8c4647fb3553fd0a59969444343b9f47733b40dbd1eadce80ea86c867704
   features/todo/handlers/retry_clientid_test.go: d223d20b828a94b815270951df2e6f7087d24e4ed4b72b2f3915735e8b519fa0
   features/todo/handlers/retry_routing_test.go: 645d30a813083015c1d0ef258cc927fd59641490f1d94f8151a163483445f05d
@@ -88,9 +88,9 @@ files:
   features/todo/handlers/session_signal_test.go: 2e1a0224518c6a7757eae58e02d38f2bc594221b15106512ca6f2ee5f4d414d2
   features/todo/handlers/sharing_test.go: 3d868a6e587d0c0ca3bfeb6be319ef4ed523376de1c907e86e942eb5a5357434
   features/todo/handlers/stream.go: 555e0d3c5a2bc6d8f14fa0623348cdb5ca14be91b9200995a48ce3a70e562300
-  features/todo/handlers/stream_propagation_test.go: 899bb3b7969e91532895e047814e090794068accd5f13de783ab2b67b65b95b9
+  features/todo/handlers/stream_propagation_test.go: c2081b97fbcb9497dbf4b94d44e9ac708bb135c3af562d277b933ba5fb3c0064
   features/todo/handlers/suggest.go: c352407d34a1232f9f0b3c9c9fa41096aec5433ff13efd4e0436f06890c6bcf9
-  features/todo/handlers/suggest_test.go: 733330580a7f75c0ee32c0c5ba7390e3d439335f6b9e2c595d9fc18a67ce6bc8
+  features/todo/handlers/suggest_test.go: f77a8a5cfc56ead2ac4e1470daa5cea6c9f3034102634b945e4098ec2a337ba3
   features/todo/handlers/viewer_test.go: 332d848ef36ed1db30ea487ba63322ce74362e5d5404f647075111ca7ab47033
   features/todo/migrations/0001_init.sql: 4551df69e797fc5e19c212f96bc8c01aa24145188153cdeae3910fa37bb8f562
   features/todo/models.go: 6256e20428ab7108ce36c493b97646e7b3b888f9a9bacbb0777c665185d4f421

@@ -80,6 +80,11 @@ func (c *Config) loadI18NEnv() {
 	// hardcoded literal here would be a second answer to the same question, and
 	// it drifted the moment the record said en-US and this said en.
 	def := strings.TrimSpace(getEnv("DEFAULT_LOCALE", ""))
+	if def != "" {
+		if tag, nerr := projectlocales.NormalizeTag(def); nerr == nil {
+			def = tag
+		}
+	}
 	if def == "" && len(supported) > 0 {
 		def = supported[0]
 	}
@@ -100,12 +105,26 @@ func (c *Config) loadI18NEnv() {
 	c.I18n.RequireRecipeCoverage = envBool("I18N_REQUIRE_RECIPE_COVERAGE", false)
 }
 
-// parseI18NSupported trims the CSV and drops empties.
-// Unlike the search loader it keeps the raw tag shape;
-// tag normalization (language.Parse) is the plugin's job
-// so config never imports it.
+// parseI18NSupported trims the CSV, drops empties, skips invalid tags and
+// canonicalizes the rest (a bare "en" becomes "en-US", matching locales.yml
+// and the embedded catalog filenames). A deployment cannot hand the boot a
+// short tag the loader then cannot find.
 func parseI18NSupported(raw string) []string {
-	out := splitCSV(raw)
+	var out []string
+	seen := map[string]bool{}
+	for _, part := range splitCSV(raw) {
+		tag, err := projectlocales.NormalizeTag(part)
+		if err != nil {
+			slog.Warn("config: ignoring invalid SUPPORTED_LOCALES tag", "tag", part)
+			continue
+		}
+		key := strings.ToLower(tag)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, tag)
+	}
 	if len(out) == 0 {
 		return []string{defaultLocale}
 	}

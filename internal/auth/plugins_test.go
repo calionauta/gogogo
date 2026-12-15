@@ -17,7 +17,7 @@ import (
 
 // rfcSecret is the RFC 6238 Appendix B SHA-1 secret ("12345678901234567890").
 // #nosec G101 — a published test vector, not a credential.
-const rfcSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+const rfcSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ" //betterleaks:allow
 
 // TestTOTPVectors pins the implementation to RFC 6238 Appendix B: the
 // 8-digit reference codes truncated to our 6-digit emission.

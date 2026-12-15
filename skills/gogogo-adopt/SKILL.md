@@ -39,8 +39,25 @@ asking. The same order applies to `new_feature` (preview with `dryRun`) and to
 every `recipe_install` / `recipe_uninstall`.
 
 Record the languages once, before scaffolding slices:
-`locales` (MCP) or `gogogo locales --set en,pt-BR` (CLI). `new feature`,
+`locales` (MCP) or `gogogo locales --set en-US,pt-BR` (CLI). `new feature`,
 `recipe check` and `make check-locales` all grade against that answer.
+
+## Facts the planner needs
+
+Keep these facts in the plan so you do not rediscover them mid-scaffold:
+
+- **Navigation** joins through the recipe `nav.sidebar` slot (`entries`: label,
+  root-relative href, optional `internal/icon` key). Never hand-edit `nav.go`.
+- **Public write routes** need RBAC policy + `rbac.RegisterPublicWrite(pattern,
+  reason)` at boot + the policy test; public reads still go through the allowlist.
+- **Locales** use full tags (`en-US`, `pt-BR`); the first tag in `locales.yml` is
+  the default, `locales --set` records it, canonicalizes bare `en` to `en-US`, and
+  seeds a missing `internal/i18n/locale/<tag>.json` from an existing catalog.
+- **Trim semantics**: `--shape` prunes entrypoints only (never what a page shows);
+  `--recipes none` drops demo slices unless surviving code imports them; `--without`
+  trims built-in units by id. The proof runs check-docs/surface/shape/recipes/locales
+  and the focused tests before apply returns; `cmd/gogogo` remains in the checkout as
+  dev-only tooling for those commands.
 
 ## What gogogo is for — and what it is not
 
@@ -144,6 +161,6 @@ follows the house rules and one that improvises.
 ## Proof, then report
 
 A scaffold is not done when the files exist. Read what the tool proved:
-`gogogo --check` (manifest), the build output from `scaffold_apply`, and
-`recipe check <id>` for each slice. Report what passed — never claim a build
-you did not see.
+`gogogo doctor --json` (preflight), `gogogo generate --check` (owned-file
+drift), the build output from `scaffold_apply`, and `recipe check <id>` for
+each slice. Report what passed — never claim a build you did not see.

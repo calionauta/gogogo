@@ -9,7 +9,7 @@ files:
   features/dashboard/components/page.templ: b013f198f2514a475bcf3c06170e3232bf0a7ef8f8965ea4d8b3f770291312fa
   features/dashboard/components/page_templ.go: 914dfffd10e293c7903e3e3ac14060d63aa170f69128d67f27f6a51ba66042fc
   features/dashboard/handlers/chi.go: f6fce8aaefff42d59e1e798a02dd923eb7c4912b319313d9c407aa537fc14644
-  features/dashboard/handlers/chi_test.go: 53c10bfa90b04c705ebcf55506f20546ce1aef5bd53e599f94ac4d935c2238e0
+  features/dashboard/handlers/chi_test.go: 6a665ac23a9e8be6bfcbfe17b3336c51d73f32be5456576442a33e3f53a76374
   features/dashboard/handlers/register.go: 5db26338b547810431a0abc2e516bbf33360473c3756f97e2c03b8c3048b96e9
 declaration:
   routes:

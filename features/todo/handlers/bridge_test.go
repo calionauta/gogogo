@@ -243,7 +243,7 @@ func loopSignup(t *testing.T, muxA http.Handler) *http.Cookie {
 	t.Helper()
 	signupReq := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/api/auth/signup/credential",
-		strings.NewReader(`{"email":"loop@example.com","password":"Correct-horse-99!"}`))
+		strings.NewReader(`{"email":"loop@example.com","password":"Correct-horse-99!"}`)) //betterleaks:allow
 	signupReq.Header.Set("Content-Type", "application/json")
 	signupRec := httptest.NewRecorder()
 	muxA.ServeHTTP(signupRec, signupReq)

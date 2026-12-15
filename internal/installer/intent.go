@@ -54,7 +54,7 @@ var intentSignals = []struct {
 	// Porting is named by the TREE ("my existing app"), never by a capability
 	// name, so the signal has to be the phrase people use for a codebase that
 	// predates gogogo.
-	{intentPort, []string{"existing", "brownfield", "adopt", "retrofit", "already"}},
+	{intentPort, []string{targetExisting, "brownfield", "adopt", "retrofit", "already"}},
 	{intentNewFeature, []string{"feature", "slice", "endpoint"}},
 	{intentScaffold, []string{"scaffold", "greenfield", "template", "bootstrap", "start"}},
 }
@@ -152,8 +152,8 @@ func routeFor(intent, tree, dir string) []adviseStep {
 					"curated notes and the gates",
 			},
 			{
-				Run: binName + " --check --dir " + where,
-				Why: "after applying: does the tree still match the unit manifest",
+				Run: "cd " + where + " && " + binName + " generate --check",
+				Why: "after applying: is the generated output still in sync with its source",
 			},
 		}
 	case intentMigrateApp:
@@ -170,8 +170,8 @@ func routeFor(intent, tree, dir string) []adviseStep {
 					"hand-restore lines are listed verbatim in the bundle",
 			},
 			{
-				Run: binName + " --check --dir " + where,
-				Why: "confirms the tree matches the manifest again",
+				Run: "cd " + where + " && " + binName + " generate --check",
+				Why: "confirms generated output is in sync in the ported tree",
 			},
 		}
 	case intentNewFeature:

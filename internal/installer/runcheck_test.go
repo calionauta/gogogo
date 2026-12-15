@@ -21,7 +21,7 @@ func TestPreflightRunFailsWithoutAir(t *testing.T) {
 	defer func() { lookPath = old }()
 	// make resolves, air does not.
 	lookPath = func(name string) (string, error) {
-		if name == "make" {
+		if name == makeCommand {
 			return "/usr/bin/make", nil
 		}
 		return "", errors.New("exec: air not in PATH")

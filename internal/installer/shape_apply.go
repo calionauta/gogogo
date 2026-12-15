@@ -17,46 +17,41 @@ import (
 // shapeEntrypoints are the dirs a shape may keep. They are the only targets the
 // clone carries, so "remove what the shape does not ship" is a closed walk.
 //
-// The evolution pair is in this list so a PRODUCT never ships it. `cmd/gogogo`
-// and `cmd/gogogo-mcp` rewrite a source tree — `scaffold_apply`, `recipe_install`
-// — and a generated product's users have no checkout to rewrite. Shipping them
-// is the inversion the consumer surface exists to fix: an agent driving a
-// deployed product would need the builder installed. The pair is never in a
-// shape's keep list, so every shape prunes it.
+// The evolution pair is deliberately NOT here. `cmd/gogogo` and `cmd/gogogo-mcp`
+// stay in the developer checkout (the tree's own Makefile targets and recipe
+// proof call them); they are kept out of product binaries by
+// `cmd/check-product-boundary`, not by deleting the developer tooling. The
+// consumer pair keeps its placeholders and is renamed to the product's name.
 var shapeEntrypoints = []string{
 	"cmd/web", "cmd/desktop", "cmd/gui", "cmd/mobile",
 	shapekit.CmdProductMCP, shapekit.CmdProductCLI,
 }
 
 // evolutionEntrypoints are the builder's two surfaces, by the names they carry
-// in the TEMPLATE. A generated product never ships them: `cmd/gogogo` and
-// `cmd/gogogo-mcp` rewrite a source tree (`scaffold_apply`, `recipe_install`)
-// that a product's users do not have.
-//
-// Pruned BEFORE the rename, deliberately. After it, the pair is
-// `cmd/<product>` and `cmd/<product>-mcp`, and that second name is exactly the
-// consumer MCP's new name — pruning then cannot tell them apart. Before it, the
-// two names are distinct and unambiguous.
-//
-// They are NOT recorded in `removed:`. That list is the shape's decision
-// ("web keeps cmd/web, drops the native shells"); the builder is removed from
-// every shape, so listing it would restate a constant as if it were a choice —
-// and the paths would name nothing on disk once the rename had run.
+// in the TEMPLATE and keep in every generated checkout. The rename protects
+// these paths from both the content pass and the path move, so
+// `go run ./cmd/gogogo ...` in the product's Makefile, docs and recipe checks
+// stays real.
 var evolutionEntrypoints = []string{"cmd/gogogo", "cmd/gogogo-mcp"}
 
 // applyShapeIfNeeded prunes entrypoints the chosen shape does not ship and
-// records it. This runs on the SCAFFOLD path only, so `full` is not a no-op:
-// a generated product named `full` still must not carry the evolution pair
-// (`cmd/gogogo`, `cmd/gogogo-mcp`), which rewrites source trees its users do not
-// have. The template's own tree never passes through here.
+// records it. The evolution pair stays: a product's developer checkout needs
+// the builder its own Makefile calls (`check-recipes`, `check-locales`,
+// `new feature`), while product binaries stay free of it by the boundary gate.
 func applyShapeIfNeeded(opt options, stdout io.Writer) error {
 	if opt.shape == "" {
 		opt.shape = string(shapekit.Full)
 	}
+	orphans := shapeOrphanDirs(opt.dir, opt.shape)
 	cfg, err := pruneShapeEntrypoints(opt.dir, opt.shape)
 	if err != nil {
 		return err
 	}
+	// Provenance: an orphan pruned below (features/app, internal/desktopboot)
+	// is a shape removal like the entrypoint directories, so `shape.yml` names
+	// it. Otherwise the gate and docs would claim a path the shape removed
+	// without recording the decision.
+	cfg.Removed = append(cfg.Removed, orphans...)
 	// `api` is the one shape with a runtime consequence, so the operator hears
 	// how it is enforced: the same cmd/web answers 404 for page paths.
 	if cfg.Shape == shapekit.API {
@@ -70,7 +65,7 @@ func applyShapeIfNeeded(opt options, stdout io.Writer) error {
 	if err := writeShapeRecord(opt.dir, cfg); err != nil {
 		return err
 	}
-	return pruneShapeOrphans(opt.dir, opt.shape)
+	return removeAllPresent(opt.dir, orphans)
 }
 
 func shapeNames() string {
@@ -117,10 +112,6 @@ func pruneShapeEntrypoints(root, raw string) (shapekit.Config, error) {
 			keep[shapekit.CmdProductCLI] = true
 		}
 	}
-	// The builder is never part of a product, whatever the shape.
-	if err := removeAllPresent(root, evolutionEntrypoints); err != nil {
-		return shapekit.Config{}, err
-	}
 	var removed []string
 	for _, ep := range shapeEntrypoints {
 		if keep[ep] || keep[placeholderOf(ep)] {
@@ -148,11 +139,16 @@ func writeShapeRecord(root string, cfg shapekit.Config) error {
 // applyShape is prune-then-record, for callers that are not scaffolding a
 // product (a shape applied to an already-renamed tree).
 func applyShape(root, raw string) (shapekit.Config, error) {
+	orphans := shapeOrphanDirs(root, raw)
 	cfg, err := pruneShapeEntrypoints(root, raw)
 	if err != nil {
 		return shapekit.Config{}, err
 	}
+	cfg.Removed = append(cfg.Removed, orphans...)
 	if err := writeShapeRecord(root, cfg); err != nil {
+		return shapekit.Config{}, err
+	}
+	if err := removeAllPresent(root, orphans); err != nil {
 		return shapekit.Config{}, err
 	}
 	return cfg, nil
@@ -189,12 +185,6 @@ func removeAllPresent(root string, paths []string) error {
 	return nil
 }
 
-// removeEvolutionPair deletes the builder's two surfaces from a tree about to
-// become a product. Called on the scaffold path, before the rename.
-func removeEvolutionPair(root string) error {
-	return removeAllPresent(root, evolutionEntrypoints)
-}
-
 // shapeOrphanCandidates are desktop/GUI-only packages that live outside cmd/*
 // and become unreferenced when the native targets are pruned.
 var shapeOrphanCandidates = []string{"features/app", "internal/desktopboot"}
@@ -227,27 +217,6 @@ func shapeOrphanDirs(root, rawShape string) []string {
 		if impErr == nil && len(users) == 0 {
 			out = append(out, cand)
 		}
-	}
-	return out
-}
-
-// pruneShapeOrphans removes desktop-only orphan directories left unreferenced on
-// web or api scaffolds.
-func pruneShapeOrphans(root, rawShape string) error {
-	orphans := shapeOrphanDirs(root, rawShape)
-	if len(orphans) == 0 {
-		return nil
-	}
-	return removeAllPresent(root, orphans)
-}
-
-// evolutionEntrypointsAfterRename is evolutionEntrypoints as the RENAME left
-// them: the record is written after the rename, so the docs it protects already
-// say `cmd/<product>` and `cmd/<product>-mcp`.
-func evolutionEntrypointsAfterRename(product string) []string {
-	out := make([]string, len(evolutionEntrypoints))
-	for i, ep := range evolutionEntrypoints {
-		out[i] = strings.ReplaceAll(ep, "gogogo", product)
 	}
 	return out
 }

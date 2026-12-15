@@ -56,14 +56,15 @@ const modulePath = "github.com/calionauta/gogogo"
 // `module//catalog`, which matched no declaration).
 func main() {
 	var (
-		dir       = flag.String("dir", ".", "module root to check")
-		allowPath = flag.String("allow", ".surface-allow", "allowlist file, relative to -dir")
-		update    = flag.Bool("update-allow", false, "rewrite the allowlist from the current tree, then exit")
-		internal  = flag.Bool("include-internal", false, "also list exports whose only consumers are inside their own package, or another package's test (review mode, not a gate)")
-		depth     = flag.Bool("depth", false, "report export depth per package (exports vs. used from outside) instead of judging: the measurement half, never a gate")
-		methods   = flag.Bool("methods", false, "also report exported methods that nothing calls and no interface requires")
-		minExport = flag.Int("min-export", 8, "with -depth, skip packages offering fewer exported names")
-		quiet     = flag.Bool("quiet", false, "print only findings")
+		dir              = flag.String("dir", ".", "module root to check")
+		allowPath        = flag.String("allow", ".surface-allow", "allowlist file, relative to -dir")
+		allowMethodsPath = flag.String("methods-allow", ".surface-methods-allow", "unreachable-method allowlist, relative to -dir")
+		update           = flag.Bool("update-allow", false, "rewrite the allowlist(s) from the current tree, then exit")
+		internal         = flag.Bool("include-internal", false, "also list exports whose only consumers are inside their own package, or another package's test (review mode, not a gate)")
+		depth            = flag.Bool("depth", false, "report export depth per package (exports vs. used from outside) instead of judging: the measurement half, never a gate")
+		methods          = flag.Bool("methods", false, "also report exported methods that nothing calls and no interface requires")
+		minExport        = flag.Int("min-export", 8, "with -depth, skip packages offering fewer exported names")
+		quiet            = flag.Bool("quiet", false, "print only findings")
 	)
 	flag.Parse()
 
@@ -104,6 +105,14 @@ func main() {
 			os.Exit(2)
 		}
 		fmt.Printf("check-surface: wrote %d accepted export(s) to %s\n", len(dead), *allowPath)
+		if *methods {
+			gaps := methodNames(methodGaps(pkgs))
+			if err := writeMethodAllow(filepath.Join(*dir, *allowMethodsPath), gaps); err != nil {
+				fmt.Fprintln(os.Stderr, "check-surface: "+err.Error())
+				os.Exit(2)
+			}
+			fmt.Printf("check-surface: wrote %d accepted method(s) to %s\n", len(gaps), *allowMethodsPath)
+		}
 		return
 	}
 
@@ -144,20 +153,30 @@ func main() {
 
 	var gaps []methodGap
 	if *methods {
-		gaps = methodGaps(pkgs)
-		for _, g := range gaps {
+		allowMethods, merr := readMethodAllow(filepath.Join(*dir, *allowMethodsPath))
+		if merr != nil {
+			fmt.Fprintln(os.Stderr, "check-surface: "+merr.Error())
+			os.Exit(2)
+		}
+		var fresh []methodGap
+		for _, g := range methodGaps(pkgs) {
+			if slices.Contains(allowMethods, g.name) {
+				continue
+			}
+			fresh = append(fresh, g)
 			fmt.Fprintf(os.Stderr, "%s:%d: %s is an exported method nothing calls and no interface requires\n",
 				g.pos.Filename, g.pos.Line, display(g.name))
 		}
+		for _, stale := range staleMethodAllow(allowMethods, methodGaps(pkgs)) {
+			fmt.Fprintf(os.Stderr, "%s: allowlisted, but no exported method with that name is unreachable "+
+				"(removed? re-run -update-allow -methods)\n", stale)
+			fresh = append(fresh, methodGap{name: stale})
+		}
+		gaps = fresh
 	}
 
-	if *methods {
-		if len(gaps) == 0 {
-			fmt.Println("check-surface: no exported method is unreachable")
-			return
-		}
+	if *methods && len(gaps) > 0 {
 		fmt.Fprintf(os.Stderr, "check-surface: %d unreachable method(s)\n", len(gaps))
-		os.Exit(1)
 	}
 
 	if len(fresh) > 0 || len(stale) > 0 || len(gaps) > 0 {
