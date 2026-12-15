@@ -20,6 +20,8 @@ const (
 	// configPageTempl is the admin page both the components section and the
 	// sounds trim address: one spelling so a rename cannot strand a rule.
 	configPageTempl = "features/config/components/page.templ"
+	// todoMutationsFile holds the todo mutation handlers the panel seam edits.
+	todoMutationsFile = "features/todo/handlers/mutations.go"
 )
 
 var genuiBuiltinUnits = []builtinUnit{
@@ -122,13 +124,13 @@ var genuiBuiltinUnits = []builtinUnit{
 				// Matched structurally (the if + its body) instead of by marker so
 				// a tree scaffolded by an older release — whose delete branch had
 				// no start marker — trims to the same result.
-				path:              "features/todo/handlers/mutations.go",
+				path:              todoMutationsFile,
 				startMarker:       "if h.answerPanelReadErr(",
 				endIsClosingBrace: true,
 				endBrace:          "}",
 			},
 			{
-				path:              "features/todo/handlers/mutations.go",
+				path:              todoMutationsFile,
 				startMarker:       "if h.answerPanelWriteErr(",
 				endIsClosingBrace: true,
 				endBrace:          "}",
@@ -140,7 +142,7 @@ var genuiBuiltinUnits = []builtinUnit{
 				// the slot target, the panel outcome calls, and the marker
 				// comments the blocks above consume by structure. None opens a
 				// brace, so a whole-line drop is safe here.
-				path: "features/todo/handlers/mutations.go",
+				path: todoMutationsFile,
 				substrs: []string{
 					"// trim-genui:panel:start",
 					"target := formTarget(r) // trim-genui:panel:end",
@@ -200,7 +202,7 @@ var genuiBuiltinUnits = []builtinUnit{
 		// removes; without it the declaration is unused and the proof build
 		// fails with "declared and not used: item".
 		replaces: []fileReplace{{
-			path:        "features/todo/handlers/mutations.go",
+			path:        todoMutationsFile,
 			matchSubstr: "item, derr := h.svc().Delete(ctx, owner, role, id)",
 			old:         "item, derr :=",
 			newStr:      "_, derr :=",

@@ -17,10 +17,7 @@ import (
 // Preset name consts. The presets themselves are retired with the trim
 // operation; the names survive only as advise match keywords.
 const (
-	presetMinimal = "minimal"
-)
-
-const (
+	presetMinimal  = "minimal"
 	unitDagnats    = "dagnats"
 	unitGoAkt      = "goakt"
 	unitWhiteboard = "whiteboard"
@@ -230,7 +227,10 @@ const (
 // chiGoFile is the shared route-wiring file: BootChi composes one handler per
 // capability and buildChiMux mounts one route subtree per capability,
 // so trims here are line drops (both files live in this one source file).
-const chiGoFile = "internal/server/chi.go"
+const (
+	chiGoFile      = "internal/server/chi.go"
+	mountGraphFile = "internal/server/mount_graph.go"
+)
 
 // bootHelpersFile holds the BootChi helpers (seed, RBAC, LLM, review)
 // that chi.go would otherwise outgrow: the file-size gate caps every
@@ -327,13 +327,13 @@ var baseBuiltinUnits = []builtinUnit{
 				},
 			},
 			{
-				path:    "internal/server/mount_graph.go",
+				path:    mountGraphFile,
 				substrs: []string{"attachGraphPresence(h)"},
 			},
 			{
 				// A tree scaffolded by an older release still carries the graph's
 				// GoAkt presence adapter inline in mount_graph.go.
-				path:    "internal/server/mount_graph.go",
+				path:    mountGraphFile,
 				substrs: []string{`appgoakt "github.com/calionauta/gogogo/internal/goakt"`},
 				legacy:  true,
 			},
@@ -349,7 +349,7 @@ var baseBuiltinUnits = []builtinUnit{
 				legacy:      true,
 			},
 			{
-				path:        "internal/server/mount_graph.go",
+				path:        mountGraphFile,
 				matchSubstr: "func mountGraph(m *Router, a *auth.Auth, cfg *config.Config, roomHost *appgoakt.Host) {",
 				old:         "func mountGraph(m *Router, a *auth.Auth, cfg *config.Config, roomHost *appgoakt.Host) {",
 				newStr:      "func mountGraph(m *Router, a *auth.Auth, cfg *config.Config) {",
@@ -378,7 +378,7 @@ var baseBuiltinUnits = []builtinUnit{
 				// Older trees: the graph's GoAkt presence adapter (if-block, type
 				// and Roster method) leaves with the engine, and mountGraph loses
 				// its roomHost parameter.
-				path: "internal/server/mount_graph.go",
+				path: mountGraphFile,
 				rules: []stripRule{
 					{
 						startMarker:       "if roomHost != nil {",
