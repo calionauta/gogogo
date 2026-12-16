@@ -15,6 +15,23 @@ merge commit and the branch commit. The `github` type takes its entries from the
 Pull Requests API instead (one entry per PR), which is why v0.43.0–v0.50.0 have
 no duplicates; `default` parsed raw commits and reintroduced them in 0.51.0.
 
+## 0.75.3 (2026-12-16)
+
+## What's Changed
+* docs(site): publish Go vs new programming languages field report by @calionauta in https://github.com/calionauta/gogogo/pull/527
+* docs(site): add gogogo callout above the fold on the field notes page by @calionauta in https://github.com/calionauta/gogogo/pull/529
+* fix(site): align the gogogo banner with the hero grid on the field notes page by @calionauta in https://github.com/calionauta/gogogo/pull/530
+* docs(site): animate the gogogo callout banner on the field notes page by @calionauta in https://github.com/calionauta/gogogo/pull/531
+* docs(site): add AI disclosure to the field notes footer by @calionauta in https://github.com/calionauta/gogogo/pull/532
+* docs(site): give the field notes footer hierarchy and a disclosure card by @calionauta in https://github.com/calionauta/gogogo/pull/533
+* docs(site): link every kit file from the field notes footer by @calionauta in https://github.com/calionauta/gogogo/pull/534
+* docs(site): link the verified Fire, Gig and Blood repositories on the field notes page by @calionauta in https://github.com/calionauta/gogogo/pull/535
+* docs(site): scope C to the kernel baseline in the field notes copy by @calionauta in https://github.com/calionauta/gogogo/pull/536
+* docs(site): credit Claude Sonnet 5.5 for planning and running the field-notes test by @calionauta in https://github.com/calionauta/gogogo/pull/537
+
+
+**Full Changelog**: https://github.com/calionauta/gogogo/compare/v0.75.2...v0.75.3
+
 ## 0.75.2 (2026-12-16)
 
 ## What's Changed
