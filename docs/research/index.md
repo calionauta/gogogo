@@ -33,6 +33,7 @@ individual notes.
 | [notify](notify-2026-10.md) | 2026-10-27 | a delivery engine adopted, embedded or mined for its contract: why the inbox stays local, delivery becomes a per-channel seam, and the DagNats engine is never shared |
 | [Desktop auth and sync](desktop-auth-sync-2026-10.md) | 2026-10-30 | license gate vs account pairing vs cloud-only vs remote DB: offline-first matrix, why one identity per profile, and the staged `LICENSE_MODE` + sync plan |
 | [Mobile Android: the database is the gate](mobile-android-2026-10.md) | 2026-10-30 | the 2026-10-30 emulator spike: tursogo has no Android library, ncruces keeps SQL/migrations shared, cmd/gui chose ncruces explicitly, and a separate the mobile entrypoint is the mobile strategy |
+| [Go vs new programming languages](https://calionauta.github.io/gogogo/go-vs-new-programming-languages/) | 2026-12-16 | Fire, Gig and Blood measured against Go and C on one box: a triage kit, not a verdict — what the archive reproduces and the five gates before a new language is adopted |
 
 ## Scaffolding and installer
 
