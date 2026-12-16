@@ -1,0 +1,57 @@
+partial def putStr(fd: u64, s: u64) : u64 := sys_write(fd, s, sys_strlen(s))
+partial def digits(n: u64, p: u64) : u64 :=
+  let i := if n >= 10 then digits(n / 10, p) else 0;
+  let c := rtSetByte(p + i, n % 10 + 48);
+  i + 1
+partial def putNum(fd: u64, n: u64) : u64 :=
+  let p := sys_calloc(1, 32);
+  let k := digits(n, p);
+  sys_write(fd, p, k)
+partial def fail(line: u64) : u64 :=
+  let a := putStr(2, "error: line ");
+  let b := putNum(2, line);
+  let p := sys_calloc(1, 2);
+  let c := rtSetByte(p, 10);
+  let d := sys_write(2, p, 1);
+  sys_exit(2)
+partial def readAll(p: u64, n: u64, cap: u64) : u64 :=
+  if n = cap then sys_exit(1) else
+  let got := sys_read(0, p + n, cap - n);
+  if got = 0 then n else
+  if got > cap - n then sys_exit(1) else readAll(p, n + got, cap)
+partial def add(st: u64, v: u64, line: u64) : u64 :=
+  let sum := rtLoad(st);
+  if v > 18446744073709551615 - sum then fail(line) else
+  let a := rtStore(st, sum + v);
+  let b := if v > rtLoad(st + 8) then rtStore(st + 8, v) else 0;
+  rtStore(st + 16, rtLoad(st + 16) + 1)
+partial def scan(p: u64, len: u64, i: u64, cur: u64, seen: bool, line: u64, st: u64) : u64 :=
+  if i = len then (
+    if seen then add(st, cur, line)
+    else if i = 0 then 0
+    else if rtByte(p + i - 1) = 10 then 0 else fail(line))
+  else
+  let c := rtByte(p + i);
+  if c = 10 then (
+    if !seen then fail(line) else
+    let a := add(st, cur, line);
+    scan(p, len, i + 1, 0, false, line + 1, st))
+  else if c < 48 || c > 57 then fail(line) else
+  let d := c - 48;
+  if cur > (18446744073709551615 - d) / 10 then fail(line)
+  else scan(p, len, i + 1, cur * 10 + d, true, line, st)
+partial def field(fd: u64, name: u64, v: u64) : u64 :=
+  let a := putStr(fd, name);
+  putNum(fd, v)
+partial def main(argc: u64, argv: u64) : u64 :=
+  let p := sys_malloc(1048576);
+  let len := readAll(p, 0, 1048576);
+  let st := sys_calloc(1, 24);
+  let r := scan(p, len, 0, 0, false, 1, st);
+  let a := field(1, "sum=", rtLoad(st));
+  let b := field(1, " max=", rtLoad(st + 8));
+  let c := field(1, " n=", rtLoad(st + 16));
+  let q := sys_calloc(1, 2);
+  let d := rtSetByte(q, 10);
+  let e := sys_write(1, q, 1);
+  sys_exit(0)
