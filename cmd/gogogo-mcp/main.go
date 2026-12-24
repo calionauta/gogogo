@@ -11,13 +11,10 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -31,7 +28,11 @@ import (
 
 // defaultFormat is the tool transport default: machines get JSON,
 // humans get text on the CLI.
-const defaultFormat = "json"
+const (
+	formatJSON    = "json"
+	formatText    = "text"
+	defaultFormat = formatJSON
+)
 
 func main() {
 	showHelp := flag.Bool("help", false, "print tools and client config, then exit")
@@ -91,15 +92,27 @@ type versionArgs struct {
 	Format string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
 }
 
-type scaffoldArgs struct {
-	Name    string `json:"name,omitempty" jsonschema:"new project name, e.g. my-app (required)"`
+// scaffoldPlanArgs is the scaffold_plan wire shape: it has no confirm/verify.
+type scaffoldPlanArgs struct {
+	Name    string `json:"name" jsonschema:"new project name, e.g. my-app (required)"`
 	Owner   string `json:"owner,omitempty" jsonschema:"GitHub owner for the module path (default calionauta)"`
 	Dir     string `json:"dir,omitempty" jsonschema:"target checkout directory (default ./<name>)"`
 	Format  string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
 	Shape   string `json:"shape,omitempty" jsonschema:"product shape: full|web|api|desktop|gui|mobile (which entrypoints the tree ships; default full)"`
 	Recipes string `json:"recipes,omitempty" jsonschema:"demo slices to keep: none|all|<ids> (default none). Non-kept demos are removed unless surviving code imports them"`
-	Without string `json:"without,omitempty" jsonschema:"comma-separated optional units to trim at scaffold time (dagnats,goakt,whiteboard,config-view,credits,sounds,genui,review,search,perf,offline-sync)"`
+	Without string `json:"without,omitempty" jsonschema:"comma-separated optional units to trim at scaffold time (analytics,config-view,credits,crudwire,dagnats,genui,goakt,graph,offline-sync,perf,review,search,sounds,whiteboard); core units are never removed"`
+}
+
+type scaffoldArgs struct {
+	Name    string `json:"name" jsonschema:"new project name, e.g. my-app (required)"`
+	Owner   string `json:"owner,omitempty" jsonschema:"GitHub owner for the module path (default calionauta)"`
+	Dir     string `json:"dir,omitempty" jsonschema:"target checkout directory (default ./<name>)"`
+	Format  string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
+	Shape   string `json:"shape,omitempty" jsonschema:"product shape: full|web|api|desktop|gui|mobile (which entrypoints the tree ships; default full)"`
+	Recipes string `json:"recipes,omitempty" jsonschema:"demo slices to keep: none|all|<ids> (default none). Non-kept demos are removed unless surviving code imports them"`
+	Without string `json:"without,omitempty" jsonschema:"comma-separated optional units to trim at scaffold time (analytics,config-view,credits,crudwire,dagnats,genui,goakt,graph,offline-sync,perf,review,search,sounds,whiteboard); core units are never removed"`
 	Confirm bool   `json:"confirm,omitempty" jsonschema:"scaffold_apply only: must be true (preview with scaffold_plan first)"`
+	Verify  bool   `json:"verify,omitempty" jsonschema:"also run the generated tree's full gate suite after the build proof (slower; default is tidy+generate+build only)"`
 }
 
 type migrateArgs struct {
@@ -112,8 +125,8 @@ type migrateArgs struct {
 }
 
 type newFeatureArgs struct {
-	Name    string `json:"name,omitempty" jsonschema:"feature id, kebab-case, e.g. reports (required)"`
-	Dir     string `json:"dir,omitempty" jsonschema:"target checkout (required)"`
+	Name    string `json:"name" jsonschema:"feature id, kebab-case, e.g. reports (required)"`
+	Dir     string `json:"dir" jsonschema:"target checkout (required)"`
 	Format  string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
 	Confirm bool   `json:"confirm,omitempty" jsonschema:"must be true (preview with dryRun first)"`
 	DryRun  bool   `json:"dryRun,omitempty" jsonschema:"print the plan and stop when true"`
@@ -137,7 +150,7 @@ type recipeListArgs struct {
 }
 
 type recipeDescribeArgs struct {
-	ID     string `json:"id,omitempty" jsonschema:"recipe id (built-in capability id)"`
+	ID     string `json:"id" jsonschema:"recipe id (built-in capability id)"`
 	Dir    string `json:"dir,omitempty" jsonschema:"template checkout directory (default current directory)"`
 	Format string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
 }
@@ -146,37 +159,41 @@ type recipeDescribeArgs struct {
 // directory) and never touches `dir`, so it needs no confirm gate — the
 // destructive-tool rule protects the tree the caller cares about.
 type exportArgs struct {
-	Unit   string `json:"unit,omitempty" jsonschema:"installer unit id, e.g. whiteboard (required)"`
-	Dir    string `json:"dir,omitempty" jsonschema:"pristine template checkout to copy the unit FROM (required)"`
-	To     string `json:"to,omitempty" jsonschema:"scratch directory to write the bundle INTO; must not exist or be empty (required)"`
+	Unit   string `json:"unit" jsonschema:"installer unit id, e.g. whiteboard (required)"`
+	Dir    string `json:"dir" jsonschema:"pristine template checkout to copy the unit FROM (required)"`
+	To     string `json:"to" jsonschema:"scratch directory to write the bundle INTO; must not exist or be empty (required)"`
 	Module string `json:"module,omitempty" jsonschema:"your project's module path, filled into the import rewrite"`
 	Format string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
 }
 
 type adviseArgs struct {
-	Need   string `json:"need,omitempty" jsonschema:"use-case in your words (empty lists everything)"`
+	Need   string `json:"need,omitempty" jsonschema:"use-case in your words (empty lists everything: the full map)"`
 	Intent string `json:"intent,omitempty" jsonschema:"optional route: update|migrate-app|port|new-feature|scaffold (omitted = infer from need, and the answer says so)"`
 	Format string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
-	Dir    string `json:"dir,omitempty" jsonschema:"optional: also check this path, so the answer can say it is not a gogogo checkout (omitted = the answer depends on need alone)"`
+	Dir    string `json:"dir,omitempty" jsonschema:"optional: scan this path — embeds the compact profile summary (tree, module, counts per state, next) and stamps each capability row's state (present|partial|trimmed|absent|unmeasured); also says whether it is a gogogo checkout (omitted = the answer depends on need alone)"`
+	Full   bool   `json:"full,omitempty" jsonschema:"opt in to the full map: the global rules and every capability's removal path, off switch and owned dirs (default: compact preset-first)"`
 }
 
 func handleScaffoldPlan(
 	ctx context.Context, _ *mcp.CallToolRequest, args scaffoldArgs,
 ) (*mcp.CallToolResult, any, error) {
-	var buf bytes.Buffer
-	err := installer.Run(ctx, append(scaffoldCLIArgs(args), "--dry-run"), strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	format, err := resolveFormat(args.Format)
+	if err != nil {
+		return nil, nil, err
+	}
+	args.Format = format
+	out, err := runCLI(ctx, append(scaffoldCLIArgs(args), "--dry-run"))
+	return compactResult(out, err, format)
 }
 
 func handleScaffoldApply(
 	ctx context.Context, _ *mcp.CallToolRequest, args scaffoldArgs,
 ) (*mcp.CallToolResult, any, error) {
 	if !args.Confirm {
-		return nil, nil, errors.New("refusing without confirm:true — preview with scaffold_plan first")
+		return nil, nil, confirmRequired("refusing without confirm:true — preview with scaffold_plan first")
 	}
-	var buf bytes.Buffer
-	err := installer.Run(ctx, append(scaffoldCLIArgs(args), "--yes"), strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, append(scaffoldCLIArgs(args), "--yes"))
+	return runResult(out, err)
 }
 
 func handleVersionStatus(
@@ -190,15 +207,14 @@ func handleVersionStatus(
 	if args.Dir != "" {
 		cli = append(cli, "--dir", args.Dir)
 	}
-	var buf bytes.Buffer
-	err := installer.Run(ctx, cli, strings.NewReader(""), &buf)
+	out, err := runCLI(ctx, cli)
 	// Exit 3 means "an update exists" — a verdict the caller asked for, not a
 	// failed call. Wrapping it as an error would teach the agent to stop reading
 	// the one answer it wanted.
 	if err != nil && installer.ExitCode(err) != 3 {
-		return runResult(buf.String(), err)
+		return runResult(out, err)
 	}
-	return textResult(buf.String()), nil, nil
+	return textResult(out), nil, nil
 }
 
 func handleMigratePlan(
@@ -222,16 +238,15 @@ func handleMigratePlan(
 			cli = append(cli, kv[0], kv[1])
 		}
 	}
-	var buf bytes.Buffer
-	err := installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return runResult(out, err)
 }
 
 func handleNewFeature(
 	ctx context.Context, _ *mcp.CallToolRequest, args newFeatureArgs,
 ) (*mcp.CallToolResult, any, error) {
 	if args.Name == "" || args.Dir == "" {
-		return nil, nil, errors.New("name and dir are both required")
+		return nil, nil, validationError("name and dir are both required")
 	}
 	format := args.Format
 	if format == "" {
@@ -242,13 +257,12 @@ func handleNewFeature(
 		cli = append(cli, "--dry-run")
 	} else {
 		if !args.Confirm {
-			return nil, nil, errors.New("refusing without confirm:true (or dryRun:true to preview)")
+			return nil, nil, confirmRequired("refusing without confirm:true (or dryRun:true to preview)")
 		}
 		cli = append(cli, "--yes")
 	}
-	var buf bytes.Buffer
-	err := installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return runResult(out, err)
 }
 
 func handleRecipeInstall(
@@ -258,9 +272,8 @@ func handleRecipeInstall(
 	if err != nil {
 		return nil, nil, err
 	}
-	var buf bytes.Buffer
-	err = installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return runResult(out, err)
 }
 
 func handleRecipeUpdate(
@@ -270,9 +283,8 @@ func handleRecipeUpdate(
 	if err != nil {
 		return nil, nil, err
 	}
-	var buf bytes.Buffer
-	err = installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return runResult(out, err)
 }
 
 func handleRecipeUninstall(
@@ -282,9 +294,8 @@ func handleRecipeUninstall(
 	if err != nil {
 		return nil, nil, err
 	}
-	var buf bytes.Buffer
-	err = installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return runResult(out, err)
 }
 
 type localesArgs struct {
@@ -300,7 +311,7 @@ func handleLocales(
 	ctx context.Context, _ *mcp.CallToolRequest, args localesArgs,
 ) (*mcp.CallToolResult, any, error) {
 	if args.Set != "" && !args.Confirm {
-		return nil, nil, errors.New("refusing to record locales without confirm:true — this rewrites the tracked locales.yml")
+		return nil, nil, confirmRequired("refusing to record locales without confirm:true — this rewrites the tracked locales.yml")
 	}
 	format := args.Format
 	if format == "" {
@@ -313,11 +324,11 @@ func handleLocales(
 	if args.Set != "" {
 		cli = append(cli, "--set", args.Set)
 	}
-	var buf bytes.Buffer
-	if err := installer.Run(ctx, cli, strings.NewReader(""), &buf); err != nil {
-		return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	if err != nil {
+		return runResult(out, err)
 	}
-	return textResult(buf.String()), nil, nil
+	return textResult(out), nil, nil
 }
 
 type receiptsArgs struct {
@@ -334,7 +345,7 @@ func handleRecipeReceipts(
 	ctx context.Context, _ *mcp.CallToolRequest, args receiptsArgs,
 ) (*mcp.CallToolResult, any, error) {
 	if args.Write && !args.Confirm {
-		return nil, nil, errors.New("refusing to re-hash receipts without confirm:true — this rewrites the tracked .recipes/*.yml")
+		return nil, nil, confirmRequired("refusing to re-hash receipts without confirm:true — this rewrites the tracked .recipes/*.yml")
 	}
 	format := args.Format
 	if format == "" {
@@ -347,23 +358,27 @@ func handleRecipeReceipts(
 	if args.Write {
 		cli = append(cli, "--write")
 	}
-	var buf bytes.Buffer
-	if err := installer.Run(ctx, cli, strings.NewReader(""), &buf); err != nil {
-		return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	if err != nil {
+		return runResult(out, err)
 	}
-	return textResult(buf.String()), nil, nil
+	return textResult(out), nil, nil
 }
 
 func handleRecipeStatus(
 	ctx context.Context, _ *mcp.CallToolRequest, args recipeArgs,
 ) (*mcp.CallToolResult, any, error) {
+	format, err := resolveFormat(args.Format)
+	if err != nil {
+		return nil, nil, err
+	}
+	args.Format = format
 	cli, err := recipeCLIArgs("status", args)
 	if err != nil {
 		return nil, nil, err
 	}
-	var buf bytes.Buffer
-	err = installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return compactResult(out, err, format)
 }
 
 func handleRecipeOutdated(
@@ -373,38 +388,36 @@ func handleRecipeOutdated(
 	if err != nil {
 		return nil, nil, err
 	}
-	var buf bytes.Buffer
-	err = installer.Run(ctx, cli, strings.NewReader(""), &buf)
+	out, err := runCLI(ctx, cli)
 	// Exit 3 is the verdict ("an update exists"), not a failed call — the
 	// same rule `version_status` follows, for the same reason.
 	if err != nil && installer.ExitCode(err) != 3 {
-		return runResult(buf.String(), err)
+		return runResult(out, err)
 	}
-	return textResult(buf.String()), nil, nil
+	return textResult(out), nil, nil
 }
 
 func handleRecipeList(
 	ctx context.Context, _ *mcp.CallToolRequest, args recipeListArgs,
 ) (*mcp.CallToolResult, any, error) {
-	format := args.Format
-	if format == "" {
-		format = defaultFormat
+	format, err := resolveFormat(args.Format)
+	if err != nil {
+		return nil, nil, err
 	}
 	cli := []string{cliRecipe, "list", flagDir, args.Dir, flagFormat, format}
 	if args.Dir == "" {
 		cli = []string{cliRecipe, "list", flagFormat, format}
 	}
-	var buf bytes.Buffer
-	err := installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return compactResult(out, err, format)
 }
 
 func handleRecipeDescribe(
 	ctx context.Context, _ *mcp.CallToolRequest, args recipeDescribeArgs,
 ) (*mcp.CallToolResult, any, error) {
-	format := args.Format
-	if format == "" {
-		format = defaultFormat
+	format, err := resolveFormat(args.Format)
+	if err != nil {
+		return nil, nil, err
 	}
 	cli := []string{cliRecipe, "describe", "--format", format}
 	dir := args.Dir
@@ -415,21 +428,23 @@ func handleRecipeDescribe(
 	if args.ID != "" {
 		cli = append(cli, args.ID)
 	}
-	var buf bytes.Buffer
-	err := installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return compactResult(out, err, format)
 }
 
 func handleAdvise(
 	_ context.Context, _ *mcp.CallToolRequest, args adviseArgs,
 ) (*mcp.CallToolResult, any, error) {
-	format := args.Format
-	if format == "" {
-		format = defaultFormat
-	}
-	out, err := installer.Advise(args.Need, format, args.Dir, args.Intent)
+	format, err := resolveFormat(args.Format)
 	if err != nil {
 		return nil, nil, err
+	}
+	out, err := installer.AdviseFull(args.Need, format, args.Dir, args.Intent, args.Full)
+	if err != nil {
+		return nil, nil, validationError(err.Error())
+	}
+	if format == "json" {
+		out = compactJSON(out)
 	}
 	return textResult(out), nil, nil
 }
@@ -438,7 +453,7 @@ func handleExportUnit(
 	ctx context.Context, _ *mcp.CallToolRequest, args exportArgs,
 ) (*mcp.CallToolResult, any, error) {
 	if args.Unit == "" || args.Dir == "" || args.To == "" {
-		return nil, nil, errors.New("unit, dir and to are all required")
+		return nil, nil, validationError("unit, dir and to are all required")
 	}
 	format := args.Format
 	if format == "" {
@@ -448,29 +463,6 @@ func handleExportUnit(
 	if args.Module != "" {
 		cli = append(cli, "--module", args.Module)
 	}
-	var buf bytes.Buffer
-	err := installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
-}
-
-// runResult maps installer outcomes to tool results: exit-2 proof failures
-// and validation errors surface as tool errors carrying the transcript,
-// so the LLM sees what a human would see on the terminal.
-func runResult(out string, err error) (*mcp.CallToolResult, any, error) {
-	if err != nil {
-		msg := out
-		if msg == "" {
-			msg = err.Error()
-		} else {
-			msg += "\nerror: " + err.Error()
-		}
-		return nil, nil, fmt.Errorf("%s", msg)
-	}
-	return textResult(out), nil, nil
-}
-
-func textResult(out string) *mcp.CallToolResult {
-	return &mcp.CallToolResult{
-		Content: []mcp.Content{&mcp.TextContent{Text: out}},
-	}
+	out, err := runCLI(ctx, cli)
+	return runResult(out, err)
 }

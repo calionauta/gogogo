@@ -26,7 +26,7 @@ type localesArgs struct {
 // writes and prints what was recorded.
 func runLocales(args []string, stdout io.Writer) error {
 	opt := localesArgs{dir: ".", format: planFormatText}
-	fs := flag.NewFlagSet("locales", flag.ContinueOnError)
+	fs := flag.NewFlagSet(verbLocales, flag.ContinueOnError)
 	fs.StringVar(&opt.dir, "dir", ".", "checkout whose locales.yml to read or write")
 	fs.StringVar(&opt.set, "set", "", "comma-separated locale tags to record (e.g. en-US,pt-BR,es)")
 	fs.StringVar(&opt.format, "format", planFormatText, "output format: text|json")
@@ -69,7 +69,7 @@ func printLocales(w io.Writer, format string, tags []string, source string, writ
 			Written bool     `json:"written,omitempty"`
 		}{Locales: tags, Source: source, Written: written})
 	}
-	verb := "locales"
+	verb := verbLocales
 	if written {
 		verb = "recorded"
 	}

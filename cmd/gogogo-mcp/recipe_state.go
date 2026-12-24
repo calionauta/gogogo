@@ -5,15 +5,10 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/calionauta/gogogo/internal/installer"
 )
 
 func handleRecipeEnable(
@@ -34,16 +29,15 @@ func handleRecipeState(
 	ctx context.Context, args recipeArgs, verb string,
 ) (*mcp.CallToolResult, any, error) {
 	if !args.Confirm {
-		return nil, nil, errors.New("refusing without confirm:true")
+		return nil, nil, confirmRequired("refusing without confirm:true")
 	}
 	if args.ID == "" || args.Dir == "" {
-		return nil, nil, fmt.Errorf("recipe_%s needs id and dir", verb)
+		return nil, nil, validationError(fmt.Sprintf("recipe_%s needs id and dir", verb))
 	}
 	cli := []string{cliRecipe, verb, args.ID, flagDir, args.Dir}
 	if args.DB != "" {
 		cli = append(cli, "--db", args.DB)
 	}
-	var buf bytes.Buffer
-	err := installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return runResult(out, err)
 }

@@ -56,6 +56,12 @@ individual notes.
 | [The Boardy CI playbook](ci-playbook-boardy-2026-10.md) | 2026-10-30 | the 20x/40min-to-2min claim cross-checked against this repo: eight of nine levers already shipped, the paid lever rejected, the untested skip classifier extracted into a tested pure function (`make check-ci-scripts`), and the wall-clock reality that three jobs tie within 5s so a single-job win buys nothing |
 | [Moving CI off GitHub](ci-provider-move-2026-10.md) | 2026-10-31 | CircleCI, Dagger, Woodpecker and self-hosted against this repo's own numbers: minutes are already free (public repo), the runner queue is 12s not 11min, and more cores cannot beat a 42s package tail — so a migration is cost without wall-clock |
 
+## Agent tooling
+
+| page | reviewed | answers |
+|---|---|---|
+| [Go agent tooling](go-agent-tooling-2026-12.md) | 2026-12-24 | mcp-gopls, godoctor, gograph, goast and the rest of the 2026 Go-agent-tooling article: dev harness versus shipped engine, why nothing is embedded (ripwire/gograph are CLIs, gopls MCP is a harness tool), and the target-tree profile as an in-process `go/parser` scan |
+
 ## Decisions and rationale
 
 | page | reviewed | answers |

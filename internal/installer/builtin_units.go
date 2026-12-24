@@ -28,6 +28,9 @@ const (
 	unitReview     = "review"
 	unitSearch     = "search"
 	unitPerf       = "perf"
+	unitAnalytics  = "analytics"
+	unitGraph      = "graph"
+	unitCrudwire   = "crudwire"
 )
 
 // unitCaps maps installer units to registry capability ids.
@@ -43,8 +46,13 @@ var unitCaps = map[string][]string{
 	// loop's only consumer, so one unit is the honest shape. genkit owns
 	// no dirs (external dep); trimming the unit plus `go mod tidy`
 	// drops it from the build.
-	unitReview: {"review", "genkit"},
-	unitPerf:   {"perf"},
+	unitReview:    {"review", "genkit"},
+	unitPerf:      {"perf"},
+	unitAnalytics: {"analytics"},
+	unitGraph:     {"graph"},
+	// crudwire is the todo slice's CRUD wire servant: auto-dropped with
+	// todo, and refused by --without while any surviving file imports it.
+	unitCrudwire: {"crudwire"},
 }
 
 // scaffoldFileMode matches a git checkout: scaffolded repo files are 0644
@@ -292,10 +300,14 @@ func buildBuiltinUnits() []builtinUnit {
 	for _, u := range perfBuiltinUnit {
 		byID[u.id] = u
 	}
+	for _, u := range servantBuiltinUnits {
+		byID[u.id] = u
+	}
 	order := []string{
 		unitDagnats, unitGoAkt, unitWhiteboard,
 		unitConfigView, unitCredits, unitSounds,
 		unitGenUI, unitReview, unitSearch, unitPerf,
+		unitAnalytics, unitGraph, unitCrudwire,
 	}
 	out := make([]builtinUnit, 0, len(order))
 	for _, id := range order {
@@ -437,6 +449,61 @@ var baseBuiltinUnits = []builtinUnit{
 		},
 	},
 	{
+		id: unitCrudwire,
+		// crudwire is wired into the root composition and the shared
+		// register seam. Drop those lines with the package, or a tree
+		// trimmed with `--recipes none` keeps importing what it deleted.
+		extraDrops: []fileDrop{
+			{
+				path: chiGoFile,
+				substrs: []string{
+					`"github.com/calionauta/gogogo/internal/natswire"`,
+					"// todoRef is the full Register bridge (publisher + consumer) the",
+					"// AttachJetStream step needs; nil when the todo recipe mounted",
+					"// nothing (never on a stock tree).",
+					"todoRef *register.TodoRef",
+					"todoRef:        todoRef,",
+					"stack.AttachJetStream(context.Background(), nc, js, cfg.NATS.LeafNodeURL != \"\")",
+				},
+			},
+			{
+				path:    desktopWebMainFile,
+				substrs: []string{"stack.AttachJetStream("},
+			},
+			{
+				path:    "cmd/mygo/main.go",
+				substrs: []string{"stack.AttachJetStream("},
+			},
+			{
+				path: "internal/recipe/register/register.go",
+				substrs: []string{
+					`"github.com/calionauta/gogogo/internal/natswire"`,
+					"SetPublisher",
+				},
+			},
+		},
+		extraStrips: []fileStrip{
+			{
+				path: chiGoFile,
+				rules: []stripRule{
+					{
+						startMarker:       "// AttachJetStream installs the cross-instance wiring on js: the CRUD",
+						endIsClosingBrace: true,
+						endBrace:          "}",
+					},
+				},
+			},
+		},
+		replaces: []fileReplace{
+			{
+				path:        desktopWebMainFile,
+				matchSubstr: "nc, js := startNATS(cfg)",
+				old:         "nc, js :=",
+				newStr:      "nc, _ :=",
+			},
+		},
+	},
+	{
 		id: unitSounds,
 		extraDrops: []fileDrop{
 			{path: "features/todo/components/layout.templ", substrs: soundsPageLines()},
@@ -473,6 +540,7 @@ var baseBuiltinUnits = []builtinUnit{
 var servantOwners = map[string][]string{
 	recipeNotes:      {"internal/collab"},
 	recipeWhiteboard: {"internal/collab"},
+	recipeTodo:       {"internal/natswire"},
 }
 
 // keptByAnotherSlice reports whether a capability is a SLICE that survives this

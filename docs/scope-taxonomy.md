@@ -82,10 +82,15 @@ Scaffold drops the demo slices by default. `--recipes` names what is KEPT, not
 what is dropped: `--recipes none` (the default) keeps no demo and removes
 `chat`, `kiosk`, `notes`, `review`, `room` and `whiteboard`; `--recipes <ids>`
 keeps exactly those and drops the rest; `--recipes all` keeps the tree whole.
-Optional units that are not demos (`dagnats`, `nats`, `goakt`, `whiteboard`,
-`config-view`, `credits`, `sounds`, `genui`, `review`, `search`, `perf`,
-`offline-sync`, …) are trimmed with `--without <ids>`, in the same pass and
-under the same import gate; the plan lists every trim before it applies.
+Optional units that are not demos (`analytics`, `config-view`, `credits`,
+`dagnats`, `genui`, `goakt`, `graph`, `offline-sync`, `perf`, `review`,
+`search`, `sounds`, `whiteboard`, `crudwire`) are trimmed with
+`--without <ids>`, in the same pass and under the same import gate; the plan
+lists every trim before it applies and `advise`/the registry mark each
+capability core, optional-droppable or manual. Core units (`auth`, `rbac`,
+`ui`, `database`, `llm`, `license`/`cloudcfg`) and the still-manual servants
+(`notify`, `events`, `recipestate`) are not offered: their wiring crosses core
+contracts, so they stay runtime-off or hand-edited.
 A slice leaves as a unit: its receipt's file set, its policy block, its nav
 entry, its domain card and its generated registration entry — the receipt is
 the file set, so `TestDemoReceiptsCoverTheirSlice` fails when one file under
@@ -130,10 +135,10 @@ is no separate `layer` axis to keep in sync (a two-axis `layer=…,removal=…` 
 **`internal/` is Go's import boundary, not a removal class.** It keeps a package
 out of the public API; it says nothing about whether the app survives without
 it. Roughly half the packages under `internal/` are servants — `nats`, `dagnats`,
-`goakt`, `collab`, `search`, `llm`, `datastar`, `components` — each removable
+`goakt`, `collab`, `natswire`, `search`, `llm`, `datastar`, `components` — each removable
 with the capability it serves (its row says so). The other half is
 core because core wiring names it: `auth`, `db`, `dbschema`, `queue` (the SSE
-Hub), `natswire`, `rbac`, `server`, `secrets`, `observability`. Read the row,
+Hub), `rbac`, `server`, `secrets`, `observability`. Read the row,
 never the directory.
 
 **Enforcement.** The registry is data and its consumers are generated or
@@ -232,7 +237,7 @@ top-level unit's dirs).
 | `internal/server/` | 🔴 CORE | Never — flat stack composition (BootChi + buildChiMux) |
 | `internal/auth/` | 🔴 CORE | Never — argon2id + sessions (owned auth) |
 | `internal/rbac/` | 🔴 CORE | Never — Casbin enforcer wired into the whole mux (`RBAC_ENABLED` decides whether it enforces) |
-| `internal/natswire/` | 🔴 CORE | Never — handlers name its types in signatures even with NATS off, so removing it would not compile |
+| `internal/natswire/` | 🟡 SERVANT | Dropped automatically with the todo recipe; also `--without crudwire` (refused while surviving code imports it) |
 | `internal/demo/` | 🔴 CORE | Never — the fresh-clone way in (one idempotent seed) |
 | `internal/observability/` | 🔴 CORE | Never — slog + tracing |
 | `internal/hostgate/` | 🔴 CORE | Never — test-capacity gate (tune with `HOSTGATE_*`) |
@@ -274,10 +279,10 @@ routes, runtime off and removal path. The table above is the directory view; a
 directory can host more than one unit (for example `features/review/` holds
 the `review` feature and the `genkit` servant).
 
-- **Core:** `appconfig`, `auth`, `crudwire`, `database`, `demo-seed`,
+- **Core:** `appconfig`, `auth`, `database`, `demo-seed`,
   `hostgate`, `instance`, `observability`, `queue`, `rbac`, `recipe`, `secrets`,
   `server`, `shell` (plus `cloudcfg`, `license` — see registry).
-- **Servant:** `app`, `capabilities`, `collab`, `components`, `credits`,
+- **Servant:** `app`, `capabilities`, `collab`, `components`, `credits`, `crudwire`,
   `dagnats`, `datastar`, `delivery`, `desktopboot`, `genkit`, `genui`, `goakt`, `graph`, `i18n`, `llm`, `nats`,
   `offline-sync`, `perf`, `search`, `sounds`.
 - **Feature:** `account`, `chat`, `config-view`, `dashboard`, `notes`, `notifications`, `review`,
@@ -381,7 +386,7 @@ another package imports the deleted one. Check these when you remove a unit:
 
 | If you remove… | Delete these packages | Watch for |
 |---|---|---|
-| **Todo** | `features/todo/` | its own tests come automatically |
+| **Todo** | `features/todo/`, `internal/natswire/` (auto-dropped crudwire servant) | its own tests come automatically |
 | **Whiteboard** | `features/whiteboard/` (including `static/`), `internal/collab/` | its own tests come automatically |
 | **DagNats** | `internal/dagnats/`, `features/onboarding/` | ⚠️ `features/todo/handlers/onboarding_test.go` and `internal/capabilities` reference it |
 | **NATS** | `internal/nats/` | ⚠️ `internal/collab` may depend on NATS |

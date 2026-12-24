@@ -161,6 +161,8 @@ export default {
     desc: "MyGo peer shell over the flat stack: webview cookie + SSE proof, loopback vs native view, driver matrix, and the cmd/mygo build recipe." },
   { group: "Research", slug: "headless-cms-go", file: "research/headless-cms-go-2026-11.md",
     desc: "The Go headless CMS ecosystem probed against the two-month window: why ocms-go and ridu are not adopted, the four GitHub-as-CMS models and what 'issues as pages' actually means, and why the content surface belongs in a recipe." },
+  { group: "Research", slug: "go-agent-tooling", file: "research/go-agent-tooling-2026-12.md",
+    desc: "mcp-gopls, godoctor, gograph and goast evaluated against ripwire/cymbal/xerj/sem: duplicate owners or house-rule conflicts, built-in gopls MCP as the one optional dev tool, nothing shipped." },
   { group: "Research", slug: "i18n", file: "research/i18n-2026-11.md",
     desc: "UI internationalization: own the seam on the text package, rent CLDR depth only on a trigger. The libraries evaluated, mitigations for their gaps, and the phased, deletable plan." },
   { group: "Ship", slug: "deploy", file: "deploy.md",

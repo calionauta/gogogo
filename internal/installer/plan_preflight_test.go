@@ -3,6 +3,7 @@ package installer
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -13,7 +14,7 @@ func TestPlanPreflightNamesDirStateWarningsAndRealChecks(t *testing.T) {
 	if plan.TargetDirState != "empty" {
 		t.Errorf("empty target dir state = %q, want empty", plan.TargetDirState)
 	}
-	joined := strings.Join(plan.Checks, "\n")
+	joined := strings.Join(append(slices.Clone(plan.Checks.Verified), plan.Checks.Deferred...), "\n")
 	for _, want := range []string{
 		"go test ./...", "make check-docs", "make check-surface", "go run ./cmd/gogogo generate --check",
 	} {

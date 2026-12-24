@@ -31,7 +31,7 @@ import (
 // recipePolicyFile is the composed policy the enforcer is built from. It is
 // embedded in the binary at build time, so the rows reach a running app the same
 // way every other policy line does.
-const recipePolicyFile = "internal/rbac/casbin/policy.csv"
+const recipePolicyFile = rbacPolicyFile
 
 // The markers bound one recipe's block. They are matched as whole trimmed lines,
 // so recipe `timer` can never read `timer-lab`'s block.

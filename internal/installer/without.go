@@ -47,6 +47,10 @@ func validWithoutIDs() []string {
 	return out
 }
 
+// withoutUsage is the ids list shown in CLI help, the --without flag usage and
+// the plan; it stays derived from the unit table so it cannot drift.
+func withoutUsage() string { return strings.Join(validWithoutIDs(), ", ") }
+
 func isValidWithoutID(id string) bool {
 	if id == unitOfflineSync {
 		return true
@@ -142,30 +146,55 @@ func collectMissingBundleImports(root string, lines []string, removed map[string
 // safety against surviving packages, and removes trimmed capabilities from plan.Keep.
 func applyWithoutSelection(p *scaffoldPlan, opt options) error {
 	rawIDs := splitIDs(opt.without)
-	if len(rawIDs) == 0 {
-		p.Without = nil
+	var ids []string
+	if len(rawIDs) > 0 {
+		seen := map[string]bool{}
+		for _, id := range rawIDs {
+			if !isValidWithoutID(id) {
+				return fmt.Errorf("unknown --without unit %q (available: %s)",
+					id, strings.Join(validWithoutIDs(), ", "))
+			}
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+		sort.Strings(ids)
+	}
+	p.Without = ids
+	allIDs := mergeUnitIDs(ids, p.AutoDrop)
+	if len(allIDs) == 0 {
+		p.derive(opt.verify)
 		return nil
 	}
-	seen := map[string]bool{}
-	var ids []string
-	for _, id := range rawIDs {
-		if !isValidWithoutID(id) {
-			return fmt.Errorf("unknown --without unit %q (available: %s)",
-				id, strings.Join(validWithoutIDs(), ", "))
-		}
-		if !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
-		}
-	}
-	sort.Strings(ids)
-	p.Without = ids
 
-	if err := validateWithoutImporters(p, opt.dir, ids); err != nil {
+	if err := validateWithoutImporters(p, opt.dir, allIDs); err != nil {
 		return err
 	}
-	p.withoutUnitIDs(withoutRemovedCapabilities(ids))
+	p.withoutUnitIDs(withoutRemovedCapabilities(allIDs))
+	p.derive(opt.verify)
 	return nil
+}
+
+// droppedUnitIDs is every unit the apply removes: explicit --without plus the
+// auto-drops that follow a dropped recipe.
+func (p *scaffoldPlan) droppedUnitIDs() []string {
+	return mergeUnitIDs(p.Without, p.AutoDrop)
+}
+
+func mergeUnitIDs(lists ...[]string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, list := range lists {
+		for _, id := range list {
+			if !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func validateWithoutImporters(p *scaffoldPlan, root string, ids []string) error {
@@ -329,8 +358,12 @@ func pruneOneBuiltinUnit(root string, u builtinUnit, stdout io.Writer) error {
 	if err := removeOrphanedOwnedFiles(tree); err != nil {
 		return fmt.Errorf("scaffold: %s: %w", u.id, err)
 	}
-	if err := regenerateRegistration(root); err != nil {
-		return err
+	if _, statErr := os.Stat(filepath.Join(root, filepath.FromSlash(recipeRegistrationFile))); statErr == nil {
+		if err := regenerateRegistration(root); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(statErr) {
+		return statErr
 	}
 	if err := regenerateBundledUnits(root); err != nil {
 		return err
@@ -357,7 +390,7 @@ func removeUnitReceipts(root string, u builtinUnit) error {
 		if err != nil {
 			return fmt.Errorf("scaffold: removing %s: %w", capID, err)
 		}
-		if _, err := removeDerived(root, capID, res.Removed, r); err != nil {
+		if _, err := removeDerived(root, capID, res.Removed, r, false); err != nil {
 			return fmt.Errorf("scaffold: removing derived surfaces of %s: %w", capID, err)
 		}
 		if err := r.MarkRemoved(time.Now()); err != nil {

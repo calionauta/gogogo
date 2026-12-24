@@ -235,12 +235,12 @@ not to the template. In a template checkout it builds with
 <!-- MCP:TOOLS:START -->
 | Tool | Changes anything? | Params | What it does |
 |---|---|---|---|
-| `capabilities_list` | No | `dir?` | Registry JSON: every template capability with id, kind, summary, and off-switch. |
+| `capabilities_list` | No | `dir?`, `format?` | Registry JSON: every template capability with id, kind, summary, and off-switch. |
 | `build_prerequisites` | No | `platform?` | Read-only: how to build the desktop shell or the Android target on this host. |
 | `sync_prerequisites` | No | — | Read-only: what a desktop build needs to sync with a server (a reachable NATS leaf listener, NATS_TOKEN, CLOUD_SYNC_URL, account identity, a private overlay first). |
 | `version_status` | No | `dir?`, `format?` | Read-only version check: compares this tool AND the project's recorded template revision (the scaffolded-from: line in its AGENTS.md) against the latest release. |
 | `scaffold_plan` | No | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?` | Preview scaffolding a checkout (validates name and owner, shows the plan envelope). |
-| `scaffold_apply` | Yes (`confirm:true`) | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`, `confirm: true` | Scaffold a checkout (drop unkept demo slices and `without` units, rename, apply the shape, prove with templ/tidy/build). |
+| `scaffold_apply` | Yes (`confirm:true`) | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`, `confirm: true`, `verify?` | Scaffold a checkout (drop unkept demo slices and `without` units, rename, apply the shape, prove with templ/sqlc/tidy/build — the fast default). |
 | `migrate_plan` | No | `from?`, `to?`, `dir?`, `changelog?`, `files?`, `format?` | Read-only migration list: every release between the project's recorded base revision (the scaffolded-from: line in its AGENTS.md) and the latest, plus the gates that prove a migrated tree conforms. |
 | `export_unit` | Only writes `to` | `unit`, `dir`, `to`, `module?`, `format?` | Read-only PORT BUNDLE for a tree that is not a gogogo checkout (a tree this build does not scaffold): copies the unit's owned files into the scratch `to` directory and writes PORTING.md with the measured wiring — routes it registers, imports to rewrite, what YOU must write by hand — plus the proof commands. |
 | `new_feature` | Yes (`confirm:true`) | `name`, `dir`, `confirm: true`, `dryRun?` | Scaffold one new feature inside a gogogo checkout: handler + page, composition-root wiring, capability unit, RBAC rows, then templ generate, generated docs, registry conformance, check-flatdeps and a build proof. |
@@ -259,7 +259,8 @@ not to the template. In a template checkout it builds with
 | `recipe_check` | No | `id?`, `dir`, `format?` | Read-only recipe evaluator: the report `gogogo recipe check` prints — healthy flag, score, errors, warnings, suggestions, complexity, the declared metrics/panel cross-check, the derived test inventory and the headless-surface warnings. |
 | `recipe_test` | No (runs the recipe's own tests) | `id?`, `dir`, `noRace?`, `run?`, `list?` | Run the tests ONE recipe owns, with the package scope derived from its receipt (Files + Register), through the module's own `go test`: the same run as `gogogo recipe test`. |
 | `recipe_invoke` | Server state (mutating verbs only) | `id`, `verb`, `server`, `session`, `params?`, `dir?`, `format?` | Invoke one declared verb (read or mutating) of a recipe against a running server (loopback only): runs it through the server's own session and policy stack with the operator token. |
-| `advise_stack` | No | `need?`, `intent?`, `dir?`, `format?` | Opinions, not changes: which units to keep for a use-case, how each switches off, and the exact command ROUTE for the goal. |
+| `tree_profile` | No | `dir`, `format?` | Read-only deterministic scan of a project tree: module path, Go version, direct requires, installed recipe receipts, SQL migration tables, .templ file count, and, on a gogogo checkout, one row per registry unit (present\|partial\|trimmed\|absent\|unmeasured) with the dependsOn neighbours it is still missing plus `next` (units absent or trimmed whose dependencies are present — what can be added now). |
+| `advise_stack` | No | `need?`, `intent?`, `dir?`, `format?`, `full?` | Opinions, not changes: which units to keep for a use-case, how each switches off, and the exact command ROUTE for the goal. |
 <!-- MCP:TOOLS:END -->
 
 The table is **generated** from the catalog the server serves
@@ -273,6 +274,9 @@ tool is what `gogogo-mcp --help` prints.
 registry alone and works from any directory; with it, every feature also
 carries the one-line `owns` boundary from its domain card, so an agent
 choosing a unit reads the slice's boundary instead of inferring it from the id.
+`format:"text"` returns the compact list (counts per class, then id, kind,
+summary, off switch and `owns` per unit); the default JSON carries the full
+action surface.
 
 Read-only tools need nothing else. Mutating tools fail closed without
 `confirm:true` — preview with `scaffold_plan` (or `dryRun:true`) first, then
@@ -281,7 +285,18 @@ apply. Three tools mutate only under a flag, and their effect column says so:
 `to` — the first two still require `confirm:true`, because they rewrite a
 tracked file in the checkout; `export_unit` never touches the checkout it
 reads, only the scratch directory you name. Formats default to `json` on this
-transport.
+transport and the JSON is **compact** (no indentation): pretty-printing costs
+2-5x with no extra information an agent can use. `format:"text"` asks for the
+smaller agent summary where the tool has one — `tree_profile` (~2.1 KB vs
+8.9 KB compact JSON, with states, counts and `next`; on a foreign tree both
+forms already carry only the `counts` summary and a `note`), `capabilities_list`
+(counts plus one line per unit), `advise_stack`, the plan and the recipe tools
+already render text. An unknown format is refused with
+`unknown format "…" (want text|json)`. The CLI keeps text as its default.
+
+The single-call `advise_stack` with `dir` is ~1.4 KB against the 10.1 KB
+`tree_profile` + `advise_stack` chain it replaces (see
+[One call, one decision](#one-call-one-decision-the-embedded-profile-summary)).
 
 ### Machine identity: design gate, not implemented
 
@@ -336,8 +351,9 @@ The server sends an `instructions` field at initialize — the one surface a
 client loads **without the user installing a skill**. It carries the three
 things a tool description cannot enforce on its own:
 
-1. the order — `advise_stack` → `scaffold_plan` → **ask the operator for the
-   project name, owner, directory, shape and languages** → `scaffold_apply`;
+1. the order — `advise_stack` → `scaffold_plan` → **ask the operator** →
+   `scaffold_apply`, pointing at `skills/gogogo-adopt/SKILL.md` as the single
+   owner of the full procedure and the question list;
 2. that `confirm:true` is a guard against an accidental write, **not** consent;
 3. what this is not for — a static, landing or conversion page has no unit
    here (`GET /` redirects a guest to `/login`). A public page **plus** an app
@@ -356,7 +372,7 @@ plus its one native exception — never a stack label:
 
 | `scope` | When | What the rest of the document contains |
 |---|---|---|
-| `template` | a gogogo-shaped need — or anything the vocabulary does not match (full map shown instead of a guess; scaffold first-run withheld when nothing matched) | the full capabilities table + use-case presets — act on these |
+| `template` | a gogogo-shaped need, looked up preset-first — or anything the vocabulary does not match | when a preset matches: only that preset's `keep`/`remove` units, `note`/`idea` and the route — **no** capability table and **no** rules (pass `full:true` for those); on zero match: `closest` presets plus the slim capability index (`id` + `summary` only) and no scaffold `firstRun`. Empty `need` or `full:true` returns the full map |
 | `exception-to-go` | the need names **Zig** | the exception-to-go gate + skill pointer; **nothing installs** under the exception |
 | `go-standards` | a need that forbids dependencies ("stdlib only", "no deps") | the Go-standards pointer only; the capability table is **absent**, not empty |
 | `foreign-tree` | `dir` points at a path that is not a gogogo checkout | the capability table with its owned paths (what to **copy**), the not-checkout rules, and the route to `export_unit` + the porting checklist |
@@ -366,10 +382,19 @@ the rules say why the template cannot apply and where the Go standards live.
 For an `exception-to-go` need, apply the gate (Go baseline + profile first) and
 read the referenced skill; do not try to install template units.
 
+On `template` the answer is preset-first and compact: a matching preset is the
+whole answer (its `keep`/`remove` units + the route). A zero match names the
+`closest` presets and lists every capability as `id` + `summary` only — ask for
+`full:true` when you actually need the removal paths, off switches and owned
+dirs, or pass an empty `need` for the full map.
+
 On `foreign-tree`, nothing installs: `new_feature` and `recipe_install` rewire a
 scaffold's own router and registry, and they refuse rather than guess at
 yours. Read `capabilities[].dirs/files` as a shopping list, then `export_unit`
-writes the bundle and the wiring recipe.
+writes the bundle and the wiring recipe. `export_unit` copies OUT of a template
+checkout, so a `dir` that is not one is refused with the exact
+`git clone --depth 1 <template> <scratch>` command in the error's `hint` field
+rather than a dead end.
 
 ### `intent`: the route, stated or inferred
 
@@ -380,6 +405,65 @@ non-checkout `dir` leaves porting as the only step that can work). An absent
 intent means no route: the tool does not guess one. Pass `intent` whenever you
 know the goal — the model reads the user better than any keyword table, and a
 stated intent is never overruled by the wording.
+
+### One call, one decision: the embedded `profile` summary
+
+`advise_stack` and `scaffold_plan` are the **single-call** decision surfaces:
+pass `dir` and the response carries the tree-profile summary inline, so an
+agent does not chain `tree_profile` + `advise_stack` + `scaffold_plan` for one
+decision. `tree_profile` stays the detail view — call it when you need the
+per-unit rows (`summary`, `dependsOn`, `blockedBy`), the migration tables or
+the `.templ` count. On a foreign (non-gogogo) tree it answers with the same
+counts summary plus a `note` instead of the per-unit rows and `next`, because
+nothing installs there; the scanned facts (module, requires, tables, templ
+count) stay.
+
+The summary is the same JSON object on both surfaces (`profile` in an
+`advise_stack` document, `profile` on a `scaffold_plan` plan):
+
+| Key | Meaning |
+|---|---|
+| `tree` | `template` (this checkout), `scaffold` (a project made from it), `foreign` (anything else) |
+| `module` | module path from `go.mod`; omitted when there is none |
+| `counts` | unit count per state: `present`, `partial`, `trimmed`, `absent`, `unmeasured` — always all five keys, zeros included |
+| `next` | units addable now (absent or trimmed with every dependency present); omitted when empty, never present on a foreign tree |
+
+That vocabulary is exactly those five words, on the profile and on every
+`advise_stack` capability row (`state`); there are no near-synonyms.
+`unmeasured` means the unit owns no path, so the scan cannot assert it either
+way. `scaffold_plan` returns the same object on the plan (`profile`), which is
+omitted for a path that does not exist yet.
+
+Edge cases: no `dir` (or a path that cannot be scanned) omits `profile` —
+nothing was measured, and no state is guessed onto the rows; a foreign tree
+returns the counts summary with no per-unit rows (its copy surface still
+comes from `advise_stack`); an empty `need` still returns the full map (rules
+plus every capability with its removal path) alongside the summary.
+
+### `scaffold_plan` answers with a decision, not a dump
+
+The plan is the same JSON document on `scaffold_plan` (MCP) and
+`gogogo --dry-run --format json` (CLI); `format: "text"` prints the same
+facts as lines. Beyond the lists it already carries, four top-level keys close
+the decision in one read:
+
+| Key | Meaning |
+|---|---|
+| `summary` | `keepUnits`, `dropUnits`, `keepRecipes`, `dropRecipes` — the size of the decision before the lists |
+| `dropped` | every unit/slice id the plan removes (always a list, `[]` when nothing is dropped) |
+| `next` | the concrete apply command that matches this plan, flags and `--yes` included |
+| `checks` | `verified` (what the proof actually ran), `deferred` (the gates it did not run), `deferredCommand` (the one command that runs them), `hint` (one-line fast-path reminder: verify with `--verify` or `make ci-local-fast`) |
+
+`checks.verified` is a claim about the proof, not a wish list: on the default
+fast apply it names only `go mod tidy`, the `go build ./cmd/web` proof and the
+toolchain-pin test. `make check-docs`, `check-shape`, `check-surface`,
+`check-recipes`, `check-locales`, `generate --only css`, `generate --check` and
+`go test ./...` are in `checks.deferred`; `deferredCommand` names
+`gogogo verify --dir <tree> && go test ./...`, which closes all of them (a tree
+already on disk can run it without re-scaffolding). The same line prints as the
+single `hint` on the fast plan/apply (text and JSON envelope), naming `--verify`
+and `make ci-local-fast`; `--verify` moves the gate suite into `verified` and
+leaves only the full test suite deferred.
 
 ### `version_status` is not a nag
 
@@ -393,16 +477,46 @@ existing update comes back as a normal result, never as a tool error. To turn
 the verdict into work, use the CLI's `gogogo migrate` — see
 [Upgrading](upgrading.md).
 
+### Tool errors: a bounded envelope, not a transcript dump
+
+A failed tool call answers with one JSON envelope, whether the arguments were
+rejected before the CLI ran or the CLI exited non-zero:
+
+| Key | Meaning |
+|---|---|
+| `code` | stable reason: `validation` (bad arguments, nothing ran), `confirm_required` (a mutating call without `confirm:true`), `exit_<n>` (the CLI exited `n`; `exit_2` is a failed proof) |
+| `message` | the CLI's own error line, capped at 1 KB |
+| `hint` | the next step for that code |
+| `transcript` | the tail of the captured CLI output (stdout and stderr), omitted when empty |
+
+The transcript keeps only the last 60 lines and at most 4 KB: compiler and test
+errors print last, and a whole build log would flood the caller's context. Both
+streams are captured, so a stderr-only failure (a compile error from `go test`)
+still carries its error. A non-zero exit the caller asked for — an existing
+update on `version_status` / `recipe_outdated` (exit 3) — stays a normal result,
+never an error.
+
 ## Pattern
 
 1. `advise_stack` with the use-case in plain words (empty `need` returns
-   the full map).
+   the full map; `full:true` widens a non-empty answer to it). When a tree
+   already exists, pass `dir`: the response embeds the tree-profile summary
+   (`profile`) and stamps each capability row's `state`, so the single-call
+   answer replaces a separate `tree_profile` call. Call `tree_profile` only
+   when you need the per-unit details — dependencies still missing, migration
+   tables, the `.templ` count — or `format:"text"` for the 2 KB summary; a
+   foreign tree returns the counts summary and a `note` instead of the rows.
 2. `scaffold_plan` to preview the plan.
 3. **Report the plan and ask** for the project name, owner, target directory,
-   shape and languages. The operator owns those; an invented name becomes the
+   shape and languages — `skills/gogogo-adopt/SKILL.md` owns the rule and the
+   question list. The operator owns those; an invented name becomes the
    Go module path and the repository.
 4. `scaffold_apply` with `confirm:true` to execute — only with the values from
-   step 3.
+   step 3. The default proof is fast (templ/sqlc + tidy + generated docs +
+   build); the plan's `checks.verified` is what ran and `checks.deferred` names
+   the gates it did not — `checks.deferredCommand` (`gogogo verify --dir <proj>`
+   plus `go test ./...`) is the one command that closes them, or pass
+   `verify:true` to run the gate suite inside the apply.
 5. For recipes: `recipe_status` first, then `recipe_install`, `recipe_update`, or `recipe_uninstall` with `confirm:true` (or `dryRun:true` for install/update).
 
 Full catalog with parameter shapes: [`cmd/gogogo-mcp`](https://github.com/calionauta/gogogo/tree/master/cmd/gogogo-mcp).

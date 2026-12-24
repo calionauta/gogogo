@@ -80,7 +80,7 @@ func runRecipe(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	switch args[0] {
 	case "install", "update":
 		return runRecipeInstall(args[1:], stdout, args[0] == recipeVerbUpdate)
-	case "check":
+	case verbCheck:
 		return runRecipeCheck(args[1:], stdout)
 	case testVerb:
 		return runRecipeTest(ctx, args[1:], stdout, stderr)
@@ -97,7 +97,7 @@ func runRecipe(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	case "uninstall":
 		return runRecipeUninstall(args[1:], stdout)
 
-	case "list":
+	case verbList:
 		//nolint:contextcheck // CLI DB open at command start; no request context to carry.
 		return runRecipeList(args[1:], stdout)
 	case "source":

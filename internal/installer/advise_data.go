@@ -14,6 +14,9 @@ var advisePresets = []advisePreset{
 			// "chat" and "live" are lay words AND cross-language loanwords
 			// (EN/PT/ES/FR/DE): "live chat", "live score", "fazer uma live".
 			"chat", "live",
+			// PT-BR (accent-folded by needWords).
+			"colaboracao", "quadro", "prancheta", "compartilhado",
+			"compartilhada", "presenca", "anotacoes", "documento",
 		},
 		Keep: []string{unitWhiteboard},
 		Note: "Single binary embeds NATS; multi-instance points at shared " +
@@ -28,6 +31,8 @@ var advisePresets = []advisePreset{
 			"transport", "broadcast", "websocket", "websockets",
 			"fanout", "fan-out", "pubsub", "pub-sub",
 			"server-sent", "sse", "polling", "eventsource",
+			// PT-BR.
+			"transmissao", "difusao", "eventos", "atualizacao",
 		},
 		Keep: []string{"(runtime switches — nothing to remove)"},
 		Note: "No single transport switch exists on purpose (records need " +
@@ -40,11 +45,13 @@ var advisePresets = []advisePreset{
 		Idea: "durable queue with retry and backoff; progress streamed to the originator",
 		Match: []string{
 			"background", "job", "queue", "async", "email",
-			"export", "retry", "worker", "cron", "scheduled",
+			extExportAction, "retry", "worker", "cron", "scheduled",
 			// "remind" is the lay word for scheduled notifications
 			// ("reminder emails"); EN-only, other languages fall back
 			// to the full map.
 			"remind",
+			// PT-BR.
+			"fundo", "filas", "agendado", "agendada", "processamento", "reenvio",
 		},
 		Keep: []string{"queue (core — always in)"},
 		Note: "Nothing to remove: goqite + SSE hub are core. Write jobs like " +
@@ -56,6 +63,8 @@ var advisePresets = []advisePreset{
 		Match: []string{
 			"workflow", "durable", "saga", "onboarding",
 			unitDagnats, "steps", "orchestrat",
+			// PT-BR.
+			"fluxo", "fluxos", "duravel", "etapas", "orquestracao",
 		},
 		Keep: []string{unitDagnats},
 		Note: "Console at /dagnats/. The onboarding demo is the reference " +
@@ -66,6 +75,9 @@ var advisePresets = []advisePreset{
 		Idea: "a message that reaches a person later, with a record of whether it arrived",
 		Match: []string{
 			"notif", "reminder", "digest", "inbox", "delivery", "alert",
+			// PT-BR.
+			"notificacao", "notificacoes", "lembrete", "lembretes",
+			"aviso", "avisos", "alerta", "alertas", "entrega",
 		},
 		Keep: []string{"notifications", "delivery", unitDagnats},
 		Note: "The inbox is local (owner-scoped rows + SSE); the delay is a " +
@@ -84,6 +96,8 @@ var advisePresets = []advisePreset{
 			// ("signal" deliberately excluded: it would also match
 			// Datastar-signal needs.)
 			"internet", "wifi", "connectivity",
+			// PT-BR.
+			"sincronizacao", "sincronizar", "reconectar", "conexao",
 		},
 		Keep: []string{
 			"offline-sync (runtime — enabled by default)",
@@ -98,6 +112,9 @@ var advisePresets = []advisePreset{
 			"ai", "llm", "suggest", "chatbot", "agent", "byok",
 			unitCredits, "openai", "anthropic",
 			"generative", "genui", "assistant", "copilot",
+			// PT-BR. "ia" is two letters, so wordHit matches it exactly
+			// only — never a prefix of "iaque" or anything else.
+			"ia", "inteligencia", "assistente", "sugestao", "sugestoes", "creditos",
 		},
 		Keep: []string{unitCredits, unitGenUI},
 		Note: "LLM itself is runtime (set GOAI_API_KEY); credits unit is " +
@@ -109,10 +126,13 @@ var advisePresets = []advisePreset{
 			"provider secrets in prod.",
 	},
 	{
-		Name:  "admin-inspect",
-		Idea:  "read-only env and data views behind auth",
-		Match: []string{"admin", "config", "inspect", "dashboard", "observab"},
-		Keep:  []string{unitConfigView},
+		Name: "admin-inspect",
+		Idea: "read-only env and data views behind auth",
+		Match: []string{
+			"admin", "config", "inspect", "dashboard", "observab", "painel",
+			"administracao", "configuracao", "inspecao", "monitoramento",
+		},
+		Keep: []string{unitConfigView},
 		Note: "Surfaces: /config (auth-gated env view), /api/session/stream " +
 			"(session banner stream), /dagnats/ (workflow console).",
 	},
@@ -125,6 +145,8 @@ var advisePresets = []advisePreset{
 			// "website" and "blog" are THE lay words for a public site and
 			// universal loanwords (EN/PT/ES/FR/DE).
 			"website", "blog",
+			// PT-BR.
+			"pagina", "paginas", "divulgacao",
 		},
 		Keep: []string{"(a landing page is yours to write — the template has none)"},
 		Note: "A visitor-facing page with no accounts is another tool's job: GET / " +
@@ -139,6 +161,9 @@ var advisePresets = []advisePreset{
 			// "blog" already routes marketing-site; here it means posts with a
 			// model behind them, which is the CMS-shaped reading of the same word.
 			"blog", "post", "posts",
+			// PT-BR (accent-folded by needWords).
+			"conteudo", "conteudos", "artigo", "artigos", "publicacao",
+			"rascunho", "postagem", "postagens",
 		},
 		Keep:   []string{"(core: auth, queue, router)"},
 		Remove: []string{unitWhiteboard, unitGoAkt, unitSounds, unitGenUI},
@@ -148,9 +173,32 @@ var advisePresets = []advisePreset{
 			"pattern to copy (DB, SSE stream, optimistic UI).",
 	},
 	{
-		Name:   "quiet-api",
-		Idea:   "delete the demo surfaces; keep auth, queue, router",
-		Match:  []string{"api", "headless", "backend", presetMinimal, "embed", "library"},
+		Name: "todo-app",
+		Idea: "a signed-in CRUD app: accounts, owner-scoped rows, one SSE-streamed list — " +
+			"the todo slice is the reference",
+		Match: []string{
+			"todo", "todos", "task", "tasks", verbList, "crud",
+			"login", "logout", "signin", "signup", "auth", "account", "accounts",
+			// PT-BR (accent-folded by needWords).
+			"tarefa", "tarefas", "lista", "listas", "afazer", "afazeres",
+			"entrar", "cadastro", "contas", "usuario", "usuarios", "senha",
+			"sessao", "autenticacao",
+		},
+		Keep: []string{"(core: auth/sessions/RBAC, queue, router, features/todo — the reference slice)"},
+		Remove: []string{
+			unitWhiteboard, unitGoAkt, unitSounds, unitGenUI,
+			unitCredits, unitReview, unitSearch, unitPerf,
+		},
+		Note: "Todo is the pattern to copy: DB rows, SSE stream re-list, optimistic UI. " +
+			"Auth, sessions and RBAC are core — there are no accounts units to install.",
+	},
+	{
+		Name: "quiet-api",
+		Idea: "delete the demo surfaces; keep auth, queue, router",
+		Match: []string{
+			"api", "headless", "backend", presetMinimal, "embed", "library",
+			"servidor", "minimalista", "embutido", "biblioteca",
+		},
 		Keep:   []string{"(core only — auth middleware, queue, router)"},
 		Remove: []string{unitWhiteboard, unitSounds, unitGenUI},
 		Note:   "Todo stays as the reference implementation — delete features/todo/ manually when done reading it.",
@@ -160,6 +208,8 @@ var advisePresets = []advisePreset{
 		Idea: "one addressable owner per room: roster, locks, and timers live in the entity, not in rows",
 		Match: []string{
 			"presenter", "room", "turn", "arbitrat", "supervis", "lobby",
+			// PT-BR. ("salas" not "sala": a 4-letter keyword would prefix-match "salary".)
+			"salas", "turnos", "arbitragem", "supervisao",
 		},
 		Keep: []string{unitGoAkt},
 		Note: "One grain per room (turn-based: exactly one lock winner), " +
@@ -169,7 +219,7 @@ var advisePresets = []advisePreset{
 	{
 		Name:  "sound-feedback",
 		Idea:  "tiny client-side cues with mute and reduced-motion respect",
-		Match: []string{"sound", "audio", "feedback", "cue", "toggle"},
+		Match: []string{"sound", "audio", "feedback", "cue", "toggle", "som", "sons", "retorno"},
 		Keep:  []string{unitSounds},
 		Note:  "Zero-test client-side plugin; removal checklist is in the sounds row. Mute toggle + reduced motion included.",
 	},
@@ -180,6 +230,9 @@ var advisePresets = []advisePreset{
 		Match: []string{
 			"anonymous", "guest", "workshop", "facilitation", "facilitat",
 			"voting", "poll", "survey", "retrospective", "bussola",
+			// PT-BR.
+			"anonimo", "anonima", "convidado", "convidados", "oficina",
+			"votacao", "enquete", "retrospectiva", "facilitacao",
 		},
 		Keep: []string{"(core: auth.GuestSession, ui.FocusShell, queue.SSEHub NotifyDoc, " +
 			"rbac.RegisterPublicWrite, llm.Registry)"},
@@ -187,7 +240,8 @@ var advisePresets = []advisePreset{
 			unitDagnats, unitGoAkt, unitWhiteboard, unitCredits,
 			unitSounds, unitGenUI, unitReview, unitSearch, unitPerf,
 		},
-		Note: "Start with --shape web --recipes none --without dagnats,credits,sounds,search,perf,offline-sync. " +
+		Note: "Start with --shape web --recipes none --without " +
+			"dagnats,credits,sounds,search,perf,offline-sync,analytics,graph. " +
 			"Use auth.EnsureGuest + OnGuestPromote, rbac.RegisterPublicWrite, ui.FocusShell, " +
 			"queue.SSEHub.NotifyDoc, and llm.NewRegistryFromConfig.",
 	},
@@ -247,13 +301,14 @@ var adviseRules = []string{
 
 // notApplicableHint is the single honest answer for needs nothing in the
 // registry matches: this tool only knows the gogogo (Go) template, so it
-// shows the whole map instead of guessing. Folded into the template text
-// path ("no preset matched — available: ..."); kept here so the sentence
+// shows the capability index instead of guessing. Folded into the template
+// text path ("no preset matched — available: ..."); kept here so the sentence
 // stays identical everywhere it renders.
 var notApplicableHint = "this tool only knows the gogogo (Go) template — " +
-	"nothing above matched, so the full map is shown instead of a guess. " +
-	"Take the Idea lines as portable patterns and the reference paths as " +
-	"reading pointers; nothing here installs outside a scaffolded checkout."
+	"nothing above matched, so the capability index (id + summary) is shown " +
+	"instead of a guess; pass --full for the removal paths and owned dirs. " +
+	"Take the Idea lines as portable patterns; nothing here installs outside " +
+	"a scaffolded checkout."
 
 // stdlibRules replace the template rules when a need rules the template
 // out with its own constraint (stdlib-only, no dependencies, single
@@ -312,7 +367,8 @@ var notCheckoutRules = []string{
 // Stack labels: deliberately none. This tool only knows the gogogo (Go)
 // template plus its one documented native exception (Zig, below), so there
 // is no ecosystem detector to label anything with. A need that matches
-// nothing gets the full map instead of a guessed stack (see buildAdviseIn).
+// nothing gets the capability index instead of a guessed stack (see
+// templateAdvice, and pass --full for the whole map).
 const (
 	// scopeTemplate is the answer shape for a need evaluated against the
 	// template: presets, rules, the capability table, and a first run.
@@ -360,6 +416,10 @@ var stdlibSignals = []string{
 	"dependency-free", "dependency free", "zero deps", "zero dependencies",
 	"single binary", "single executable", "single file",
 	"no packages", "no third-party", "no third party", "pure go", "vanilla go",
+	// PT-BR: the same constraints written in Portuguese. Without these a
+	// PT-BR stdlib-only need would fall through to the template scope.
+	"sem dependencias", "sem dependencia", "zero dependencias",
+	"biblioteca padrao", "sem pacotes", "sem terceiros", "sem dependencia externa",
 }
 
 // wantsStdlibOnly reports whether need constrains itself to the standard

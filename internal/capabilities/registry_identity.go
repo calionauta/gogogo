@@ -26,9 +26,10 @@ var identityUnits = []Capability{
 		Note: "Core identity UX; remove manually with the menu link in features/authviews/controls.templ.",
 	},
 	{
-		ID:      "config-view",
-		Kind:    KindFeature,
-		Summary: "admin-only /config view + user role/session actions",
+		ID:        "config-view",
+		Droppable: true,
+		Kind:      KindFeature,
+		Summary:   "admin-only /config view + user role/session actions",
 		DependsOn: []string{
 			depSounds,
 		},

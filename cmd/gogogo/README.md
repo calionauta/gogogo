@@ -83,9 +83,10 @@ is data the author wrote and travels with the slice.
    `skills/gogogo-coding-standards` and its `.agents/skills` registration —
    because the content pass rewrites every reference to those paths; shields
    `ai-credits`, `datastar-lint`, `pi-leakguard`; skips generated `site/docs/`).
-5. `go mod tidy`, proof `go build ./cmd/web` + the toolchain pin test when
-   the tree carries it (it names files by path, so it is what catches a
-   half-renamed tree).
+5. `go mod tidy`, proof `go build ./cmd/web` + the toolchain pin surface
+   read directly from the tree's files when it carries
+   `internal/toolchain_pin_test.go` (it names files by path, so it is what
+   catches a half-renamed tree); `--verify` runs the pin test itself.
 6. Writes an `AGENTS.md` in the new repo pointing agents back at the upstream
    template before they add a dependency or a feature.
    Generated code follows `skills/gogogo-coding-standards/SKILL.md`
@@ -120,8 +121,8 @@ reference is `features/todo/handlers/genui_panel.go`, and the checklist is
 
 ## Desktop sync
 
-`gogogo --help` prints the sync prerequisites (and the MCP server exposes the
-same text as `sync_prerequisites`): a desktop build needs a NATS **leaf
+`gogogo help build` prints the sync prerequisites (and the MCP server exposes
+the same text as `sync_prerequisites`): a desktop build needs a NATS **leaf
 listener** the device can reach (`NATS_LEAFNODE_LISTEN`), `NATS_TOKEN` on both
 sides, and `CLOUD_SYNC_URL` pointing at the leaf URL. Tailscale/WireGuard is
 the lean path; public exposure needs TLS and per-device credentials. Never
@@ -148,7 +149,8 @@ driver matrix and automation limits:
 
 ## CLI contract (humans + agents)
 
-`--help` prints the full matrix (units, flags, exit codes). The fast paths:
+`--help` prints a compact index (units, verbs, exit codes); `gogogo help <verb>`
+or `<verb> --help` prints one verb's flags and examples. The fast paths:
 
 ```bash
 # Humans: 2 questions, plan printed, confirm [y/N], then `make dev`

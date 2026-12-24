@@ -163,9 +163,9 @@ func fileHash(path string) (string, error) {
 func runGenerate(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet(generateCommand, flag.ContinueOnError)
 	jsonOut := fs.Bool("json", false, "machine-readable")
-	check := fs.Bool("check", false, "fail on drift (CI)")
+	check := fs.Bool(verbCheck, false, "fail on drift (CI)")
 	only := fs.String("only", "", "templ|sqlc|css|docs (comma-separated)")
-	fs.Usage = func() { PrintUsage(stdout, fs) }
+	fs.Usage = func() { printVerbHelp(stdout, generateCommand) }
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ var perfUnits = []Capability{
 	// operator fence. This comment is the installer strip's start marker.
 	{
 		ID:         "perf",
+		Droppable:  true,
 		Kind:       KindServant,
 		Summary:    "opt-in operator diagnostics: statsviz dashboard + stdlib pprof",
 		RuntimeOff: "PERF_ENABLED=false (default off in production)",

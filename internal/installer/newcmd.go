@@ -69,7 +69,7 @@ func newProjectPaths(name string) newPaths {
 		prompt:   filepath.ToSlash(filepath.Join(prompts.Dir, "panels", name+".prompt")),
 		chi:      "internal/server/chi.go",
 		registry: "internal/capabilities/registry.go",
-		policy:   "internal/rbac/casbin/policy.csv",
+		policy:   rbacPolicyFile,
 	}
 }
 
@@ -315,7 +315,7 @@ func printNewPlan(w io.Writer, opt newOptions, plan newPlan) error {
 			"edits":   []string{plan.paths.chi, plan.paths.registry, plan.paths.policy},
 			"proof": []string{
 				"templ generate", "generated docs", "registry conformance",
-				"check-flatdeps", "check-domains", "check-prompts", "go build ./cmd/web", "recipe check",
+				"check-flatdeps", "check-domains", "check-prompts", "go build ./cmd/web", helpTopicRecipeCheck,
 			},
 			"next": newNextSteps(opt.name),
 		})
@@ -462,13 +462,13 @@ func proveNewFeature(ctx context.Context, root, name string, stdout io.Writer) e
 	tmpPath := tmp.Name()
 	_ = tmp.Close()
 	defer os.Remove(tmpPath)
-	if out, buildErr := runIn(ctx, root, "go", "build", "-o", tmpPath, "./cmd/web"); buildErr != nil {
+	if out, buildErr := runIn(ctx, root, "go", verbBuild, "-o", tmpPath, "./cmd/web"); buildErr != nil {
 		return &ExitError{code: 2, msg: "proof build failed — the scaffold is applied but broken:\n" +
 			tailLines(string(out), proofBuildTailLines)}
 	}
 	fmt.Fprintln(stdout, "gogogo: prove: build OK")
 	fmt.Fprintf(stdout, "gogogo: prove: recipe check %s …\n", name)
-	if out, err := runIn(ctx, root, "go", "run", evolutionCLIPath, "recipe", "check", name,
+	if out, err := runIn(ctx, root, "go", "run", evolutionCLIPath, extRecipeKindName, verbCheck, name,
 		"--dir", ".", "--strict-headless"); err != nil {
 		return &ExitError{code: 2, msg: "recipe check failed — the scaffold is applied but blocked:\n" +
 			tailLines(string(out), proofBuildTailLines)}

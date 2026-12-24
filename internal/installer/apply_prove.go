@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/calionauta/gogogo/internal/projectlocales"
 )
@@ -22,7 +23,7 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 	if err := pruneReferenceRecipes(opt, plan.DropRecipes, stdout); err != nil {
 		return err
 	}
-	if err := pruneWithoutUnits(opt, plan.Without, stdout); err != nil {
+	if err := pruneWithoutUnits(opt, plan.droppedUnitIDs(), stdout); err != nil {
 		return err
 	}
 	// Once every slice and unit is gone: clean the shared files they left a
@@ -52,8 +53,8 @@ func applyAndProve(ctx context.Context, opt options, plan scaffoldPlan, stdout i
 	if err := writeAgentsForPlan(ctx, opt.dir, opt.name, plan); err != nil {
 		return err
 	}
-	needTempl := len(plan.DropRecipes) > 0 || len(plan.Without) > 0
-	if err := proveWithTempl(ctx, opt.dir, needTempl, stdout); err != nil {
+	needTempl := len(plan.DropRecipes) > 0 || len(plan.droppedUnitIDs()) > 0
+	if err := proveWithTempl(ctx, opt.dir, needTempl, opt.verify, stdout); err != nil {
 		return err
 	}
 	printNextSteps(stdout, opt.dir, nil)
@@ -79,7 +80,7 @@ func writeAgentsForPlan(ctx context.Context, dir, projectName string, plan scaff
 func collectRemovedIDs(plan scaffoldPlan) []string {
 	seen := map[string]bool{}
 	var ids []string
-	for _, list := range [][]string{plan.DropRecipes, plan.Without} {
+	for _, list := range [][]string{plan.DropRecipes, plan.Without, plan.AutoDrop} {
 		for _, id := range list {
 			if !seen[id] {
 				seen[id] = true
@@ -148,7 +149,7 @@ func applyAndProveJSON(ctx context.Context, opt options, stdout io.Writer, plan 
 	if err := pruneReferenceRecipes(opt, plan.DropRecipes, io.Discard); err != nil {
 		return err
 	}
-	if err := pruneWithoutUnits(opt, plan.Without, io.Discard); err != nil {
+	if err := pruneWithoutUnits(opt, plan.droppedUnitIDs(), io.Discard); err != nil {
 		return err
 	}
 	if err := writeLocalesRecord(opt); err != nil {
@@ -177,8 +178,8 @@ func applyAndProveJSON(ctx context.Context, opt options, stdout io.Writer, plan 
 		return err
 	}
 	defer func() { _ = devNull.Close() }()
-	needTempl := len(plan.DropRecipes) > 0 || len(plan.Without) > 0
-	proveErr := proveWithTempl(ctx, opt.dir, needTempl, devNull)
+	needTempl := len(plan.DropRecipes) > 0 || len(plan.droppedUnitIDs()) > 0
+	proveErr := proveWithTempl(ctx, opt.dir, needTempl, opt.verify, devNull)
 	env := envelope{Plan: plan, BuildOk: proveErr == nil, Next: buildNextSteps(opt.dir, nil)}
 	if proveErr != nil {
 		env.BuildErr = proveErr.Error()
@@ -223,18 +224,19 @@ const (
 // prove runs templ generate (only when .templ files were edited in place),
 // go mod tidy, and the build. A failing proof exits 2 with compiler output.
 func prove(ctx context.Context, dir string, stdout io.Writer) error {
-	return proveWithTempl(ctx, dir, false, stdout)
+	return proveWithTempl(ctx, dir, false, true, stdout)
 }
 
 // proveWithTempl runs templ generate (only when .templ files were edited in place),
-// go mod tidy, and the build. A failing proof exits 2 with compiler output.
-func proveWithTempl(ctx context.Context, dir string, needTempl bool, stdout io.Writer) error {
-	if needTempl && hasTemplTool(dir) {
-		fmt.Fprintln(stdout, "gogogo: prove: go tool templ generate …")
-		if out, err := runIn(ctx, dir, "go", "tool", "templ", generateCommand); err != nil {
-			return &ExitError{code: 2, msg: fmt.Sprintf(
-				"templ generate failed (%v):\n%s", err, tailLines(string(out), proofTemplTailLines))}
-		}
+// sqlc once (the drop loop skips per-recipe codegen), go mod tidy, the generated
+// docs, the build, and the toolchain pin surface (read directly on the fast
+// path; the tree's own pin test under verify). verify adds the generated tree's
+// full gate suite; without it a failing proof still exits 2 with compiler
+// output. The deferred gates can be run later on the tree with
+// `gogogo verify --dir <tree>`.
+func proveWithTempl(ctx context.Context, dir string, needTempl, verify bool, stdout io.Writer) error {
+	if err := proveCodegen(ctx, dir, needTempl, stdout); err != nil {
+		return err
 	}
 	fmt.Fprintln(stdout, "gogogo: prove: go mod tidy …")
 	if out, err := runIn(ctx, dir, "go", "mod", "tidy"); err != nil {
@@ -242,10 +244,11 @@ func proveWithTempl(ctx context.Context, dir string, needTempl bool, stdout io.W
 			"go mod tidy failed (%v):\n%s", err, tailLines(string(out), proofTidyTailLines))}
 	}
 	// Regenerate the generated docs (route inventory + unit contract cards)
-	// so the tree is green immediately.
+	// so a fast-scaffolded tree stays green on the doc-freshness tests; the
+	// full gate suite (verify) treats a stale doc as fatal too.
 	fmt.Fprintln(stdout, "gogogo: prove: generated docs …")
 	// Warn-only here (failure is a stale doc, not a broken tree); the gate
-	// below treats the same error as fatal.
+	// suite below treats the same error as fatal.
 	_ = proveAPIRoutesDoc(ctx, dir, stdout)
 	fmt.Fprintln(stdout, "gogogo: prove: go build ./cmd/web …")
 	tmp, err := os.CreateTemp("", "gogogo-proof-*")
@@ -255,12 +258,17 @@ func proveWithTempl(ctx context.Context, dir string, needTempl bool, stdout io.W
 	tmpPath := tmp.Name()
 	_ = tmp.Close()
 	defer os.Remove(tmpPath)
-	if out, err := runIn(ctx, dir, "go", "build", "-o", tmpPath, "./cmd/web"); err != nil {
+	if out, err := runIn(ctx, dir, "go", verbBuild, "-o", tmpPath, "./cmd/web"); err != nil {
 		return &ExitError{code: 2, msg: fmt.Sprintf(
 			"proof build failed (%v) — the rename is applied but broken:\n%s",
 			err, tailLines(string(out), proofBuildTailLines))}
 	}
 	fmt.Fprintln(stdout, "gogogo: prove: build OK")
+	if !verify {
+		// The fast path reads the pin surface directly; --verify runs the
+		// tree's own pin test, which is the same surface with a compiler.
+		return proveToolchainPinFast(dir)
+	}
 	if err := proveToolchainPin(ctx, dir, stdout); err != nil {
 		return err
 	}
@@ -290,7 +298,7 @@ func proveScaffoldGates(ctx context.Context, dir string, stdout io.Writer) error
 		// Trimming offline-sync/shape edits recipe-owned templates; templ
 		// generate then rewrites the generated Go beside them, so the hashes
 		// recorded in .recipes/*.yml must be refreshed before check-recipes.
-		{"go", []string{"run", evolutionCLIPath, "recipe", "receipts", "--dir", ".", "--write"}},
+		{"go", []string{"run", evolutionCLIPath, extRecipeKindName, "receipts", "--dir", ".", "--write"}},
 		{"go", []string{"run", "./cmd/check-docs", "-write"}},
 		{"go", []string{"run", "./cmd/check-surface", dirFlag, ".", "-methods", "-update-allow"}},
 		{"go", []string{"run", "./cmd/check-shape"}},
@@ -315,6 +323,89 @@ func proveScaffoldGates(ctx context.Context, dir string, stdout io.Writer) error
 		}
 	}
 	fmt.Fprintln(stdout, "gogogo: prove: scaffold gates OK")
+	return nil
+}
+
+// proveTemplRun and proveSQLCRun are the fast proof's two generators, as
+// seams: the pair runs concurrently and a test must observe the overlap and
+// the cancellation without shelling out to tools the machine may not have.
+func defaultProveTemplRun(ctx context.Context, dir string) ([]byte, error) {
+	return runIn(ctx, dir, "go", "tool", "templ", generateCommand)
+}
+
+var proveTemplRun = defaultProveTemplRun
+
+var proveSQLCRun = runSQLCGenerateContext
+
+// proveCodegen runs the generators the fast proof needs: templ when the tree
+// carries the tool, sqlc once (the drop loop skips per-recipe codegen, and a
+// pass here heals every dropped migration's generated queries; absent sqlc is
+// a skip).
+func proveCodegen(ctx context.Context, dir string, needTempl bool, stdout io.Writer) error {
+	if !needTempl {
+		return nil
+	}
+	runTempl := hasTemplTool(dir)
+	if runTempl {
+		fmt.Fprintln(stdout, "gogogo: prove: go tool templ generate …")
+	}
+	return runCodegenPair(ctx, dir, runTempl)
+}
+
+// runCodegenPair runs templ and sqlc concurrently when both apply. Their
+// outputs are disjoint — templ writes *_templ.go beside each .templ, sqlc
+// writes internal/db/sqlcgen — so no shared file is raced. At most two
+// goroutines run, a failure cancels the sibling, and errors are reported in a
+// fixed order (templ first) so output does not depend on which finished first.
+func runCodegenPair(ctx context.Context, dir string, runTempl bool) error {
+	if !runTempl {
+		if _, err := proveSQLCRun(ctx, dir); err != nil {
+			return &ExitError{code: 2, msg: fmt.Sprintf("sqlc generate failed (%v)", err)}
+		}
+		return nil
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var templOut []byte
+	var templErr, sqlcErr error
+	var templReal, sqlcReal bool
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		templOut, templErr = proveTemplRun(runCtx, dir)
+		if templErr != nil {
+			mu.Lock()
+			if runCtx.Err() == nil {
+				templReal = true
+			}
+			mu.Unlock()
+			cancel()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if _, err := proveSQLCRun(runCtx, dir); err != nil {
+			mu.Lock()
+			if runCtx.Err() == nil {
+				sqlcReal = true
+			}
+			mu.Unlock()
+			sqlcErr = err
+			cancel()
+		}
+	}()
+	wg.Wait()
+	// A derivative error from our own cancel must not mask the failure that
+	// caused it: report a genuine failure, templ before sqlc.
+	if templReal || (!sqlcReal && templErr != nil) {
+		return &ExitError{code: 2, msg: fmt.Sprintf(
+			"templ generate failed (%v):\n%s", templErr, tailLines(string(templOut), proofTemplTailLines))}
+	}
+	if sqlcErr != nil {
+		return &ExitError{code: 2, msg: fmt.Sprintf("sqlc generate failed (%v)", sqlcErr)}
+	}
 	return nil
 }
 

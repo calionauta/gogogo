@@ -5,11 +5,9 @@
 // six literals, and a mutating verb's `confirm` guard lives in one place.
 package main
 
-import "errors"
-
 func recipeCLIArgs(subcommand string, args recipeArgs) ([]string, error) {
 	if args.Dir == "" {
-		return nil, errors.New("dir is required")
+		return nil, validationError("dir is required")
 	}
 	target, err := recipeTargetArgs(subcommand, args)
 	if err != nil {
@@ -32,7 +30,7 @@ func recipeTargetArgs(subcommand string, args recipeArgs) ([]string, error) {
 	switch subcommand {
 	case "install", "update":
 		if args.Src == "" {
-			return nil, errors.New("src is required (recipe directory, catalog contents directory, or recipe id)")
+			return nil, validationError("src is required (recipe directory, catalog contents directory, or recipe id)")
 		}
 		out := []string{args.Src, flagDir, args.Dir, flagFormat, format}
 		if args.Entry != "" {
@@ -48,7 +46,7 @@ func recipeTargetArgs(subcommand string, args recipeArgs) ([]string, error) {
 		return out, nil
 	case "uninstall":
 		if args.ID == "" {
-			return nil, errors.New("id is required")
+			return nil, validationError("id is required")
 		}
 		return []string{args.ID, flagDir, args.Dir}, nil
 	}
@@ -63,12 +61,12 @@ func appendRecipeConfirm(cli *[]string, subcommand string, args recipeArgs) erro
 	}
 	if args.DryRun {
 		if subcommand == "uninstall" {
-			return errors.New("uninstall has no dry-run; use recipe_status, then confirm:true")
+			return validationError("uninstall has no dry-run; use recipe_status, then confirm:true")
 		}
 		return nil
 	}
 	if !args.Confirm {
-		return errors.New("refusing without confirm:true (or dryRun:true to preview)")
+		return confirmRequired("refusing without confirm:true (or dryRun:true to preview)")
 	}
 	*cli = append(*cli, "--yes")
 	return nil
@@ -82,7 +80,7 @@ func optionalID(id string) []string {
 	return []string{id}
 }
 
-func scaffoldCLIArgs(a scaffoldArgs, extra ...string) []string {
+func scaffoldCLIArgs(a scaffoldArgs) []string {
 	args := []string{"--name", a.Name}
 	if a.Owner != "" {
 		args = append(args, "--owner", a.Owner)
@@ -99,10 +97,13 @@ func scaffoldCLIArgs(a scaffoldArgs, extra ...string) []string {
 	if a.Without != "" {
 		args = append(args, "--without", a.Without)
 	}
+	if a.Verify {
+		args = append(args, "--verify")
+	}
 	format := a.Format
 	if format == "" {
 		format = defaultFormat
 	}
 	args = append(args, "--format", format)
-	return append(args, extra...)
+	return args
 }

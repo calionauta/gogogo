@@ -50,10 +50,10 @@ type doctorReport struct {
 }
 
 func runDoctor(args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs := flag.NewFlagSet(verbDoctor, flag.ContinueOnError)
 	jsonOut := fs.Bool("json", false, "machine-readable JSON")
 	only := fs.String("only", "", "run only this check id (repeat via comma)")
-	fs.Usage = func() { PrintUsage(stdout, fs) }
+	fs.Usage = func() { printVerbHelp(stdout, verbDoctor) }
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

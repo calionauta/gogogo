@@ -229,10 +229,11 @@ provider (see `delivery`); the app keeps `users.email` and the inbox.
 - **Public vs operator surface:** unauthenticated entry → `/login` (`/` redirects);
   auth-gated env inspection → `config-view`.
 
-### No unit for these (yet) — advise answers the full map
+### No unit for these (yet) — advise answers the capability index
 
 Real needs with no registry entry, verified against `advise` (no preset
-matched — decide from the table or build custom; do not force-fit):
+matched — closest presets plus the slim capability index, or `--full` for
+the whole map; decide from the table or build custom; do not force-fit):
 
 - Online store (menu, orders, pickup, checkout) — menu display is a page you
   write; orders/payments have no unit.

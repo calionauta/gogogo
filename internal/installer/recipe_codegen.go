@@ -70,6 +70,12 @@ func runTemplGenerate(root string) (bool, error) {
 // codegen. "Run `make sqlc` yourself" after a command whose whole promise is
 // "install, then build" is the kind of half-step that reads as a broken install.
 func runSQLCGenerate(root string) (bool, error) {
+	return runSQLCGenerateContext(context.Background(), root)
+}
+
+// runSQLCGenerateContext is runSQLCGenerate with a context so the fast proof's
+// concurrent templ step can cancel this one when either fails.
+func runSQLCGenerateContext(ctx context.Context, root string) (bool, error) {
 	// Absent is not an error: install names the manual step instead of failing a
 	// copy that is otherwise complete.
 	sqlcPath, _ := lookPath("sqlc")
@@ -82,7 +88,7 @@ func runSQLCGenerate(root string) (bool, error) {
 	if info, _ := os.Stat(cfgPath); info == nil || info.IsDir() {
 		return false, nil
 	}
-	cmd := exec.CommandContext(context.Background(), sqlcPath, generateCommand)
+	cmd := exec.CommandContext(ctx, sqlcPath, generateCommand)
 	cmd.Dir = filepath.Join(root, "internal", "db")
 	out, err := cmd.CombinedOutput()
 	if err != nil {

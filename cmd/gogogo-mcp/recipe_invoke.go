@@ -6,20 +6,16 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/calionauta/gogogo/internal/installer"
 )
 
 type recipeInvokeArgs struct {
-	ID      string            `json:"id,omitempty" jsonschema:"recipe id (built-in capability or installed recipe)"`
-	Verb    string            `json:"verb,omitempty" jsonschema:"declared invocable verb (see recipe_describe)"`
-	Server  string            `json:"server,omitempty" jsonschema:"running server base URL (loopback only, e.g. http://127.0.0.1:18099)"`
-	Session string            `json:"session,omitempty" jsonschema:"operator session token (gogogo_auth cookie value)"`
+	ID      string            `json:"id" jsonschema:"recipe id (built-in capability or installed recipe)"`
+	Verb    string            `json:"verb" jsonschema:"declared invocable verb (see recipe_describe)"`
+	Server  string            `json:"server" jsonschema:"running server base URL (loopback only, e.g. http://127.0.0.1:18099)"`
+	Session string            `json:"session" jsonschema:"operator session token (gogogo_auth cookie value)"`
 	Params  map[string]string `json:"params,omitempty" jsonschema:"form fields for the verb"`
 	Dir     string            `json:"dir,omitempty" jsonschema:"template checkout directory (default current directory)"`
 	Format  string            `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
@@ -50,7 +46,6 @@ func handleRecipeInvoke(
 	if args.Verb != "" {
 		cli = append(cli, args.Verb)
 	}
-	var buf bytes.Buffer
-	err := installer.Run(ctx, cli, strings.NewReader(""), &buf)
-	return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	return runResult(out, err)
 }

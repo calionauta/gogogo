@@ -216,12 +216,21 @@ func checkRegistry(root string, skills []string) []problem {
 		}
 	}
 	for name := range registered {
-		if !names[name] {
-			problems = append(problems, problem{
-				path: filepath.Join(regDir, name),
-				msg:  "registered but no skills/" + name + " behind it — remove the stale entry",
-			})
+		if names[name] {
+			continue
 		}
+		// Tooling (e.g. Kanvas) installs a self-contained skill directly under
+		// .agents/skills/<name> with its own SKILL.md; that is a real skill a
+		// host loads, not a stale entry. Only an entry with nothing behind it
+		// is drift.
+		// #nosec G304 G703 -- local dev tool; name is a directory entry from the repo walk above.
+		if _, err := os.Stat(filepath.Join(regDir, name, "SKILL.md")); err == nil {
+			continue
+		}
+		problems = append(problems, problem{
+			path: filepath.Join(regDir, name),
+			msg:  "registered but no skills/" + name + " behind it — remove the stale entry",
+		})
 	}
 	return problems
 }

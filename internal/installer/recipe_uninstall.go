@@ -66,7 +66,7 @@ func runRecipeUninstall(args []string, stdout io.Writer) error {
 	if rerr != nil {
 		return &ExitError{code: 1, msg: "recipe uninstall: " + rerr.Error()}
 	}
-	derived, derr := removeDerived(root, opt.id, res.Removed, r)
+	derived, derr := removeDerived(root, opt.id, res.Removed, r, true)
 	if derr != nil {
 		return &ExitError{code: 1, msg: "recipe uninstall: " + derr.Error()}
 	}
@@ -172,10 +172,12 @@ type uninstallDerived struct {
 	Codegen codegenReport
 }
 
-// removeDerived removes those artifacts and then runs the generators, in that
-// order: sqlc must see the tree without the dropped table, and templ must not
-// regenerate a page whose source just left.
-func removeDerived(root, id string, removed []string, r recipe.Receipt) (uninstallDerived, error) {
+// removeDerived removes those artifacts and then runs the generators (when
+// codegen is true), in that order: sqlc must see the tree without the dropped
+// table, and templ must not regenerate a page whose source just left. The
+// scaffold passes false because it drops several units in one pass and lets
+// proveWithTempl run templ and sqlc once for the whole batch.
+func removeDerived(root, id string, removed []string, r recipe.Receipt, codegen bool) (uninstallDerived, error) {
 	var d uninstallDerived
 	var err error
 	// The DDL copy is the tool's, not the user's: it is never edited, so it goes
@@ -187,8 +189,10 @@ func removeDerived(root, id string, removed []string, r recipe.Receipt) (uninsta
 	if d.Generated, err = removeRecipeGenerated(root, removed); err != nil {
 		return d, err
 	}
-	if d.Codegen, err = runRecipeCodegen(root, r); err != nil {
-		return d, err
+	if codegen {
+		if d.Codegen, err = runRecipeCodegen(root, r); err != nil {
+			return d, err
+		}
 	}
 	// The policy rows are the tool's too: an installed recipe's block goes with
 	// it, or the file keeps granting paths nothing serves.
@@ -379,6 +383,23 @@ func loadUninstallReceipt(root, id string) (recipe.Receipt, error) {
 	return r, nil
 }
 
+// dropTodoWiring removes the crudwire servant when the todo recipe goes: it
+// refuses first if a kept slice still imports the servant.
+func dropTodoWiring(tree *treeFS, root string) error {
+	p := scaffoldPlan{DropRecipes: []string{recipeTodo}}
+	if err := validateWithoutImporters(&p, root, []string{unitCrudwire}); err != nil {
+		return err
+	}
+	u, ok := builtinUnitByID(unitCrudwire)
+	if !ok {
+		return nil
+	}
+	if err := applyDropEdits(tree, u); err != nil {
+		return fmt.Errorf("wiring: %w", err)
+	}
+	return nil
+}
+
 // uninstallWiring removes what the receipt cannot know about: the shared server
 // lines that wired the slice, and the servant packages it was the only consumer
 // of. Without it a tree keeps chi.go importing a directory the same run deleted,
@@ -407,6 +428,11 @@ func uninstallWiring(root, id string) error {
 	// The transport goes when the recipe that owned it goes. Keyed on the receipt
 	// rather than the unit because `notes` is a recipe with no builtin unit, and it
 	// can be the last consumer of internal/collab.
+	if id == recipeTodo {
+		if derr := dropTodoWiring(tree, root); derr != nil {
+			return &ExitError{code: 1, msg: "recipe uninstall: " + derr.Error()}
+		}
+	}
 	//
 	// An importer scan of the whole tree was tried here and reverted: feature
 	// slices mount through units.gen.go, which has not been regenerated yet, so

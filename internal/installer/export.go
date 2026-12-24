@@ -18,6 +18,18 @@ import (
 // rewrite is the one thing a port cannot skip.
 const templateModulePath = "github.com/" + templateRepoRef
 
+// exportTemplateDir is the scratch checkout the refusals suggest cloning into:
+// outside any caller's tree, so the clone can never land in someone's repo.
+const exportTemplateDir = "/tmp/gogogo-template"
+
+// exportCloneHint is the exact command that produces the unit source when the
+// tree named by --dir is not a template checkout. export never runs it: a
+// foreign tree with no git or no network must refuse at once, not wait on a
+// clone, and --dir is printed, never interpolated into a shell.
+func exportCloneHint() string {
+	return "git clone --depth 1 " + templateCloneURL + " " + exportTemplateDir
+}
+
 // exportFile is one row of the bundle: where a file sits in the template, where
 // it lands inside the scratch bundle, and where it belongs in the reader's repo.
 type exportFile struct {
@@ -61,6 +73,9 @@ func runExport(args []string, stdout io.Writer) error {
 	}
 	bundle, err := exportUnit(opt)
 	if err != nil {
+		if opt.format == planFormatJSON {
+			printExportRefusalJSON(stdout, err)
+		}
 		return err
 	}
 	if opt.format == planFormatJSON {
@@ -75,7 +90,7 @@ func runExport(args []string, stdout io.Writer) error {
 // use is worse than a refusal that names the flag to fix.
 func parseExportArgs(args []string) (exportArgs, error) {
 	var opt exportArgs
-	fs := flag.NewFlagSet("export", flag.ContinueOnError)
+	fs := flag.NewFlagSet(extExportAction, flag.ContinueOnError)
 	dir := fs.String("dir", "", "pristine template checkout to copy the unit FROM (required)")
 	to := fs.String("to", "", "scratch directory to write the port bundle INTO (required; must not exist or be empty)")
 	module := fs.String("module", "", "your project's module path, filled into the import rewrite (optional)")
@@ -149,9 +164,13 @@ func resolveExportPaths(opt exportArgs) (root, dest string, err error) {
 		return "", "", &ExitError{code: 1, msg: "export: " + err.Error()}
 	}
 	if !looksLikeTemplate(root) {
-		return "", "", &ExitError{code: 1, msg: "export: " + opt.from +
-			" is not a gogogo checkout (no cmd/web/main.go or internal/installer/run.go), " +
-			"so there is nothing to copy a unit out of"}
+		return "", "", &ExitError{
+			code: 1, msg: "export: " + opt.from +
+				" is not a gogogo checkout (no cmd/web/main.go or internal/installer/run.go), " +
+				"so there is nothing to copy a unit out of — clone the template and point --dir at it: " +
+				"`" + exportCloneHint() + "` (read-only, depth 1; needs git and network)",
+			hint: exportCloneHint(),
+		}
 	}
 	dest, err = filepath.Abs(opt.to)
 	if err != nil {
@@ -393,6 +412,21 @@ func printExportText(w io.Writer, b exportBundle) {
 	}
 	fmt.Fprintln(w, "  next: follow the recipe (move files, rewrite imports, wire by hand), "+
 		"then `go build ./...` in YOUR tree — nothing here was written outside the bundle.")
+}
+
+// exportRefusal is the `--format json` shape of a refused export: `error` is
+// the human line, `hint` the command that unblocks it.
+type exportRefusal struct {
+	Error string `json:"error"`
+	Hint  string `json:"hint,omitempty"`
+}
+
+// printExportRefusalJSON keeps a JSON export one document even when it
+// refuses, so an agent parses the next step instead of scraping stderr.
+func printExportRefusalJSON(w io.Writer, err error) {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(exportRefusal{Error: err.Error(), Hint: ErrorHint(err)})
 }
 
 // printExportJSON is the machine shape.

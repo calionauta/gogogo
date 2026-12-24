@@ -18,15 +18,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 )
-
-// recipeVerbRE extracts the recipe group's verbs from its dispatch switch.
-// The alias case (`case "describe", "show":`) yields the canonical name
-// only: the page documents one spelling, and the alias is the same verb.
-var recipeVerbRE = regexp.MustCompile(`case "([a-z][a-z-]*)"`)
 
 // cliReferencePage is the page that must carry every verb.
 const cliReferencePage = "docs/cli.md"
@@ -76,14 +70,29 @@ func checkCLIVerbs(root string, topLevel, recipeVerbs []string) []string {
 
 // recipeVerbs reads the recipe group's dispatch switch.
 func recipeVerbs(root string) ([]string, error) {
+	consts, err := installerConsts(root)
+	if err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(filepath.Join(root, "internal", "installer", "recipe_cli.go"))
 	if err != nil {
 		return nil, fmt.Errorf("read recipe dispatch: %w", err)
 	}
+	block := dispatchSwitchBlock(string(raw))
+	if block == "" {
+		return nil, errors.New("no recipe dispatch switch — the dispatch parser broke")
+	}
 	var out []string
-	for _, m := range recipeVerbRE.FindAllStringSubmatch(string(raw), -1) {
-		if !slices.Contains(out, m[1]) {
-			out = append(out, m[1])
+	for _, m := range dispatchCaseRE.FindAllStringSubmatch(block, -1) {
+		first := strings.TrimSpace(strings.Split(m[1], ",")[0])
+		label := ""
+		if q := quotedLabelRE.FindStringSubmatch(first); q != nil {
+			label = q[1]
+		} else if v, ok := consts[first]; ok {
+			label = v
+		}
+		if label != "" && !slices.Contains(out, label) {
+			out = append(out, label)
 		}
 	}
 	if len(out) == 0 {

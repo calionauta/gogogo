@@ -68,7 +68,7 @@ func protectEvolutionRefs(text, path string, placeholders map[string]string) str
 // invocations and must survive the product rename; prose about the product is
 // still renamed.
 var evolutionCommandRE = regexp.MustCompile(
-	`\b(gogogo)(\s+(?:recipe|locales|doctor|generate|shape|new|export|migrate|advise)\b|\s+--?[a-z])`)
+	`\b(gogogo)(\s+(?:help|recipe|locales|doctor|generate|shape|new|export|migrate|advise|profile|verify)\b|\s+--?[a-z])`)
 
 // protectStandaloneGogogo pins the evolution CLI's own name inside a gate's
 // source (cmd/check-*): not part of a module path, file path, cookie or

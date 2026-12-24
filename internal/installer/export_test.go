@@ -219,6 +219,54 @@ func TestExportJSONShape(t *testing.T) {
 	}
 }
 
+// TestExportRefusesWithCloneHint pins the foreign-tree refusal: a --dir that
+// holds no template checkout is not a dead end. The refusal carries the exact
+// clone command, `--format json` puts it in a structured field, and the caller's
+// path is printed rather than handed to a shell (no git, no network, no hang).
+func TestExportRefusesWithCloneHint(t *testing.T) {
+	wantCmd := exportCloneHint()
+	marker := filepath.Join(t.TempDir(), "pwned")
+	foreign := filepath.Join(t.TempDir(), "app; touch "+marker)
+	if err := os.MkdirAll(foreign, dirMode); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := exportUnit(exportArgs{
+		unit: "whiteboard", from: foreign, to: filepath.Join(t.TempDir(), "b1"),
+	})
+	if err == nil {
+		t.Fatal("a foreign tree must be refused")
+	}
+	if !strings.Contains(err.Error(), "is not a gogogo checkout") ||
+		!strings.Contains(err.Error(), wantCmd) {
+		t.Errorf("refusal must name the problem and %q: %v", wantCmd, err)
+	}
+	if got := ErrorHint(err); got != wantCmd {
+		t.Errorf("ErrorHint = %q, want %q", got, wantCmd)
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Error("the path was shelled out to during the refusal")
+	}
+
+	var out strings.Builder
+	if runErr := runExport([]string{
+		"whiteboard", "--dir", foreign,
+		"--to", filepath.Join(t.TempDir(), "b2"), "--format", "json",
+	}, &out); runErr == nil {
+		t.Fatal("expected a refusal")
+	}
+	var refusal struct {
+		Error string `json:"error"`
+		Hint  string `json:"hint"`
+	}
+	if jerr := json.Unmarshal([]byte(out.String()), &refusal); jerr != nil {
+		t.Fatalf("the JSON refusal is not one JSON document: %v\n%s", jerr, out.String())
+	}
+	if !strings.Contains(refusal.Error, "is not a gogogo checkout") || refusal.Hint != wantCmd {
+		t.Errorf("refusal = %+v, want hint %q", refusal, wantCmd)
+	}
+}
+
 // readFileString is the test-local read (the package has no shared helper).
 func readFileString(t *testing.T, path string) string {
 	t.Helper()

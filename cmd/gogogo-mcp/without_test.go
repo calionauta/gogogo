@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -59,11 +58,23 @@ func TestAdviseStackSupportsMigrateAppAndPublicRooms(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleAdvise: %v", err)
 	}
-	text := toolText(t, res)
-	if !strings.Contains(text, `"intent": "migrate-app"`) {
-		t.Errorf("expected migrate-app intent in JSON:\n%s", text)
+	var doc struct {
+		Intent  string `json:"intent"`
+		Presets []struct {
+			Name string `json:"name"`
+		} `json:"presets"`
 	}
-	if !strings.Contains(text, `"name": "public-rooms"`) {
-		t.Errorf("expected public-rooms preset in JSON:\n%s", text)
+	if err := json.Unmarshal([]byte(toolText(t, res)), &doc); err != nil {
+		t.Fatalf("advise_stack is not JSON: %v", err)
+	}
+	if doc.Intent != "migrate-app" {
+		t.Errorf("intent = %q, want migrate-app", doc.Intent)
+	}
+	names := make([]string, 0, len(doc.Presets))
+	for _, p := range doc.Presets {
+		names = append(names, p.Name)
+	}
+	if !slices.Contains(names, "public-rooms") {
+		t.Errorf("presets = %v, want public-rooms", names)
 	}
 }

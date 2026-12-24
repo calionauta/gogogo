@@ -2,12 +2,7 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"errors"
-	"strings"
-
-	"github.com/calionauta/gogogo/internal/installer"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -30,7 +25,7 @@ func handleRecipeSource(
 	ctx context.Context, _ *mcp.CallToolRequest, args recipeSourceArgs,
 ) (*mcp.CallToolResult, any, error) {
 	if args.ID == "" && args.Src == "" {
-		return nil, nil, errors.New("id is required (or src for a bundle directory)")
+		return nil, nil, validationError("id is required (or src for a bundle directory)")
 	}
 	format := args.Format
 	if format == "" {
@@ -52,9 +47,9 @@ func handleRecipeSource(
 			cli = append(cli, opt.flag, opt.val)
 		}
 	}
-	var buf bytes.Buffer
-	if err := installer.Run(ctx, cli, strings.NewReader(""), &buf); err != nil {
-		return runResult(buf.String(), err)
+	out, err := runCLI(ctx, cli)
+	if err != nil {
+		return runResult(out, err)
 	}
-	return textResult(buf.String()), nil, nil
+	return textResult(out), nil, nil
 }

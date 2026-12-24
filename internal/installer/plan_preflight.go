@@ -58,4 +58,5 @@ func annotatePlanPreflight(p *scaffoldPlan, opt options) {
 		p.Warnings = append(p.Warnings,
 			"target dir exists and is empty: the clone writes into it (no need to rmdir first)")
 	}
+	p.derive(opt.verify)
 }

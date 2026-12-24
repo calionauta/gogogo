@@ -9,6 +9,34 @@ import (
 	"github.com/calionauta/gogogo/internal/nats"
 )
 
+// Retention is a correctness property here, not tuning: an unbounded stream
+// grows forever for readers that never replay (the database is the truth).
+// This test pins the bound so a future edit cannot silently drop it.
+func TestCrudStreamIsBounded(t *testing.T) {
+	h, err := nats.StartEmbedded(t.TempDir())
+	if err != nil {
+		t.Fatalf("StartEmbedded: %v", err)
+	}
+	t.Cleanup(h.Close)
+	js := h.JS
+	if js == nil {
+		t.Fatal("JetStream not available after StartEmbedded")
+	}
+	if NewCrudPublisher(js, "test") == nil {
+		t.Fatal("publisher is nil with JetStream up")
+	}
+	info, err := js.StreamInfo("APP_CRUD")
+	if err != nil {
+		t.Fatalf("StreamInfo APP_CRUD: %v", err)
+	}
+	if info.Config.MaxAge != 7*24*time.Hour {
+		t.Errorf("APP_CRUD MaxAge = %v, want %v", info.Config.MaxAge, 7*24*time.Hour)
+	}
+	if info.Config.MaxBytes != 512<<20 {
+		t.Errorf("APP_CRUD MaxBytes = %d, want %d", info.Config.MaxBytes, 512<<20)
+	}
+}
+
 func TestCrudSubjects(t *testing.T) {
 	if CrudSubjectAll != "app.crud.todo.>" {
 		t.Fatalf("CrudSubjectAll = %q, want the shared wildcard", CrudSubjectAll)

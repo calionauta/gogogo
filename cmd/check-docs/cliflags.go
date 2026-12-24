@@ -30,7 +30,8 @@ import (
 // `fs.Bool("no-tui", …)` style helpers name the flag in the first argument, and
 // the tree does not use them.
 var installerFlagRE = regexp.MustCompile(
-	`fs\.(?:(?:String|Bool|Int|Duration)(?:Var)?\((?:&[^,]+,\s*)?|Var\([^,]+,\s*)"([a-z][a-z0-9-]*)"`)
+	`fs\.(?:(?:String|Bool|Int|Duration)(?:Var)?\((?:&[^,]+,\s*)?|Var\([^,]+,\s*)` +
+		`(?:"([a-z][a-z0-9-]*)"|([a-zA-Z_][A-Za-z0-9_]*))`)
 
 // checkCLIFlags rejects a flag the installer registers and the reference page
 // never names.
@@ -57,6 +58,10 @@ func checkCLIFlags(root string) []string {
 
 // installerFlags reads every flag registration under internal/installer.
 func installerFlags(root string) ([]string, error) {
+	consts, err := installerConsts(root)
+	if err != nil {
+		return nil, err
+	}
 	paths, err := filepath.Glob(filepath.Join(root, "internal", "installer", "*.go"))
 	if err != nil {
 		return nil, fmt.Errorf("list installer sources: %w", err)
@@ -71,8 +76,12 @@ func installerFlags(root string) ([]string, error) {
 			return nil, fmt.Errorf("read %s: %w", path, rerr)
 		}
 		for _, m := range installerFlagRE.FindAllStringSubmatch(string(raw), -1) {
-			if !slices.Contains(out, m[1]) {
-				out = append(out, m[1])
+			name := m[1]
+			if name == "" {
+				name = consts[m[2]]
+			}
+			if name != "" && !slices.Contains(out, name) {
+				out = append(out, name)
 			}
 		}
 	}
