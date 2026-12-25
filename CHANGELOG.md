@@ -15,6 +15,14 @@ merge commit and the branch commit. The `github` type takes its entries from the
 Pull Requests API instead (one entry per PR), which is why v0.43.0–v0.50.0 have
 no duplicates; `default` parsed raw commits and reintroduced them in 0.51.0.
 
+## 0.76.0 (2026-12-25)
+
+## What's Changed
+* feat(installer): expose the lean scaffold preset in help, advise and docs by @calionauta in https://github.com/calionauta/gogogo/pull/540
+
+
+**Full Changelog**: https://github.com/calionauta/gogogo/compare/v0.75.3...v0.76.0
+
 ## 0.75.3 (2026-12-21)
 
 ## What's Changed
