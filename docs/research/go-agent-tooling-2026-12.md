@@ -124,7 +124,7 @@ developer-only and never shipped to a product's users.
 The in-engine half shipped as `gogogo profile --dir <proj>` and the MCP tool
 `tree_profile` (`internal/installer/profile.go`): a read-only scan of go.mod,
 migration SQL, `.templ` files, receipts and the registry's owned paths, with a
-per-unit state (present/partial/trimmed/absent/unmeasured), missing dependsOn
+per-unit state (present, partial, trimmed, absent, unmeasured), missing dependsOn
 and, on a gogogo tree, a `next` list of units addable now. A foreign tree
 returns the measured facts plus the five state `counts` and a `note` that it
 is not a gogogo checkout, never the per-unit rows. No new dependency;
