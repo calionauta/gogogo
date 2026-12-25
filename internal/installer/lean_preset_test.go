@@ -14,20 +14,23 @@ func TestLeanPresetAdvertisedAndPlanned(t *testing.T) {
 	cmd := leanStartCommand()
 	for name, need := range map[string]func(*testing.T) string{
 		"--help": func(t *testing.T) string {
+			t.Helper()
 			out, err := runCLI(t, "--help")
 			if err != nil {
 				t.Fatalf("--help: %v", err)
 			}
 			return out
 		},
-		"llms.txt": func(*testing.T) string {
+		"llms.txt": func(t *testing.T) string {
+			t.Helper()
 			raw, err := os.ReadFile("../../llms.txt")
 			if err != nil {
 				t.Fatal(err)
 			}
 			return string(raw)
 		},
-		"docs/getting-started.md": func(*testing.T) string {
+		"docs/getting-started.md": func(t *testing.T) string {
+			t.Helper()
 			raw, err := os.ReadFile("../../docs/getting-started.md")
 			if err != nil {
 				t.Fatal(err)
