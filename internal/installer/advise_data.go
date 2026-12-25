@@ -1,31 +1,6 @@
 // Installer engine: advise data (presets, rules, stack signals)
 package installer
 
-import "strings"
-
-// leanStartWithout is the canonical lean preset's trim list: optional
-// servants safe to drop on a web/API shape (TOG-14 evaluated license/cloudcfg,
-// notify, events, recipestate and kept them; goakt/whiteboard ride the
-// --recipes none drop). help, advise, llms.txt and getting-started print the
-// same line from here.
-var leanStartWithout = []string{
-	unitDagnats, unitCredits, unitSounds, unitSearch,
-	unitPerf, unitOfflineSync, unitAnalytics, unitGraph,
-}
-
-// leanStartFlags is the flag half of the lean preset, shared with the
-// migrate-app route so neither copy drifts.
-func leanStartFlags() string {
-	return "--shape web --recipes none --without " + strings.Join(leanStartWithout, ",")
-}
-
-// leanStartCommand is the ONE advertised lean scaffold command: a dry-run
-// preview; switch --dry-run to --yes to apply.
-func leanStartCommand() string {
-	return "gogogo --name my-app --owner myorg " + leanStartFlags() +
-		" --no-tui --dry-run --format json --dir ./my-app"
-}
-
 var advisePresets = []advisePreset{
 	{
 		Name: "realtime-collab",
@@ -455,35 +430,6 @@ var stdlibSignals = []string{
 	// PT-BR stdlib-only need would fall through to the template scope.
 	"sem dependencias", "sem dependencia", "zero dependencias",
 	"biblioteca padrao", "sem pacotes", "sem terceiros", "sem dependencia externa",
-}
-
-// wantsStdlibOnly reports whether need constrains itself to the standard
-// library (so nothing in the capability table can be used).
-//
-// Multi-word signals are matched as substrings of the normalized need, not as
-// tokens: "no dependencies" tokenizes to [no dependencies] and would never
-// match either word alone, while "dependency-free" splits on the hyphen.
-func wantsStdlibOnly(need string) bool {
-	words := needWords(need)
-	for _, s := range stdlibSignals {
-		if strings.Contains(s, " ") || strings.Contains(s, "-") {
-			if strings.Contains(needWordsJoined(need), s) {
-				return true
-			}
-			continue
-		}
-		if wordHit(words, s) {
-			return true
-		}
-	}
-	return false
-}
-
-// needWordsJoined is need lowercased and whitespace-normalized, so a
-// multi-word signal can be found as a substring without a tokenizer that
-// would split it apart (needWords drops separators entirely).
-func needWordsJoined(need string) string {
-	return strings.Join(needWords(need), " ")
 }
 
 // exceptionToGoRules is the whole opinion for a Zig-shaped need: the gate,
