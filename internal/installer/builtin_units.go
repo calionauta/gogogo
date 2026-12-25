@@ -14,10 +14,8 @@ import (
 // Unit ids offered by the installer. Most map 1:1 to a capability;
 // whiteboard covers whiteboard+collab+notes (the only honest shape:
 // notes is the second collab consumer, so collab cannot trim alone).
-// Preset name consts. The presets themselves are retired with the trim
-// operation; the names survive only as advise match keywords.
+// Unit ids offered by the installer.
 const (
-	presetMinimal  = "minimal"
 	unitDagnats    = "dagnats"
 	unitGoAkt      = "goakt"
 	unitWhiteboard = "whiteboard"

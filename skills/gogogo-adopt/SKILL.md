@@ -158,8 +158,9 @@ on **how much of the core the user wants**, and the `export` list is short:
    `docs/porting-into-an-existing-app.md` says so explicitly.
 2. **Adopt the whole core** — measure first with `gogogo profile --dir <proj>`
    (`tree_profile`), then `advise_stack` with `intent=migrate-app`: freeze
-   the legacy app as a parity oracle, scaffold fresh
-   (`--shape web --recipes none --without <heavy units>`), then build domain
+   the legacy app as a parity oracle, scaffold fresh with the lean preset
+   (preview command: docs/getting-started.md#print-the-lean-preset, or
+   `advise --need lean`), then build domain
    slices with `new_feature` on top of the core primitives
    (`auth.EnsureGuest`/`OnGuestPromote`/GuestSession, `rbac.RegisterPublicWrite`,
    `ui.FocusShell`, `queue.SSEHub.NotifyDoc`, `llm.NewRegistryFromConfig`).

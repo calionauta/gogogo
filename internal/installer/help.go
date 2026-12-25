@@ -34,6 +34,8 @@ func printHelpIndex(w io.Writer) {
 	}
 	fmt.Fprintln(w, "\nRecipe verbs: install, update, uninstall, status, outdated, list,")
 	fmt.Fprintln(w, "  describe, source, receipts, check, test, enable, disable, invoke")
+	fmt.Fprintln(w, "\nLean preset (core only; preview — switch --dry-run to --yes to apply):")
+	fmt.Fprintln(w, "  "+leanStartCommand())
 	fmt.Fprintln(w, "\nPer-verb help: gogogo help <verb>   (or: gogogo <verb> --help)")
 	fmt.Fprintln(w, "  e.g. gogogo help scaffold · gogogo help recipe install · gogogo help build")
 	fmt.Fprintln(w, "Global: --version prints the version; --check-update compares this binary")

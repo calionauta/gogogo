@@ -99,6 +99,21 @@ Scaffold ships every capability. Recipes install on demand
 (`gogogo recipe install <dir> --dir ./my-app --yes`); servants opt out at
 runtime with their env vars (`NATS_ENABLED=false`, etc.).
 
+### Print the lean preset
+
+The lean preset is one line: a web shape, no demo slices, every optional
+servant trimmed, core kept (auth/sessions/RBAC, queue, server, database,
+shell, recipe state). It is a dry-run preview; switch `--dry-run` to `--yes`
+to apply. `gogogo --help` and `gogogo advise --need lean` print the same line:
+
+```bash
+gogogo --name my-app --owner myorg --shape web --recipes none --without dagnats,credits,sounds,search,perf,offline-sync,analytics,graph --no-tui --dry-run --format json --dir ./my-app
+```
+
+In this checkout use `go run ./cmd/gogogo` in place of `gogogo`. Add a unit
+back later with `gogogo advise` (optional `--without` ids and their removal
+paths are listed in `docs/cli.md`).
+
 `--no-tui` without `--yes` prints the plan and stops — the installer never
 deletes on an assumption. Exit codes: 0 ok/plan-only, 1 usage error,
 2 proof build failed.

@@ -30,6 +30,7 @@ Examples:
   gogogo --name my-app --owner myorg --no-tui --yes --dir ./my-app
   gogogo --name my-app --no-tui --dry-run --format json --dir ./my-app
   gogogo --name my-app --no-tui --yes --verify --dir ./my-app
+  ` + leanStartCommand() + `   (lean preset: core only)
 
 Flags:
   --name <name>       new project name (required with --no-tui)

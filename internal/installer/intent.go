@@ -245,8 +245,8 @@ func migrateAppRoute(tree, dir string) []adviseStep {
 		{Why: "freeze the legacy app as a read-only parity oracle " +
 			"(record commit SHA, routes, auth rules, and realtime/job flows)"},
 		{
-			Run: binName + " --name <app> --owner <owner> --shape web --recipes none " +
-				"--without dagnats,credits,sounds,search,perf,offline-sync --no-tui --dry-run --format json --dir " + where,
+			Run: binName + " --name <app> --owner <owner> " + leanStartFlags() +
+				" --no-tui --dry-run --format json --dir " + where,
 			Why: "preview a lean web scaffold without heavy servants; " +
 				"apply with --yes after confirming name/owner/locales with the operator",
 		},

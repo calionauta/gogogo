@@ -3,6 +3,29 @@ package installer
 
 import "strings"
 
+// leanStartWithout is the canonical lean preset's trim list: optional
+// servants safe to drop on a web/API shape (TOG-14 evaluated license/cloudcfg,
+// notify, events, recipestate and kept them; goakt/whiteboard ride the
+// --recipes none drop). help, advise, llms.txt and getting-started print the
+// same line from here.
+var leanStartWithout = []string{
+	unitDagnats, unitCredits, unitSounds, unitSearch,
+	unitPerf, unitOfflineSync, unitAnalytics, unitGraph,
+}
+
+// leanStartFlags is the flag half of the lean preset, shared with the
+// migrate-app route so neither copy drifts.
+func leanStartFlags() string {
+	return "--shape web --recipes none --without " + strings.Join(leanStartWithout, ",")
+}
+
+// leanStartCommand is the ONE advertised lean scaffold command: a dry-run
+// preview; switch --dry-run to --yes to apply.
+func leanStartCommand() string {
+	return "gogogo --name my-app --owner myorg " + leanStartFlags() +
+		" --no-tui --dry-run --format json --dir ./my-app"
+}
+
 var advisePresets = []advisePreset{
 	{
 		Name: "realtime-collab",
@@ -193,11 +216,24 @@ var advisePresets = []advisePreset{
 			"Auth, sessions and RBAC are core — there are no accounts units to install.",
 	},
 	{
+		Name: "lean",
+		Idea: "smallest web foundation: core services only, every optional servant trimmed",
+		Match: []string{
+			"lean", "minimal", "minimalist", "tiny", "slim", "smallest", "lightweight",
+			// PT-BR (accent-folded by needWords).
+			"enxuto", "enxuta", "minimalista",
+		},
+		Keep:   []string{"(core: auth, rbac, queue, server, database, shell, recipe)"},
+		Remove: leanStartWithout,
+		Note: "Lean preset — one line (preview; switch --dry-run to --yes to apply): " +
+			leanStartCommand() + ". Add units back as needed (gogogo advise).",
+	},
+	{
 		Name: "quiet-api",
 		Idea: "delete the demo surfaces; keep auth, queue, router",
 		Match: []string{
-			"api", "headless", "backend", presetMinimal, "embed", "library",
-			"servidor", "minimalista", "embutido", "biblioteca",
+			"api", "headless", "backend", "embed", "library",
+			"servidor", "embutido", "biblioteca",
 		},
 		Keep:   []string{"(core only — auth middleware, queue, router)"},
 		Remove: []string{unitWhiteboard, unitSounds, unitGenUI},
@@ -240,8 +276,7 @@ var advisePresets = []advisePreset{
 			unitDagnats, unitGoAkt, unitWhiteboard, unitCredits,
 			unitSounds, unitGenUI, unitReview, unitSearch, unitPerf,
 		},
-		Note: "Start with --shape web --recipes none --without " +
-			"dagnats,credits,sounds,search,perf,offline-sync,analytics,graph. " +
+		Note: "Start from the lean preset: " + leanStartCommand() + ". " +
 			"Use auth.EnsureGuest + OnGuestPromote, rbac.RegisterPublicWrite, ui.FocusShell, " +
 			"queue.SSEHub.NotifyDoc, and llm.NewRegistryFromConfig.",
 	},
