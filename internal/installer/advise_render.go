@@ -18,6 +18,7 @@ func renderExceptionToGo(doc adviseDoc) string {
 	b.WriteString("exception to Go (Zig) — the gogogo template does not install here.\n" +
 		"Zig is this repo's one documented native exception, so the opinion " +
 		"below is the gate, not a foreign-stack disclaimer.\n\n")
+	renderProfile(&b, doc)
 	b.WriteString("rules:\n")
 	for _, r := range doc.Rules {
 		fmt.Fprintf(&b, "  - %s\n", r)
@@ -46,6 +47,7 @@ func renderStdlib(doc adviseDoc) string {
 			"No capability is installable: each one adds or belongs to a dependency\n" +
 			"this need forbids, so the registry is omitted rather than shown empty.\n\n")
 	}
+	renderProfile(&b, doc)
 	b.WriteString("rules:\n")
 	for _, r := range doc.Rules {
 		fmt.Fprintf(&b, "  - %s\n", r)
@@ -54,11 +56,29 @@ func renderStdlib(doc adviseDoc) string {
 	return b.String()
 }
 
-// renderTemplate is the template-scope text: rules, use-case presets with
-// the no-match recovery hint, the full capability table, and the scaffold
-// first-run (withheld when a non-empty need matched nothing — a miss must
-// not invite scaffolding the wrong thing).
-// Split out so Advise stays under the gocyclo gate, like the other renders.
+// renderProfile prints the measured tree-profile summary, one line: the tree
+// kind, the five state counts, and what can be added now. Nothing when no dir
+// was scanned — no path examined means no measurement to report.
+func renderProfile(b *strings.Builder, doc adviseDoc) {
+	p := doc.Profile
+	if p == nil {
+		return
+	}
+	fmt.Fprintf(b, "profile: %s", p.Tree)
+	if p.Module != "" {
+		fmt.Fprintf(b, " (%s)", p.Module)
+	}
+	parts := make([]string, 0, len(unitStateOrder))
+	for _, state := range unitStateOrder {
+		parts = append(parts, fmt.Sprintf("%s %d", state, p.Counts[state]))
+	}
+	fmt.Fprintf(b, " · %s", strings.Join(parts, ", "))
+	if len(p.Next) > 0 {
+		fmt.Fprintf(b, " · next: %s", strings.Join(p.Next, ", "))
+	}
+	b.WriteString("\n")
+}
+
 // renderNext prints the route: what to run, in order, and why. An empty route
 // prints nothing — an answer with neither a stated nor a detected intent must
 // not invent one. A step with no command is advice only (a foreign tree has no
@@ -87,6 +107,16 @@ func renderPresets(b *strings.Builder, doc adviseDoc, need string) {
 			names = append(names, p.Name)
 		}
 		fmt.Fprintf(b, "  no preset matched %q — available: %s\n", need, strings.Join(names, ", "))
+		if len(doc.Closest) > 0 {
+			closest := make([]string, 0, len(doc.Closest))
+			for _, p := range doc.Closest {
+				closest = append(closest, p.Name)
+			}
+			fmt.Fprintf(b, "  closest: %s\n", strings.Join(closest, ", "))
+			for _, p := range doc.Closest {
+				fmt.Fprintf(b, "    %s: %s\n", p.Name, p.Idea)
+			}
+		}
 		fmt.Fprintf(b, "  %s\n", notApplicableHint)
 		return
 	}
@@ -110,8 +140,9 @@ func renderForeignTree(doc adviseDoc, need string) string {
 	var b strings.Builder
 	b.WriteString("foreign tree — the path given with --dir is not a gogogo checkout.\n")
 	b.WriteString("Nothing installs here (add and new rewire the scaffold's own router and\n")
-	b.WriteString("registry). export_unit copies only the 10 built-in units; for core infra\n")
+	b.WriteString("registry). export_unit copies only the " + builtinUnitCountPhrase() + "; for core infra\n")
 	b.WriteString("(auth, queue, rbac, llm, ui, database) scaffold fresh via --intent migrate-app.\n")
+	renderProfile(&b, doc)
 	renderNext(&b, doc)
 	b.WriteString("\nrules:\n")
 	for _, r := range doc.Rules {
@@ -132,28 +163,33 @@ func renderForeignTree(doc adviseDoc, need string) string {
 	return b.String()
 }
 
+// renderTemplate is the template-scope text: rules, use-case presets with
+// the no-match recovery hint, the full capability table, and the scaffold
+// first-run (withheld when a non-empty need matched nothing — a miss must
+// not invite scaffolding the wrong thing).
+// Split out so Advise stays under the gocyclo gate, like the other renders.
 func renderTemplate(doc adviseDoc, need string) string {
 	var b strings.Builder
-	b.WriteString(binName + " advise — opinions, not changes (nothing was installed):\n\n")
-	b.WriteString("rules:\n")
-	for _, r := range doc.Rules {
-		fmt.Fprintf(&b, "  - %s\n", r)
+	b.WriteString(binName + " advise — opinions, not changes (nothing was installed):\n")
+	renderProfile(&b, doc)
+	if len(doc.Rules) > 0 {
+		b.WriteString("\nrules:\n")
+		for _, r := range doc.Rules {
+			fmt.Fprintf(&b, "  - %s\n", r)
+		}
 	}
 	renderNext(&b, doc)
 	b.WriteString("\npresets (use-case → keep/copy):\n")
 	renderPresets(&b, doc, need)
-	b.WriteString("\ncapabilities (id, kind, how to remove each):\n")
-	for _, c := range doc.Capabilities {
-		fmt.Fprintf(&b, "  %-14s %-7s %s\n", c.ID, c.Kind, c.Summary)
-		fmt.Fprintf(&b, "  %-14s         remove: %s", "", c.Remove)
-		if c.RuntimeOff != "" {
-			fmt.Fprintf(&b, " | off: %s", c.RuntimeOff)
+	if len(doc.Capabilities) > 0 {
+		b.WriteString("\n" + capsHeader(doc.Capabilities) + "\n")
+		for _, c := range doc.Capabilities {
+			renderTemplateCap(&b, c)
 		}
-		b.WriteString("\n")
-		if len(c.Dirs)+len(c.Files) > 0 {
-			fmt.Fprintf(&b, "  %-14s         copy: %s\n", "",
-				strings.Join(append(c.Dirs, c.Files...), ", "))
-		}
+	}
+	if len(doc.Rules) == 0 && len(doc.Presets) > 0 {
+		b.WriteString("\n(compact: the matched presets only — pass --full for the global\n")
+		b.WriteString(" rules and every capability's removal path)\n")
 	}
 	if n := doc.FirstRun; n != nil {
 		b.WriteString("\nfirst run (defaults; PORT overrides the port):\n")
@@ -163,4 +199,38 @@ func renderTemplate(doc adviseDoc, need string) string {
 		fmt.Fprintf(&b, "  workflows %s\n", n.Flows)
 	}
 	return b.String()
+}
+
+// capsHeader names the table the rows come from: the removal mechanics when
+// the rows carry them, the slim index otherwise.
+func capsHeader(caps []adviseCap) string {
+	for _, c := range caps {
+		if c.Remove != "" {
+			return "capabilities (id, kind, how to remove each):"
+		}
+	}
+	return "capabilities (id, kind, summary — pass --full for removal paths and owned dirs):"
+}
+
+// renderTemplateCap prints one template-scope capability row. A slim row (no
+// removal path, no owned paths, no off switch) is one line; a full row adds
+// the mechanics underneath.
+func renderTemplateCap(b *strings.Builder, c adviseCap) {
+	if c.Kind == "" {
+		fmt.Fprintf(b, "  %-14s %s\n", c.ID, c.Summary)
+	} else {
+		fmt.Fprintf(b, "  %-14s %-7s %s\n", c.ID, c.Kind, c.Summary)
+	}
+	if c.Remove == "" && c.RuntimeOff == "" && len(c.Dirs)+len(c.Files) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "  %-14s         remove: %s", "", c.Remove)
+	if c.RuntimeOff != "" {
+		fmt.Fprintf(b, " | off: %s", c.RuntimeOff)
+	}
+	b.WriteString("\n")
+	if len(c.Dirs)+len(c.Files) > 0 {
+		paths := append(append([]string{}, c.Dirs...), c.Files...)
+		fmt.Fprintf(b, "  %-14s         copy: %s\n", "", strings.Join(paths, ", "))
+	}
 }

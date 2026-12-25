@@ -47,6 +47,11 @@ The rule that follows, and it is the one thing to get right:
 
 ## Before you write: does it already exist?
 
+Measure first: `gogogo profile --dir <proj>` (MCP `tree_profile`) reports each
+unit's state (`present`, `partial`, `trimmed`, `absent`, `unmeasured`), the
+`dependsOn` neighbours it is still missing and `next` (what can be added now) —
+on a foreign tree, state counts plus a `note` instead of rows.
+
 Check in this order, and stop at the first hit. **READ before you copy** — these are
 three different acts and only the last two write anything:
 
@@ -601,7 +606,9 @@ judged by a human, which is why a receipt is pinned to a reviewed version.
 - [ ] An outcome, if declared, is a success/total pair over a declared table, and every counter signal appears in the code
 - [ ] `version: vX.Y.Z` declared in `.recipe.yml` (`recipe outdated` compares it against the reviewed catalog entry — without it the freshness check honestly reports unknown)
 - [ ] Your deliberate edits are committed, and the recipe README says why you diverged
-- [ ] The build is green, including the gates the project already enforces
+- [ ] The build is green, including the gates the project already enforces; on a tree
+      scaffolded with the fast default, `--verify` (or `gogogo verify --dir <proj>`) closes
+      the deferred gates
 
 ## When the recipe model does not fit
 

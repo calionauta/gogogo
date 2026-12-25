@@ -74,7 +74,7 @@ func pruneOneRecipe(root, id string, drop []string, stdout io.Writer) error {
 			return fmt.Errorf("scaffold: %s: %w", id, err)
 		}
 	}
-	if _, err := removeDerived(root, id, res.Removed, r); err != nil {
+	if _, err := removeDerived(root, id, res.Removed, r, false); err != nil {
 		return fmt.Errorf("scaffold: removing derived surfaces of %s: %w", id, err)
 	}
 	// The receipt stays, marked removed: regenerateBundledUnits reads that flag

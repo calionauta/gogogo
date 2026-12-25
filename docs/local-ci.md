@@ -65,7 +65,7 @@ be explained is doing no work.
 | **T1** format + build | `gofumpt -l -d <files>` + `go build ./...` | ~10s | Format drift, compile errors |
 | **T2** lint scoped | `go vet` + `make lint-safe` (host-aware: scoped + memory-capped) + `make templ` / `make datastar-lint` (when `.templ` changed) | ~15–20s | Shadow, mnd, nolintlint, revive, staticcheck, Datastar attribute mistakes |
 | **T3** tests scoped | `go test -race -count=1 <changed-pkg>` | ~5–30s | Race detector on tests, business logic |
-| **T4** fast gate | `make ci-local-fast` | **~2–30s** | T1+T2 for the whole repo's cheap checks, plus race tests for **only the changed packages** (auto-detected) |
+| **T4** fast gate | `make ci-local-fast` | **~2–30s** | T1+T2 for the whole repo's cheap checks (including `check-docs`), plus race tests for **only the changed packages** (auto-detected) |
 | **T5** the operator's click | `make verify-local` | ~60s of human time | Builds the real binary on a fresh database, prints a URL, one account and the routes the diff touched — the judgment no gate replaces (see [When the operator must click](#when-the-operator-must-click-and-how-to-ask)) |
 | **T6** full local gate | `make ci-local` (refuses first via `check-host-capacity` when the box cannot carry it) | ~6min | Full pre-push check (= CI) |
 | **T7** signoff local | `make signoff` (= T6 + `gh signoff -f`) | ~6min | Same as T6, plus it commits the verification to git |
@@ -731,7 +731,7 @@ deliberate:
 
 | Layer | What it catches | Where |
 |---|---|---|
-| **Mechanical (blocking)** | A count, a size, a path, a command or a tool table the code no longer supports | `make check-docs`: hand-written counts and sizes, dead paths, invented subcommands, undocumented CLI verbs, the generated MCP tool tables |
+| **Mechanical (blocking)** | A count, a size, a path, a command or a tool table the code no longer supports | `make check-docs`: hand-written counts and sizes, dead paths, invented subcommands, undocumented CLI verbs, invented verbs/flags/tool names in prompts, the generated MCP tool tables |
 | **Instructed (review)** | A page that should have been updated and no gate can name | the PR body names the page; the pre-commit staleness hook points at the likely one |
 | **Judgment (human)** | Whether the page is true, clear and still says what the code says | review |
 
@@ -752,6 +752,13 @@ from the catalog the server serves, so the copy cannot exist.
 The claim above ("CI runs the same checks as `make ci-local`") is a contract,
 not a coincidence — and it silently broke twice. The two jobs are kept in sync
 by hand, so when a step is added to one, add it to the other:
+
+Two gates were named in this table long before either target ran them.
+Measured warm on the dev box: `make check-docs` 1.4 s, `make check-mcp` 9.5 s
+(5.6 s of it the scoped test binary). `check-docs` costs about as much as the
+other `go run` checks, so both `ci-local` and `ci-local-fast` carry it;
+`check-mcp` stays on `ci-local` only — it is a test run, and the fast gate
+already tests the changed packages inside its 2–30 s budget.
 | Check | `make ci-local` | GitHub CI |
 |---|---|---|
 | templ generate | ✓ | ✓ |
@@ -764,11 +771,11 @@ by hand, so when a step is added to one, add it to the other:
 | One spelling per state (no named string type compared with a literal) | ✓ `check-typed-states` | ✓ |
 | Export surface (no exported name whose only consumers are absent, or inside its own package) | ✓ `check-surface` | ✓ |
 | Export surface, methods (no exported method without a caller or an interface) | ✓ `check-surface-methods` | ✓ |
-| Prose claims (no hand-written counts or sizes, live paths, real subcommands, every CLI verb documented, the generated MCP tool tables match the catalog, every `docs/` page published or declared repo-facing) | ✓ `check-docs` | ✓ |
+| Prose claims (no hand-written counts or sizes, live paths, real subcommands, every CLI verb documented, prompts name only real CLI verbs/flags and MCP tools, the generated MCP tool tables match the catalog, every `docs/` page published or declared repo-facing) | ✓ `check-docs` (also `ci-local-fast`) | ✓ |
 | DagNats doc pin vs go.mod | ✓ `check-dagnats-pin` | ✓ |
 | SKILL.md frontmatter | ✓ | ✓ |
 | install.sh bootstrap contract | ✓ | ✓ |
-| MCP tool tests (`cmd/gogogo-mcp` shares the root module; scoped for a fast, readable failure) | ✓ `check-mcp` | ✓ (same script; also a pre-commit hook on `cmd/gogogo-mcp/**`) |
+| MCP tool tests (`cmd/gogogo-mcp` shares the root module; scoped for a fast, readable failure) | ✓ `check-mcp` (not `ci-local-fast`) | ✓ (same script; also a pre-commit hook on `cmd/gogogo-mcp/**`) |
 | datastar-lint | ✓ | ✓ |
 | vendored stelow skill matches its pin | ✓ `check-stelow-drift` | ✅ `stelow-drift.yml` (weekly, `--strict`) |
 | the upgrade loop works against real releases | — | ✅ `update-loop.yml` (weekly: scaffold the previous tag, expect "behind" and the range) |

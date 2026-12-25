@@ -63,12 +63,53 @@ var toolchainPolicyOut = func(ctx context.Context) (string, error) {
 	return string(out), err
 }
 
+// toolchainProbe holds the host toolchain facts an apply needs. Both `go
+// version` and `go env GOTOOLCHAIN` used to be re-shelled by every check
+// (preflight, then checkToolchainForTree); one probe is computed per apply
+// and threaded through them instead. The policy is read lazily because a tree
+// without a go.mod never needs it.
+type toolchainProbe struct {
+	raw        string
+	err        error
+	installed  goVer
+	parsed     bool
+	policyRead bool
+	policyRaw  string
+	policyErr  error
+}
+
+// probeToolchain reads the installed go version once.
+func probeToolchain(ctx context.Context) *toolchainProbe {
+	p := &toolchainProbe{}
+	p.raw, p.err = goVersionOut(ctx)
+	p.installed, p.parsed = parseGoVersion(p.raw)
+	return p
+}
+
+// policy reads GOTOOLCHAIN at most once per probe.
+func (p *toolchainProbe) policy(ctx context.Context) (string, error) {
+	if p == nil {
+		return toolchainPolicyOut(ctx)
+	}
+	if !p.policyRead {
+		p.policyRead = true
+		p.policyRaw, p.policyErr = toolchainPolicyOut(ctx)
+	}
+	return p.policyRaw, p.policyErr
+}
+
 // preflight fails fast — before any clone, trim, or confirm — when the
 // tools the apply path shells out to are missing or too old. Read-only
 // paths (plan preview, advise, --check) never call it. quiet silences the
 // informational lines so --format json stays a single JSON document;
 // questions (clone/apply confirms) always print.
 func preflight(ctx context.Context, w io.Writer, needGit, needGo, quiet bool) error {
+	return preflightWith(ctx, w, needGit, needGo, quiet, nil)
+}
+
+// preflightWith is preflight with an already computed toolchain probe; nil
+// probes the host.
+func preflightWith(ctx context.Context, w io.Writer, needGit, needGo, quiet bool, p *toolchainProbe) error {
 	if needGit {
 		if err := lookGit(); err != nil {
 			return &ExitError{code: 1, msg: "gogogo: git not found — " +
@@ -77,23 +118,31 @@ func preflight(ctx context.Context, w io.Writer, needGit, needGo, quiet bool) er
 		}
 	}
 	if needGo {
-		raw, err := goVersionOut(ctx)
-		if err != nil {
-			return &ExitError{code: 1, msg: "gogogo: go not found — " +
-				"needed to prove the scaffold (tidy+build) and to run it. " +
-				"Install it: " + goInstallHint()}
-		}
-		v, ok := parseGoVersion(raw)
-		if !ok || v.major < minGoMajor ||
-			(v.major == minGoMajor && v.minor < minGoMinor) {
-			return &ExitError{code: 1, msg: fmt.Sprintf(
-				"gogogo: %s is too old — need go >= 1.21 "+
-					"(newer toolchains download themselves via GOTOOLCHAIN). "+
-					"Upgrade: %s", firstLine(raw), goInstallHint())}
-		}
-		if !quiet {
-			fmt.Fprintf(w, "gogogo: %s — toolchain OK\n", firstLine(raw))
-		}
+		return requireGoToolchain(ctx, w, p, quiet)
+	}
+	return nil
+}
+
+// requireGoToolchain verifies the host go binary is present and new enough.
+func requireGoToolchain(ctx context.Context, w io.Writer, p *toolchainProbe, quiet bool) error {
+	if p == nil {
+		p = probeToolchain(ctx)
+	}
+	if p.err != nil {
+		return &ExitError{code: 1, msg: "gogogo: go not found — " +
+			"needed to prove the scaffold (tidy+build) and to run it. " +
+			"Install it: " + goInstallHint()}
+	}
+	v, ok := p.installed, p.parsed
+	if !ok || v.major < minGoMajor ||
+		(v.major == minGoMajor && v.minor < minGoMinor) {
+		return &ExitError{code: 1, msg: fmt.Sprintf(
+			"gogogo: %s is too old — need go >= 1.21 "+
+				"(newer toolchains download themselves via GOTOOLCHAIN). "+
+				"Upgrade: %s", firstLine(p.raw), goInstallHint())}
+	}
+	if !quiet {
+		fmt.Fprintf(w, "gogogo: %s — toolchain OK\n", firstLine(p.raw))
 	}
 	return nil
 }
@@ -104,22 +153,30 @@ func preflight(ctx context.Context, w io.Writer, needGit, needGo, quiet bool) er
 // GOTOOLCHAIN (local, or goX.Y.Z) defeats that silently, and the mismatch only
 // surfaces at `go mod tidy` — after the destructive half of the apply.
 func checkToolchainForTree(ctx context.Context, dir string, w io.Writer, quiet bool) error {
+	return checkToolchainForTreeWith(ctx, dir, w, quiet, nil)
+}
+
+// checkToolchainForTreeWith is checkToolchainForTree with an already computed
+// toolchain probe; nil probes the host.
+func checkToolchainForTreeWith(ctx context.Context, dir string, w io.Writer, quiet bool, p *toolchainProbe) error {
 	required, ok := goModRequirement(dir)
 	if !ok {
 		return nil
 	}
-	raw, err := goVersionOut(ctx)
-	if err != nil {
+	if p == nil {
+		p = probeToolchain(ctx)
+	}
+	if p.err != nil {
 		return &ExitError{code: 1, msg: "gogogo: go not found — " +
 			"needed to prove the tree (tidy+build). Install it: " + goInstallHint()}
 	}
-	installed, ok := parseGoVersion(raw)
+	installed, ok := p.installed, p.parsed
 	if !ok {
 		// Unparsable version: the presence/era gate in preflight owns that
 		// verdict, and inventing a second one here would only contradict it.
 		return nil
 	}
-	effective, policy, canUpgrade := effectiveToolchain(ctx, installed)
+	effective, policy, canUpgrade := effectiveToolchain(ctx, installed, p)
 	if canUpgrade {
 		if !quiet && installed.less(required) {
 			fmt.Fprintf(w, "gogogo: this tree needs %s; GOTOOLCHAIN=%s fetches it "+
@@ -142,8 +199,8 @@ func checkToolchainForTree(ctx context.Context, dir string, w io.Writer, quiet b
 // newer one. An unreadable policy is not a refusal: the real `go` command
 // reports its own error, and a name this installer does not model must not
 // block an apply.
-func effectiveToolchain(ctx context.Context, installed goVer) (goVer, string, bool) {
-	raw, err := toolchainPolicyOut(ctx)
+func effectiveToolchain(ctx context.Context, installed goVer, p *toolchainProbe) (goVer, string, bool) {
+	raw, err := p.policy(ctx)
 	if err != nil {
 		return installed, "", true
 	}

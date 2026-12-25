@@ -49,9 +49,13 @@ func KindGroupLabel(k Kind) string {
 // conformance test fails when a package under internal/ or features/ is
 // owned by nobody, and cmd/gogogo refuses unknown ids.
 type Capability struct {
-	ID         string   `json:"id"`
-	Kind       Kind     `json:"kind"`
-	Summary    string   `json:"summary"`
+	ID      string `json:"id"`
+	Kind    Kind   `json:"kind"`
+	Summary string `json:"summary"`
+	// Droppable is true when `--without <unit>` can trim the unit that owns
+	// this capability with its wiring removed. False means core (never
+	// removed) or manual removal (a hand edit, named in Reason/Note).
+	Droppable  bool     `json:"droppable,omitempty"`
 	RuntimeOff string   `json:"runtimeOff,omitempty"`
 	Reason     string   `json:"reason,omitempty"`
 	DependsOn  []string `json:"dependsOn,omitempty"`

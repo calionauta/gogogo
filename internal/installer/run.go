@@ -22,6 +22,7 @@ type options struct {
 	dir      string
 	yes      bool
 	dryRun   bool
+	verify   bool
 	run      bool
 	updateCh bool
 	// dirGiven distinguishes "--dir was passed" from the project-name default,
@@ -43,10 +44,13 @@ type options struct {
 	shape string
 }
 
-// exitError carries a stable process exit code for agents.
+// exitError carries a stable process exit code for agents. hint is the one
+// step the caller can take instead of a dead end; empty when the message
+// already says everything.
 type ExitError struct {
 	code int
 	msg  string
+	hint string
 }
 
 func (e *ExitError) Error() string { return e.msg }
@@ -56,6 +60,16 @@ func ExitCode(err error) int {
 		return ee.code
 	}
 	return 1
+}
+
+// ErrorHint returns the actionable next step an ExitError carries, empty when
+// it has none. Callers (the MCP error envelope, `--format json` refusals) put
+// it in a field of its own instead of making the reader scrape the message.
+func ErrorHint(err error) string {
+	if ee, ok := errors.AsType[*ExitError](err); ok {
+		return ee.hint
+	}
+	return ""
 }
 
 // ErrorText renders an installer error as the CLI's one-line stderr message
@@ -108,6 +122,9 @@ func RunTo(ctx context.Context, args []string, stdin io.Reader, stdout, stderr i
 		fmt.Fprintln(stdout, "gogogo "+Version)
 		return nil
 	}
+	if handled, herr := handleHelpArgs(args, stdout); handled {
+		return herr
+	}
 	if handled, err := runSubcommand(ctx, args, stdin, stdout, stderr); handled {
 		return err
 	}
@@ -156,22 +173,28 @@ func runSubcommand(ctx context.Context, args []string, stdin io.Reader, stdout, 
 	switch args[0] {
 	case "new":
 		return true, runNew(ctx, args[1:], stdin, stdout)
-	case "advise":
+	case verbAdvise:
 		return true, runAdvise(args[1:], stdout)
-	case "migrate":
+	case verbMigrate:
 		return true, runMigrate(ctx, args[1:], stdout)
-	case "export":
+	case extExportAction:
 		return true, runExport(args[1:], stdout)
-	case "recipe":
+	case extRecipeKindName:
 		return true, runRecipe(ctx, args[1:], stdout, stderr)
-	case "doctor":
+	case verbDoctor:
 		return true, runDoctor(args[1:], stdout)
-	case "generate":
+	case generateCommand:
 		return true, runGenerate(ctx, args[1:], stdout)
-	case "shape":
+	case verbShape:
 		return true, runShape(args[1:], stdout)
-	case "locales":
+	case verbLocales:
 		return true, runLocales(args[1:], stdout)
+	case verbProfile:
+		return true, runProfile(args[1:], stdout)
+	case verbVerify:
+		return true, runVerify(ctx, args[1:], stdout)
+	case verbHelp:
+		return true, runHelpCommand(args[1:], stdout)
 	}
 	return false, nil
 }
@@ -187,19 +210,22 @@ func loadOptions(args []string, stdin io.Reader, stdout io.Writer) (options, err
 	fs.StringVar(&opt.dir, "dir", "", "target checkout directory (default: ./<name>)")
 	fs.BoolVar(&opt.yes, "yes", false, "apply without asking (agents: always pin this)")
 	fs.BoolVar(&opt.dryRun, "dry-run", false, "print the plan and stop; changes nothing")
-	fs.BoolVar(&opt.updateCh, "check-update", false, "compare this binary against the latest release, change nothing")
+	fs.BoolVar(&opt.verify, verbVerify, false, "also run the generated tree's full gate suite "+
+		"(default: generate + tidy + docs + build only, so a scaffold starts in seconds; "+
+		"finish the gates later with gogogo verify --dir <tree>)")
+	fs.BoolVar(&opt.updateCh, verbCheckUpdate, false, "compare this binary against the latest release, change nothing")
 	// No backticks in a flag usage: `flag` reads them as the value PLACEHOLDER,
 	// so "hand over to `make dev`" printed the flag as "run make dev".
 	fs.BoolVar(&opt.run, "run", false, "hand over to make dev after a "+
 		"successful proof (takes this terminal; Ctrl-C stops dev; humans only)")
 	fs.StringVar(&opt.format, "format", planFormatText, "plan format: text|json")
-	fs.StringVar(&opt.locales, "locales", "",
+	fs.StringVar(&opt.locales, verbLocales, "",
 		"languages to ship, comma-separated (e.g. en-US,pt-BR); records locales.yml and seeds every new catalog")
 	fs.StringVar(&opt.recipes, "recipes", recipesNone,
 		"demo slices to keep: none|all|<ids> (default none; read one with: recipe source <id>)")
 	fs.StringVar(&opt.without, "without", "",
-		"optional units to trim at scaffold time, comma-separated (default none; read with: advise)")
-	fs.StringVar(&opt.shape, "shape", string(shapekit.Full),
+		"optional units to trim, comma-separated: "+withoutUsage()+" (core is never removed; read with: advise)")
+	fs.StringVar(&opt.shape, verbShape, string(shapekit.Full),
 		"product shape: full|web|api|desktop|gui|mobile (which entrypoints the tree ships)")
 	fs.Usage = func() { PrintUsage(stdout, fs) }
 	fs.SetOutput(stdout)
@@ -227,7 +253,7 @@ func validateOptions(opt *options, fs *flag.FlagSet, stdin io.Reader, stdout io.
 		// --check-update never prompts either: pure network read.
 		opt.noTUI = true
 		if opt.name == "" {
-			opt.name = "check-update"
+			opt.name = verbCheckUpdate
 		}
 	}
 	if !opt.noTUI && opt.name == "" {
@@ -253,13 +279,13 @@ func fillFromForm(opt *options, fs *flag.FlagSet, stdin io.Reader, stdout io.Wri
 	interactive := promptForm(stdin, stdout)
 	opt.name = interactive.name
 	opt.owner = interactive.owner
-	if !flagGiven(fs, "shape") {
+	if !flagGiven(fs, verbShape) {
 		opt.shape = interactive.shape
 	}
 	if !flagGiven(fs, "recipes") {
 		opt.recipes = interactive.recipes
 	}
-	if !flagGiven(fs, "locales") {
+	if !flagGiven(fs, verbLocales) {
 		opt.locales = interactive.locales
 	}
 }
@@ -339,7 +365,10 @@ func runApply(ctx context.Context, opt options, plan scaffoldPlan, stdin io.Read
 	if err := guardMutable(opt.dir); err != nil {
 		return err
 	}
-	if err := preflight(ctx, stdout, true, true, opt.format == planFormatJSON); err != nil {
+	// One probe for both checks: preflight and checkToolchainForTree used to
+	// shell `go version` / `go env GOTOOLCHAIN` again each.
+	probe := probeToolchain(ctx)
+	if err := preflightWith(ctx, stdout, true, true, opt.format == planFormatJSON, probe); err != nil {
 		return err
 	}
 	if opt.run {
@@ -347,21 +376,23 @@ func runApply(ctx context.Context, opt options, plan scaffoldPlan, stdin io.Read
 			return err
 		}
 	}
+	cloned := targetDirState(opt.dir) != targetExisting
 	if err := ensureCheckoutDir(ctx, opt, stdin, stdout); err != nil {
 		return err
 	}
-	if err := checkToolchainForTree(ctx, opt.dir, stdout, opt.format == planFormatJSON); err != nil {
+	if err := checkToolchainForTreeWith(ctx, opt.dir, stdout, opt.format == planFormatJSON, probe); err != nil {
 		return err
 	}
-	// The selector was previewed against the directory Run saw; now that the
-	// checkout exists (a clone may have just landed), resolve it again. The
-	// import gate is the difference between a product and a tree that does not
-	// build, so it runs on the tree that will be edited.
-	if serr := applyRecipeSelection(&plan, opt); serr != nil {
-		return serr
-	}
-	if werr := applyWithoutSelection(&plan, opt); werr != nil {
-		return werr
+	// Resolve the selector again only when a clone just landed: on an existing
+	// tree the plan was already resolved against the same files, and the import
+	// gate walks the whole tree per dropped slice.
+	if cloned {
+		if serr := applyRecipeSelection(&plan, opt); serr != nil {
+			return serr
+		}
+		if werr := applyWithoutSelection(&plan, opt); werr != nil {
+			return werr
+		}
 	}
 	if !opt.yes && !confirm(stdout, stdin, 0) {
 		fmt.Fprintln(stdout, "gogogo: aborted — nothing changed (re-run with --yes to skip this prompt)")

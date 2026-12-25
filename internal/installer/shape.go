@@ -19,10 +19,10 @@ import (
 // record is written by the scaffolder, and a verb that rewrote it by hand would
 // be a second way to declare the same product.
 func runShape(args []string, stdout io.Writer) error {
-	if len(args) == 0 || args[0] != "check" {
+	if len(args) == 0 || args[0] != verbCheck {
 		return &ExitError{code: 1, msg: "shape needs a subcommand: check [--dir .]"}
 	}
-	fs := flag.NewFlagSet("shape check", flag.ContinueOnError)
+	fs := flag.NewFlagSet(helpTopicShapeCheck, flag.ContinueOnError)
 	dir := fs.String("dir", ".", "tree to check")
 	quiet := fs.Bool("quiet", false, "print only failures")
 	fs.SetOutput(stdout)

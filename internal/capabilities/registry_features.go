@@ -24,6 +24,7 @@ var featureUnits = []Capability{
 	},
 	{
 		ID:        "chat",
+		Droppable: true,
 		Kind:      KindFeature,
 		Summary:   "conversation demo (persisted history + catalog answers on genui)",
 		DependsOn: []string{idGenui},
@@ -42,6 +43,7 @@ var featureUnits = []Capability{
 	},
 	{
 		ID:        "review",
+		Droppable: true,
 		Kind:      KindFeature,
 		Summary:   "review loop demo (writer → critic → classifier judge, streamed verdict)",
 		DependsOn: []string{"genkit"},
@@ -71,6 +73,7 @@ var featureUnits = []Capability{
 	},
 	{
 		ID:         "goakt",
+		Droppable:  true,
 		Kind:       KindServant,
 		Summary:    "entity actors (GoAkt: room lease + collaborative presence)",
 		RuntimeOff: "GOAKT_ENABLED=false",
@@ -98,9 +101,10 @@ var featureUnits = []Capability{
 			"mainStrips.",
 	},
 	{
-		ID:      "room",
-		Kind:    KindFeature,
-		Summary: "room presence demo (one grain per room, crash hook included)",
+		ID:        "room",
+		Droppable: true,
+		Kind:      KindFeature,
+		Summary:   "room presence demo (one grain per room, crash hook included)",
 		DependsOn: []string{
 			depSounds,
 		},
@@ -119,9 +123,10 @@ var featureUnits = []Capability{
 		},
 	},
 	{
-		ID:      "whiteboard",
-		Kind:    KindFeature,
-		Summary: "collaborative canvas (Loro + Rough.js + presence)",
+		ID:        "whiteboard",
+		Droppable: true,
+		Kind:      KindFeature,
+		Summary:   "collaborative canvas (Loro + Rough.js + presence)",
 		DependsOn: []string{
 			depCollab,
 			depSounds,
@@ -162,9 +167,10 @@ var featureUnits = []Capability{
 		},
 	},
 	{
-		ID:      "notes",
-		Kind:    KindFeature,
-		Summary: "shared plain-text notes (server-owned Loro Text + SSE)",
+		ID:        "notes",
+		Droppable: true,
+		Kind:      KindFeature,
+		Summary:   "shared plain-text notes (server-owned Loro Text + SSE)",
 		DependsOn: []string{
 			depCollab,
 			depSounds,

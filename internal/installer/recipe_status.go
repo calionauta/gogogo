@@ -40,7 +40,7 @@ func parseRecipeLookupArgs(command string, args []string) (recipeLookupArgs, err
 	fs.StringVar(&opt.catalog, "catalog", "", "catalog directory (default: <checkout>/catalog)")
 	fs.StringVar(&opt.format, "format", planFormatText, "output format: text|json")
 	localesRaw := ""
-	fs.StringVar(&localesRaw, "locales", "",
+	fs.StringVar(&localesRaw, verbLocales, "",
 		"comma-separated locale tags required by this tree (default: locales.yml, then SUPPORTED_LOCALES)")
 	fs.BoolVar(&opt.strictLocales, "strict-locales", false,
 		"treat a recipe with no locale catalog as an error")

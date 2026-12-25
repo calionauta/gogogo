@@ -22,7 +22,7 @@ import (
 
 // runRecipeCheck evaluates installed recipes without mutating the tree.
 func runRecipeCheck(args []string, stdout io.Writer) error {
-	opt, err := parseRecipeLookupArgs("check", args)
+	opt, err := parseRecipeLookupArgs(verbCheck, args)
 	if err != nil {
 		return err
 	}
@@ -33,7 +33,7 @@ func runRecipeCheck(args []string, stdout io.Writer) error {
 	if !looksLikeTemplate(root) {
 		return &ExitError{code: 1, msg: "recipe check: " + opt.dir + " is not a gogogo checkout"}
 	}
-	ids, err := statusIDs("check", root, opt.id)
+	ids, err := statusIDs(verbCheck, root, opt.id)
 	if err != nil {
 		return err
 	}

@@ -395,6 +395,28 @@ func TestExportUnitWritesOnlyTheScratchDirectory(t *testing.T) {
 	}
 }
 
+// TestExportUnitRefusalNamesTheCloneHint pins the MCP half of the foreign-tree
+// refusal: the tool error's hint is the exact clone command, not the generic
+// exit_1 line, so the model retries with a checkout instead of stopping.
+func TestExportUnitRefusalNamesTheCloneHint(t *testing.T) {
+	_, _, err := handleExportUnit(context.Background(), nil, exportArgs{
+		Unit: "sounds", Dir: t.TempDir(), To: filepath.Join(t.TempDir(), "bundle"), Format: "json",
+	})
+	if err == nil {
+		t.Fatal("a dir that is not a checkout must be refused")
+	}
+	var te toolError
+	if jerr := json.Unmarshal([]byte(err.Error()), &te); jerr != nil {
+		t.Fatalf("tool error must be the structured envelope: %v\n%s", jerr, err.Error())
+	}
+	if !strings.Contains(te.Message, "is not a gogogo checkout") {
+		t.Errorf("message = %q", te.Message)
+	}
+	if !strings.HasPrefix(te.Hint, "git clone --depth 1 https://") {
+		t.Errorf("hint = %q, want the exact git clone --depth 1 command", te.Hint)
+	}
+}
+
 // TestCapabilitiesListWithDirCarriesTheBoundary pins the half a client cannot
 // infer: with a checkout, each feature carries its card's one-line boundary, a
 // feature with no card omits the field rather than inventing one, and a dir

@@ -12,27 +12,52 @@ signals), `gogogo-recipe-authoring` (the copy-and-evolve slice contract).
 
 ## The rule that matters
 
+This file is the single owner of the ask-before-scaffold rule; every other
+surface (MCP server instructions, llms.txt, AGENTS.md, docs) links here instead
+of copying the procedure.
+
 **Never scaffold a product without asking the operator first.** Name, owner
 (GitHub org/user) and the languages the product ships are the operator's
 decisions, and a wrong one becomes a Go module path, a repo and a rename
 problem. Preview, then ask, then apply:
 
 ```
-advise_stack   need=<what the user wants in their words> [intent=<update|migrate-app|port|new-feature|scaffold>]
+advise_stack   need=<what the user wants in their words> [intent=<update|migrate-app|port|new-feature|scaffold>] [dir=<path>]
 scaffold_plan  name=<proposal>, owner=<proposal>, dir=<path>, shape=<full|web|api|desktop|gui|mobile>, recipes=<none|all|kept ids>, without=<units>
                → returns the plan. Nothing is written.
             ← ASK THE USER: name, owner, dir, shape, languages. Quote the plan's
               dropped slices and the kept ones. Do not decide for them.
-scaffold_apply name=…, owner=…, dir=…, confirm=true
+scaffold_apply name=…, owner=…, dir=…, confirm=true [verify=true]
                → clones, renames, trims, proves the build.
 ```
 
-`recipes` names the demos to KEEP (`none` = keep none and drop all seven;
-`all` = keep every demo). `without` trims non-demo optional units in the same
-pass (`dagnats,goakt,genui,credits,sounds,search,perf,offline-sync,…`); both
-are gated on real imports, so a slice kept code still imports stays and the
+Pass `dir` and `advise_stack` / `scaffold_plan` carry the tree-profile summary
+inline (`profile`), so one decision takes one call. `tree_profile` (CLI
+`gogogo profile --dir <path>`) is the detail view: per-unit rows
+(`present|partial|trimmed|absent|unmeasured`), missing `dependsOn`, migration
+tables, `.templ` count and `next` (units addable now); `format:"text"` is the
+~2 KB summary. On a foreign tree it answers with the five state counts plus a
+`note`, no per-unit rows.
+
+`recipes` names the demos to KEEP (`none` is the default — drop `chat, kiosk,
+notes, review, room, todo` (when nothing surviving imports it) and
+`whiteboard`; `all` = keep every demo). `without` trims optional units in the
+same pass (`analytics, config-view, credits, crudwire, dagnats, genui, goakt,
+graph, offline-sync, perf, review, search, sounds, whiteboard`); dropping
+`todo` also auto-drops `crudwire` (`internal/natswire`). Core units are never
+offered, and the unknown-id error lists the available ids. Both flags are
+gated on real imports, so something surviving code still imports stays and the
 plan names the importer. A heavy default is the operator's call, not yours:
 propose a lean set, show the plan, let them change it.
+
+The default apply proof is **fast**: `go mod tidy`, `go build ./cmd/web` and
+the toolchain-pin surface. The plan's `checks.verified` names what actually
+ran and `checks.deferred` lists the gates it did not — `checks.deferredCommand`
+is the one command that closes them (`gogogo verify --dir <tree> && go test
+./...`), and `checks.hint` prints the one-line reminder (`--verify` or `make
+ci-local-fast`). `--verify` / `verify:true` moves the gate suite into `verified`
+inside the apply, leaving only `go test ./...` deferred; either way, a tree
+already on disk runs `gogogo verify --dir <tree>` later to finish them.
 
 `confirm:true` is a guard against an accidental write, **not** a substitute for
 asking. The same order applies to `new_feature` (preview with `dryRun`) and to
@@ -103,7 +128,9 @@ agent has:
   a tool call, or when a human is typing.
 
 Either way the verbs are the same names: `advise` ↔ `advise_stack`,
-`--dry-run` ↔ `scaffold_plan`, `--yes` ↔ `confirm:true`.
+`--dry-run` ↔ `scaffold_plan`, `--yes` ↔ `confirm:true`, `profile --dir` ↔
+`tree_profile`; `gogogo verify --dir <tree>` closes the gates a fast scaffold
+deferred.
 
 ## Scope rails (for gateways and shared machines)
 
@@ -129,9 +156,11 @@ on **how much of the core the user wants**, and the `export` list is short:
    directory; their tree is never touched. Core infra (`auth`, `database`,
    `queue`, `rbac`, `llm`, `ui`, `account`) is **not** exportable standalone —
    `docs/porting-into-an-existing-app.md` says so explicitly.
-2. **Adopt the whole core** — `advise_stack` with `intent=migrate-app`: freeze
-   the legacy app as a parity oracle, scaffold fresh
-   (`--shape web --recipes none --without <heavy units>`), then build domain
+2. **Adopt the whole core** — measure first with `gogogo profile --dir <proj>`
+   (`tree_profile`), then `advise_stack` with `intent=migrate-app`: freeze
+   the legacy app as a parity oracle, scaffold fresh with the lean preset
+   (preview command: docs/getting-started.md#print-the-lean-preset, or
+   `advise --need lean`), then build domain
    slices with `new_feature` on top of the core primitives
    (`auth.EnsureGuest`/`OnGuestPromote`/GuestSession, `rbac.RegisterPublicWrite`,
    `ui.FocusShell`, `queue.SSEHub.NotifyDoc`, `llm.NewRegistryFromConfig`).
@@ -163,4 +192,8 @@ follows the house rules and one that improvises.
 A scaffold is not done when the files exist. Read what the tool proved:
 `gogogo doctor --json` (preflight), `gogogo generate --check` (owned-file
 drift), the build output from `scaffold_apply`, and `recipe check <id>` for
-each slice. Report what passed — never claim a build you did not see.
+each slice. Read `checks.verified` against `checks.deferred`: the fast default
+proves tidy + build + the pin surface, and the deferred gates stay unclaimed
+until `gogogo verify --dir <tree>` (or `--verify` at scaffold time) and
+`go test ./...` run. Report what passed — never claim a build or gate you did
+not see.

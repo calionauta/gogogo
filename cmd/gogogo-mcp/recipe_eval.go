@@ -21,7 +21,7 @@ import (
 // one when the id is omitted.
 type recipeCheckArgs struct {
 	ID     string `json:"id,omitempty" jsonschema:"recipe id (omit to check every installed recipe)"`
-	Dir    string `json:"dir,omitempty" jsonschema:"target checkout directory (required)"`
+	Dir    string `json:"dir" jsonschema:"target checkout directory (required)"`
 	Format string `json:"format,omitempty" jsonschema:"text or json (default json for tools)"`
 }
 
@@ -32,7 +32,7 @@ type recipeCheckArgs struct {
 // so the flag that turns it OFF is the one worth carrying.
 type recipeTestArgs struct {
 	ID     string `json:"id,omitempty" jsonschema:"recipe id (omit to test every installed recipe)"`
-	Dir    string `json:"dir,omitempty" jsonschema:"target checkout directory (required)"`
+	Dir    string `json:"dir" jsonschema:"target checkout directory (required)"`
 	NoRace bool   `json:"noRace,omitempty" jsonschema:"skip the race detector (the CLI's --race=false): the fast TDD loop"`
 	Run    string `json:"run,omitempty" jsonschema:"pass -run <regexp> to the test run"`
 	List   bool   `json:"list,omitempty" jsonschema:"print the derived packages instead of running them"`

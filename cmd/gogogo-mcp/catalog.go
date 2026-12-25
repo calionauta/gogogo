@@ -23,10 +23,13 @@ var toolCatalog = []toolDef{
 			"it is the registry only, so it answers from anywhere. Pass `dir` (a gogogo checkout) and each " +
 			"feature also carries `owns` — the one-line boundary from its docs/domain card, so a client " +
 			"choosing a unit sees what the slice is for, not just its id. Use it to look up an id or " +
-			"off-switch; use advise_stack to decide WHICH ones apply.",
-		params: "`dir?`",
+			"off-switch; use advise_stack to decide WHICH ones apply. JSON is compact by default; " +
+			"`format: text` is the smaller agent summary (counts, id, kind, summary, off switch, owns).",
+		params: "`dir?`, `format?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleCapabilitiesList) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[capabilitiesArgs](t, nil), handleCapabilitiesList)
+		},
 	},
 	{
 		name: "build_prerequisites",
@@ -36,7 +39,9 @@ var toolCatalog = []toolDef{
 			"(tursogo -> ncruces) and the mobile limits. Same text as `gogogo --help`.",
 		params: "`platform?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleBuildPrerequisites) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[buildArgs](t, nil), handleBuildPrerequisites)
+		},
 	},
 	{
 		name: "sync_prerequisites",
@@ -47,7 +52,9 @@ var toolCatalog = []toolDef{
 			"changes nothing.",
 		params: "—",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleSyncPrerequisites) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[struct{}](t, nil), handleSyncPrerequisites)
+		},
 	},
 	{
 		name: "version_status",
@@ -60,33 +67,46 @@ var toolCatalog = []toolDef{
 			"CLI `gogogo migrate`.",
 		params: "`dir?`, `format?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleVersionStatus) },
+		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, toolSchema[versionArgs](t, nil), handleVersionStatus) },
 	},
 	{
 		name: "scaffold_plan",
 		desc: "Preview scaffolding a checkout (validates name and owner, shows the " +
-			"plan envelope). Changes nothing. `recipes` (none|all|<ids>) names the demo " +
+			"plan envelope). Changes nothing. The plan carries `summary` (keep/drop counts), " +
+			"`dropped` (every outgoing unit id), `next` (the concrete apply command) and " +
+			"`checks` split into `verified` (what the fast proof actually ran) vs `deferred` " +
+			"(the gates it did not run, with `deferredCommand` to close them). " +
+			"`recipes` (none|all|<ids>) names the demo " +
 			"slices to keep (default none; non-kept demos are removed unless surviving code " +
 			"imports them). `without` names comma-separated optional units to trim " +
 			"(dagnats,goakt,whiteboard,config-view,credits,sounds,genui,review,search,perf,offline-sync). " +
 			"Read a slice with recipe_source; copy one with recipe_install. " +
 			"Requires a gogogo checkout at `dir` unless it does not exist yet (then it " +
 			"previews the clone) — on an unrelated project it cannot preview anything, " +
-			"so call advise_stack for guidance instead. `shape` prunes entrypoints " +
+			"so call advise_stack for guidance instead. On an existing tree the plan embeds the " +
+			"same `profile` summary advise_stack(dir) returns (tree, module, counts per state, " +
+			"next), so one call answers what the tree already has; a fresh path has no profile. " +
+			"`shape` prunes entrypoints " +
 			"(web/api/desktop/gui/mobile); `full` keeps every target.",
 		params: "`name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleScaffoldPlan) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[scaffoldPlanArgs](t, shapeEnum), handleScaffoldPlan)
+		},
 	},
 	{
 		name: "scaffold_apply",
 		desc: "Scaffold a checkout (drop unkept demo slices and `without` units, " +
-			"rename, apply the shape, prove with templ/tidy/build). Requires confirm:true. " +
+			"rename, apply the shape, prove with templ/sqlc/tidy/build — the fast default). " +
+			"Requires confirm:true. Set `verify:true` to also run the generated tree's full " +
+			"gate suite (slow; normally a later make ci-local-fast in that tree). " +
 			"Mutates the target tree; " +
 			"only for a gogogo checkout or a path to scaffold into.",
-		params: "`name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`, `confirm: true`",
+		params: "`name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`, `confirm: true`, `verify?`",
 		effect: "Yes (`confirm:true`)",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleScaffoldApply) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[scaffoldArgs](t, shapeEnum), handleScaffoldApply)
+		},
 	},
 	{
 		name: "migrate_plan",
@@ -97,7 +117,7 @@ var toolCatalog = []toolDef{
 			"deliberately; nothing here edits the tree. CLI equivalent: `gogogo migrate`.",
 		params: "`from?`, `to?`, `dir?`, `changelog?`, `files?`, `format?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleMigratePlan) },
+		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, toolSchema[migrateArgs](t, nil), handleMigratePlan) },
 	},
 	{
 		name: "export_unit",
@@ -106,10 +126,12 @@ var toolCatalog = []toolDef{
 			"into the scratch `to` directory and writes PORTING.md with the measured " +
 			"wiring — routes it registers, imports to rewrite, what YOU must write " +
 			"by hand — plus the proof commands. Changes nothing in `dir` and nothing " +
-			"outside `to`; apply it deliberately, it is a copy and not an installer.",
+			"outside `to`; apply it deliberately, it is a copy and not an installer. " +
+			"A `dir` that is not a template checkout is refused with the exact " +
+			"`git clone --depth 1` command to get one, in the hint field.",
 		params: "`unit`, `dir`, `to`, `module?`, `format?`",
 		effect: "Only writes `to`",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleExportUnit) },
+		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, toolSchema[exportArgs](t, nil), handleExportUnit) },
 	},
 	{
 		name: "new_feature",
@@ -120,7 +142,7 @@ var toolCatalog = []toolDef{
 			"checkout) and `name` (kebab-case, unused).",
 		params: "`name`, `dir`, `confirm: true`, `dryRun?`",
 		effect: "Yes (`confirm:true`)",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleNewFeature) },
+		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, toolSchema[newFeatureArgs](t, nil), handleNewFeature) },
 	},
 	{
 		name: "locales",
@@ -131,7 +153,7 @@ var toolCatalog = []toolDef{
 			"against this answer. Every product ships English; anything else is the operator's call.",
 		params: "`dir?`, `set?`, `confirm: true`, `format?`",
 		effect: "Only with `set`, needs `confirm`",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleLocales) },
+		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, toolSchema[localesArgs](t, nil), handleLocales) },
 	},
 	{
 		name: "recipe_source",
@@ -141,7 +163,9 @@ var toolCatalog = []toolDef{
 			"wants the copy owned (receipt + update debt). Changes nothing, anywhere.",
 		params: "`id`, `dir?`, `version?`, `file?`, `src?`, `format?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeSource) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeSourceArgs](t, nil), handleRecipeSource)
+		},
 	},
 	{
 		name: "recipe_receipts",
@@ -151,7 +175,9 @@ var toolCatalog = []toolDef{
 			"package scope — all of which read the hash. Runs in `make check-recipes`.",
 		params: "`dir?`, `write?`, `confirm: true`, `format?`",
 		effect: "Only with `write`, needs `confirm`",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeReceipts) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[receiptsArgs](t, nil), handleRecipeReceipts)
+		},
 	},
 	{
 		name: "recipe_install",
@@ -161,7 +187,9 @@ var toolCatalog = []toolDef{
 			"For a catalog entry, also provide entry and the pristine contents directory.",
 		params: "`src`, `dir`, `confirm: true`, `dryRun?`, `entry?`, `format?`",
 		effect: "Yes (`confirm:true`)",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeInstall) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeInstallArgs](t, nil), handleRecipeInstall)
+		},
 	},
 	{
 		name: "recipe_update",
@@ -169,7 +197,9 @@ var toolCatalog = []toolDef{
 			"requires confirm:true (or dryRun:true to preview), plus src and dir.",
 		params: "`src`, `dir`, `confirm: true`, `dryRun?`, `entry?`, `format?`",
 		effect: "Yes (`confirm:true`)",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeUpdate) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeUpdateArgs](t, nil), handleRecipeUpdate)
+		},
 	},
 	{
 		name: "recipe_uninstall",
@@ -178,7 +208,9 @@ var toolCatalog = []toolDef{
 			"without it returns the removal plan.",
 		params: "`id`, `dir`, `confirm: true`, `format?`",
 		effect: "Yes (`confirm:true`)",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeUninstall) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeUninstallArgs](t, nil), handleRecipeUninstall)
+		},
 	},
 	{
 		name: "recipe_enable",
@@ -186,7 +218,9 @@ var toolCatalog = []toolDef{
 			"the next boot mounts its routes and starts its workers. Requires confirm:true.",
 		params: "`id`, `dir`, `confirm: true`, `db?`, `format?`",
 		effect: "Yes (`confirm:true`)",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeEnable) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeEnableArgs](t, nil), handleRecipeEnable)
+		},
 	},
 	{
 		name: "recipe_disable",
@@ -194,7 +228,9 @@ var toolCatalog = []toolDef{
 			"The code and its data stay; the next boot skips its routes and workers. Requires confirm:true.",
 		params: "`id`, `dir`, `confirm: true`, `db?`, `format?`",
 		effect: "Yes (`confirm:true`)",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeDisable) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeDisableArgs](t, nil), handleRecipeDisable)
+		},
 	},
 	{
 		name: "recipe_status",
@@ -202,14 +238,18 @@ var toolCatalog = []toolDef{
 			"Changes nothing and needs no confirmation.",
 		params: "`dir`, `id?`, `catalog?`, `format?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeStatus) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeStatusArgs](t, nil), handleRecipeStatus)
+		},
 	},
 	{
 		name:   "recipe_outdated",
 		desc:   "Read-only recipe version check: compares each installed recipe's recorded version against the latest catalog version (catalog/<id>/<version>.yaml, default <dir>/catalog). A recipe behind the latest is a verdict, not an error; receipts without a version or recipes without a catalog entry report unknown.",
 		params: "`dir`, `id?`, `catalog?`, `format?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeOutdated) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeOutdatedArgs](t, nil), handleRecipeOutdated)
+		},
 	},
 	{
 		name: "recipe_list",
@@ -218,7 +258,7 @@ var toolCatalog = []toolDef{
 			"appears here without a help edit. Changes nothing.",
 		params: "`dir?`, `format?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeList) },
+		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, toolSchema[recipeListArgs](t, nil), handleRecipeList) },
 	},
 	{
 		name: "recipe_describe",
@@ -229,7 +269,9 @@ var toolCatalog = []toolDef{
 			"existing count instead of inventing a second one. Changes nothing.",
 		params: "`id`, `dir?`, `format?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeDescribe) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeDescribeArgs](t, nil), handleRecipeDescribe)
+		},
 	},
 	{
 		name: "recipe_check",
@@ -240,7 +282,9 @@ var toolCatalog = []toolDef{
 			"every installed recipe. Changes nothing.",
 		params: "`id?`, `dir`, `format?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeCheck) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeCheckArgs](t, nil), handleRecipeCheck)
+		},
 	},
 	{
 		name: "recipe_test",
@@ -251,7 +295,7 @@ var toolCatalog = []toolDef{
 			"so it needs Go on PATH; the CLI equivalent is `gogogo recipe test`.",
 		params: "`id?`, `dir`, `noRace?`, `run?`, `list?`",
 		effect: "No (runs the recipe's own tests)",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeTest) },
+		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, toolSchema[recipeTestArgs](t, nil), handleRecipeTest) },
 	},
 	{
 		name: "recipe_invoke",
@@ -261,30 +305,62 @@ var toolCatalog = []toolDef{
 			"server's API. A mutating verb changes server state, so read recipe_describe first.",
 		params: "`id`, `verb`, `server`, `session`, `params?`, `dir?`, `format?`",
 		effect: "Server state (mutating verbs only)",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleRecipeInvoke) },
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[recipeInvokeArgs](t, nil), handleRecipeInvoke)
+		},
+	},
+	{
+		name: "tree_profile",
+		desc: "Read-only deterministic scan of a project tree: module path, Go version, direct " +
+			"requires, installed recipe receipts, SQL migration tables, .templ file count, and, on a " +
+			"gogogo checkout, one row per registry unit (present|partial|trimmed|absent|unmeasured) " +
+			"with the dependsOn neighbours it is still missing plus `next` (units absent or trimmed " +
+			"whose dependencies are present — what can be added now). On a foreign (non-gogogo) tree " +
+			"the per-unit rows are replaced by the five state `counts` and a `note` that it is not a " +
+			"gogogo checkout, with no `next`; the agent chooses what to port from that summary plus " +
+			"advise_stack's copy surface. Reads files only (go.mod, *.sql under migrations/, *.templ, " +
+			"owned paths): no build, no type check, so an absent row means the scan found no owned " +
+			"path, never a guess about what the app does. JSON is compact by default; `format: text` " +
+			"is the ~2 KB summary on a gogogo checkout (tree, module, states, next). The DETAIL " +
+			"view: advise_stack(dir) and scaffold_plan already embed the counts summary as `profile`, " +
+			"so call tree_profile only when you need the per-unit rows (summary, dependsOn, " +
+			"blockedBy), tables or templ count.",
+		params: "`dir`, `format?`",
+		effect: "No",
+		add: func(s *mcp.Server, t *mcp.Tool) {
+			mcp.AddTool(s, toolSchema[treeProfileArgs](t, nil), handleTreeProfile)
+		},
 	},
 	{
 		name: "advise_stack",
 		desc: "Opinions, not changes: which units to keep for a use-case, how each " +
 			"switches off, and the exact command ROUTE for the goal. " +
-			"Empty need returns the full map; no preset matched means decide from the " +
-			"capabilities table or retry with broader terms. Business-language fit per " +
+			"Preset-first and compact: when a preset matches, the answer is that preset's " +
+			"keep/remove units only (no capability dump, no repeated rules); a need that " +
+			"matches nothing returns the closest presets plus the slim capability index " +
+			"(id + summary). Pass `full:true` for the whole map (global rules plus every " +
+			"capability's removal path, off switch and owned dirs); an empty need is the " +
+			"full map. Business-language fit per " +
 			"unit: https://calionauta.github.io/gogogo/docs/use-cases/. Start here when " +
 			"deciding. Pass `intent` (update|migrate-app|port|new-feature|scaffold) to get " +
 			"the ordered commands for that goal; omitted = inferred from `need`, and the " +
 			"answer says which it used. Pass `dir` so the answer can say whether that " +
-			"path is a gogogo checkout: a tree that is NOT one gets its own scope with " +
+			"path is a gogogo checkout AND embed the measured tree-profile summary as `profile` " +
+			"(tree, module, counts per state present|partial|trimmed|absent|unmeasured, next — " +
+			"no per-unit rows) with each capability row's `state` in the same five words: one " +
+			"call, one decision, no tree_profile first. A tree that is NOT a gogogo checkout " +
+			"gets its own scope with " +
 			"the copy surface (owned paths) and the export route, instead of 'cannot'. " +
-			"Answers in one of four scopes: `template` (a gogogo-shaped need, or " +
-			"anything unmatched — the full map instead of a guess), " +
+			"Answers in one of four scopes: `template` (a gogogo-shaped need — preset-only " +
+			"when one matches, closest presets + slim index on zero match), " +
 			"`exception-to-go` (a Zig need — the gate, nothing installs under it), " +
 			"`go-standards` (a need that forbids dependencies), " +
 			"`foreign-tree` (dir is not a gogogo checkout — port, do not install). " +
 			"The Go coding standards it enforces are the gogogo-coding-standards skill — " +
 			"https://github.com/calionauta/gogogo (install: " +
 			"npx skills add calionauta/gogogo); it is not shipped in this binary.",
-		params: "`need?`, `intent?`, `dir?`, `format?`",
+		params: "`need?`, `intent?`, `dir?`, `format?`, `full?`",
 		effect: "No",
-		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, t, handleAdvise) },
+		add:    func(s *mcp.Server, t *mcp.Tool) { mcp.AddTool(s, toolSchema[adviseArgs](t, intentEnum), handleAdvise) },
 	},
 }

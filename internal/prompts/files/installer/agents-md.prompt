@@ -1,9 +1,9 @@
 ---
 name: installer/agents-md
-description: "AGENTS.md written into every scaffolded project: upstream-first rule plus the machine-read provenance lines."
+description: "AGENTS.md written into every scaffolded project: upstream-first rule, the Commands block and skills reading order, plus the machine-read provenance lines."
 version: 1
 output: text
-variables: [project, toolchain, template_ref, template_commit, removed, removed_paths]
+variables: [project, toolchain, template_ref, template_commit, removed, removed_paths, shipped]
 ---
 # AGENTS — upstream-first rule
 
@@ -16,6 +16,57 @@ This project ({{project}}) was scaffolded from
 file, image and doc against. A builder older than the tree either refuses
 outright or downloads the pinned toolchain mid-build, so the pin lives in one
 place instead of drifting per file.
+
+## Commands
+
+The evolution CLI is NOT shipped in this tree — what ships is the product:
+`{{project}}` (consumer CLI) and `{{project}}-mcp` (consumer MCP), both talking
+to the running server. Install the evolution CLI on your machine when you need
+it, and run the tree's own gates with make:
+
+    go install github.com/calionauta/gogogo/cmd/gogogo@latest   # evolution CLI: recipe, new feature, verify
+    make dev                 # air reload against a fresh data dir
+    make ci-local-fast       # cheap gate: scoped lint + changed-package tests
+    make verify-local        # boots the real binary; prints the URL a human clicks
+
+A scaffold is fast by default, so the tree gate suite is DEFERRED. Finish it
+in one command before you call the tree green:
+
+    gogogo verify --dir .    # refresh the derived files and run the deferred gates
+
+To run those gates inside the scaffold proof instead, pass `--verify`
+(`--verify` never runs the full `go test ./...` suite — that stays yours):
+
+    gogogo --name {{project}} --no-tui --yes --verify --dir ./{{project}}
+
+## Skills: read in this order
+
+`skills/` holds the authoring skills; `.agents/skills/` is where an agent host
+registers them by name. Read them in this order before the first matching edit
+— ui, then coding standards, then recipe authoring:
+
+1. `{{project}}-ui` (`skills/{{project}}-ui/SKILL.md`) — DaisyUI vocabulary,
+   Templ markup, Datastar signals, themes. Read before any `.templ`, CSS or
+   theme change.
+2. `{{project}}-coding-standards` (`skills/{{project}}-coding-standards/SKILL.md`)
+   — Go and template gates: concurrency, Datastar, perf, exception-to-go.
+3. `{{project}}-recipe-authoring` (`skills/{{project}}-recipe-authoring/SKILL.md`)
+   — the recipe contract. Read before adding a feature or editing a recipe.
+
+`skills/daisyui/SKILL.md` is the vendored component vocabulary and
+`skills/stelow-workflow-coding-standards/SKILL.md` the vendored universal
+rules. Read the sections a change touches, not the whole file. If the skills
+directory is missing from this tree, the rules still apply — the upstream
+copies live at https://github.com/calionauta/gogogo/tree/master/skills.
+
+## Navigating Go code
+
+Standard tooling first, no new dependency: `go doc <package>.<Symbol>` reads
+a symbol's contract and `go list ./...` maps this module's packages. If your
+host has `gopls` or a Go MCP server, treat it as an optional development
+tool (diagnostics, references) — it is not shipped in this tree, the
+product, or the evolution CLI. The upstream-first rule below still decides
+what you write.
 
 ## Before creating a feature, find the best base recipe
 
@@ -48,12 +99,10 @@ metric, a panel, a job, a table. Read `recipe describe` first.
 
 ## Before creating a feature or installing a library, check upstream first
 
-The template already ships: auth (owned argon2id + sessions), todo + realtime, background
-jobs + retry (goqite + retry-go), durable workflows (DagNats over JetStream),
-collaborative whiteboard (Loro CRDT), durable offline writes (page outbox +
-NATS Leaf Node + idempotency), DaisyUI + themes, AI suggest + credits/BYOK
-(GoAI + ai-credits), and admin surfaces. Do NOT add a dependency or a parallel
-implementation before checking whether upstream already has it.
+This tree ships: {{shipped}}. Its full per-unit inventory is
+docs/unit-contracts.md — a unit it does not list was trimmed at scaffold time.
+Do NOT add a dependency or a parallel implementation before checking whether
+upstream already has it.
 
 1. Fetch the map: https://calionauta.github.io/gogogo/llms.txt
 2. Read the relevant page: https://calionauta.github.io/gogogo/docs/<slug>/

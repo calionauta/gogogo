@@ -25,6 +25,19 @@ empty. Nothing in `--dir` changes, and nothing outside `--to` is written. The
 dependency closure comes along: exporting `whiteboard` also exports `sounds`,
 because the board page calls `@sounds.SoundAssets()`.
 
+`--dir` must be a template checkout: `export` copies OUT of one. Pointed at a
+foreign tree it refuses instead of half-working, and the refusal names the
+exact command that fixes it:
+
+```bash
+git clone --depth 1 https://github.com/calionauta/gogogo /tmp/gogogo-template
+gogogo export whiteboard --dir /tmp/gogogo-template --to /tmp/port-whiteboard
+```
+
+`export` never runs that clone itself (no git or no network must refuse at
+once, not hang), and `--format json` puts the command in the refusal's `hint`
+field — the MCP `export_unit` tool reports the same hint.
+
 ## What you are actually taking
 
 | Piece | Portable as-is? |

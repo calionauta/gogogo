@@ -12,6 +12,68 @@ import (
 	"github.com/calionauta/gogogo/internal/prompts"
 )
 
+// shippedClaim is one entry in the generated AGENTS.md's "This tree ships"
+// sentence. ids are the recipe/unit ids whose removal makes the claim false,
+// so a lean tree never advertises a trimmed unit. Empty ids are template core
+// and always remain. Unknown or foreign ids match nothing, leaving the
+// sentence untouched.
+type shippedClaim struct {
+	text string
+	ids  []string
+}
+
+// shippedClaims is ordered: the generated sentence must stay stable for tests
+// and diffs across scaffolds.
+var shippedClaims = []shippedClaim{
+	{text: "auth (owned argon2id + sessions)"},
+	{text: "todo + realtime", ids: []string{recipeTodo}},
+	{text: "background jobs + retry (goqite + retry-go)"},
+	{text: "durable workflows (DagNats over JetStream)", ids: []string{unitDagnats}},
+	{text: "collaborative whiteboard (Loro CRDT)", ids: []string{unitWhiteboard}},
+	{
+		text: "durable offline writes (page outbox + NATS Leaf Node + idempotency)",
+		ids:  []string{unitOfflineSync},
+	},
+	{text: "DaisyUI + themes"},
+	{text: "AI suggest (GoAI)", ids: []string{recipeTodo}},
+	{text: "credits/BYOK ledger (ai-credits)", ids: []string{unitCredits}},
+	{text: "admin surfaces", ids: []string{unitConfigView}},
+}
+
+// shippedUnits renders the kept highlights for the generated AGENTS.md from
+// the tree's merged removal provenance.
+func shippedUnits(removed []string) string {
+	gone := make(map[string]bool, len(removed))
+	for _, id := range removed {
+		gone[strings.TrimSpace(id)] = true
+	}
+	parts := make([]string, 0, len(shippedClaims))
+	for _, c := range shippedClaims {
+		kept := true
+		for _, id := range c.ids {
+			if gone[id] {
+				kept = false
+				break
+			}
+		}
+		if kept {
+			parts = append(parts, c.text)
+		}
+	}
+	return joinAnd(parts)
+}
+
+// joinAnd renders a comma list with "and" before the last entry.
+func joinAnd(items []string) string {
+	switch len(items) {
+	case 0:
+		return "the core shell only"
+	case 1:
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + ", and " + items[len(items)-1]
+}
+
 // writeAgents writes the generated AGENTS.md for a drop list of builtin units,
 // deriving each unit's paths from the registry instead of a `features/<id>`
 // convention: a unit can own directories outside its feature folder
@@ -54,6 +116,7 @@ func writeAgentsWith(ctx context.Context, dir, projectName string, removedIDs, r
 		"template_commit": gitHead(ctx, dir),
 		"removed":         list,
 		"removed_paths":   paths,
+		"shipped":         shippedUnits(removedIDs),
 	})
 	t, err := openTree(dir)
 	if err != nil {
@@ -147,7 +210,7 @@ func parseProvenanceLine(re *regexp.Regexp, raw []byte) []string {
 		return nil
 	}
 	value := strings.TrimSpace(string(m[1]))
-	if value == "" || value == "none" {
+	if value == "" || value == keepNone {
 		return nil
 	}
 	var out []string

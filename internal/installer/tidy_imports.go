@@ -40,6 +40,36 @@ func pruneUnusedImportLines(lines []string) []string {
 	return out
 }
 
+// pruneUnusedLifecycleCtx drops the boot-scope declaration a full trim
+// orphaned. cmd/web/main.go declares lifecycleCtx for the dagnats, jetstream
+// and presence-federation calls; a tree where every one of them was dropped
+// fails on `declared and not used: lifecycleCtx`. The declaration, its defer
+// and its doc comment go together — leaving the comment would be prose about
+// code that no longer exists.
+func pruneUnusedLifecycleCtx(lines []string) []string {
+	mentions := 0
+	decl := -1
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "//") || !strings.Contains(line, "lifecycleCtx") {
+			continue
+		}
+		mentions++
+		decl = i
+	}
+	if mentions != 1 || !strings.Contains(lines[decl], "lifecycleCtx, stopLifecycle :=") {
+		return lines
+	}
+	end := decl
+	if end+1 < len(lines) && strings.Contains(lines[end+1], "defer stopLifecycle()") {
+		end++
+	}
+	start := decl
+	for start > 0 && strings.HasPrefix(strings.TrimSpace(lines[start-1]), "//") {
+		start--
+	}
+	return slices.Concat(lines[:start], lines[end+1:])
+}
+
 // usedIdents collects every identifier the file names outside its own import
 // declarations: the import names themselves are not uses.
 func usedIdents(file *ast.File) map[string]bool {

@@ -29,12 +29,12 @@ Claude Code (`~/.claude.json`) / Cursor (`~/.cursor/mcp.json`) / BB:
 <!-- MCP:TOOLS:START -->
 | Tool | Params | Effect |
 |---|---|---|
-| `capabilities_list` | `dir?` | No |
+| `capabilities_list` | `dir?`, `format?` | No |
 | `build_prerequisites` | `platform?` | No |
 | `sync_prerequisites` | — | No |
 | `version_status` | `dir?`, `format?` | No |
 | `scaffold_plan` | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?` | No |
-| `scaffold_apply` | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`, `confirm: true` | Yes (`confirm:true`) |
+| `scaffold_apply` | `name`, `owner?`, `dir?`, `format?`, `shape?`, `recipes?`, `without?`, `confirm: true`, `verify?` | Yes (`confirm:true`) |
 | `migrate_plan` | `from?`, `to?`, `dir?`, `changelog?`, `files?`, `format?` | No |
 | `export_unit` | `unit`, `dir`, `to`, `module?`, `format?` | Only writes `to` |
 | `new_feature` | `name`, `dir`, `confirm: true`, `dryRun?` | Yes (`confirm:true`) |
@@ -53,7 +53,8 @@ Claude Code (`~/.claude.json`) / Cursor (`~/.cursor/mcp.json`) / BB:
 | `recipe_check` | `id?`, `dir`, `format?` | No |
 | `recipe_test` | `id?`, `dir`, `noRace?`, `run?`, `list?` | No (runs the recipe's own tests) |
 | `recipe_invoke` | `id`, `verb`, `server`, `session`, `params?`, `dir?`, `format?` | Server state (mutating verbs only) |
-| `advise_stack` | `need?`, `intent?`, `dir?`, `format?` | No |
+| `tree_profile` | `dir`, `format?` | No |
+| `advise_stack` | `need?`, `intent?`, `dir?`, `format?`, `full?` | No |
 <!-- MCP:TOOLS:END -->
 
 The table is **generated** from `catalog.go`, the file the server serves from:
@@ -61,7 +62,8 @@ the last column is what each tool changes, and the full description of every
 tool is in [docs/mcp.md](../../docs/mcp.md#tools). Change the catalog, run
 `make docs-index`, and both tables follow.
 
-Formats default to `json` on this transport (humans get text on the CLI).
+Formats default to compact `json` on this transport (humans get text on the
+CLI); `format:"text"` is the smaller agent summary where the tool has one.
 Mutating tools return the same envelopes the CLI prints, including
 `buildOk:false` with compiler output instead of silence.
 

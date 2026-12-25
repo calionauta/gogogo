@@ -292,6 +292,7 @@ func blockEndLine(lines []string, start int, r stripRule) int {
 // the result still parses.
 func writeSourceLines(tree *treeFS, path string, lines []string) error {
 	if strings.HasSuffix(path, ".go") {
+		lines = pruneUnusedLifecycleCtx(lines)
 		lines = pruneUnusedImportLines(lines)
 	}
 	body := strings.Join(lines, "\n")

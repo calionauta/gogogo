@@ -204,7 +204,7 @@ Full strategy: `references/go-testing.md`.
   truth is a design bug, not a sync problem.
 - Ephemeral coordination gets bounds, not hope: a stream that nobody
   replays gets `MaxAge`+`MaxBytes` (APP_CRUD 7d/512MB). Pin bounds in tests
-  against `StreamInfo` (see `internal/nats/retention_test.go`).
+  against `StreamInfo` (see `internal/natswire/wire_test.go`).
 - Backup/restore: `scripts/backup.sh` (`.backup` + `integrity_check` per
   `.db`, JetStream when the `nats` CLI reaches the server) and
   `scripts/restore.sh --dry-run` (monthly drill). Never `cp` a live
@@ -242,12 +242,16 @@ Full rules: `references/datastar.md`.
   card in [`docs/unit-contracts.md`](../../docs/unit-contracts.md) first: it
   lists the routes and generated queries the unit already owns.
 - **A capability entry is data, not a scaffold choice.** Every entry in
-  `internal/capabilities` ships in the tree: scaffold has no keep/drop list and
-  asks name and owner only. The row's `Kind` (`core`/`servant`/`feature`) says
-  what disappears with the unit; a `feature` goes through `gogogo recipe
-  uninstall <id>` (or `recipe_uninstall` over MCP) and a `servant` is deleted by
-  hand along with its wiring call. `recipe install` / `recipe_update` /
-  `recipe_status` and their MCP twins are the same engine.
+  `internal/capabilities` ships in the tree; what a scaffold keeps is decided by
+  `--shape` (entrypoints only), `--recipes` (demo slices to keep, `none` by
+  default) and `--without` (optional units by id, including `crudwire`, which
+  also drops automatically with `todo`). Every trim is gated on real imports: a
+  slice surviving code still imports stays and the plan names the importer. The
+  row's `Kind` (`core`/`servant`/`feature`) says what disappears with the unit; a
+  `feature` goes through `gogogo recipe uninstall <id>` (or `recipe_uninstall`
+  over MCP) and a `servant` is deleted by hand along with its wiring call.
+  `recipe install` / `recipe_update` / `recipe_status` and their MCP twins are
+  the same engine.
 - **New feature code goes in `features/<feature>/handlers/`.** That package is
   the live surface: chi routes, owned auth, `dbgen` queries called directly, the
   same Templ components, the same SSE wire. The entry file is `chi.go` in every
@@ -340,6 +344,7 @@ Full gate: `references/exception-to-go.md` (summary) + `docs/exception-to-go.md`
 | Templ | `make templ && make datastar-lint` (when `.templ` changed) |
 | Sizes/scope | pre-commit `file-sizes` + the registry's coverage test |
 | Tests | `go test -race <pkgs>`; full `make ci-local`; stamp `make signoff` |
+| Scaffold proof | default is **fast** — tidy, build and the toolchain-pin surface; the plan's `checks.deferred` names what did not run. Pass `--verify` on the scaffold (`verify:true` over MCP), or run `gogogo verify --dir <proj>` later on an existing tree, to close the gate suite (only `go test ./...` stays deferred) |
 | Vuln/deadcode | pre-push `govulncheck`, `deadcode -test` |
 | Secrets | pre-commit + CI `gitleaks` (`bin/check-secrets.sh`); keys in `~/.secrets/` (600) or age `.env.age` via `bin/init-secrets` — never in git, chat-visible commands, or fixtures; never print values (lengths/names only); `go run ./cmd/check-secrets-env` gates secret-env *sites* (config loader, secrets loader, narrow allowlist) |
 | Uninterruptible waits | `forbidigo` (no `time.Sleep` in production; tests exempt) |

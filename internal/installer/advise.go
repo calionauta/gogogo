@@ -30,10 +30,15 @@ type advisePreset struct {
 // Dirs/Files are the owned paths: what to copy when the target is a foreign
 // (non-scaffolded) codebase that `add` refuses.
 type adviseCap struct {
-	ID         string   `json:"id"`
-	Kind       string   `json:"kind"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind,omitempty"`
+	Droppable bool   `json:"droppable,omitempty"`
+	// State is the measured tree state of this capability when a dir was
+	// scanned: present|partial|trimmed|absent|unmeasured — the same five words
+	// tree_profile uses. Empty when no dir was given (nothing was measured).
+	State      string   `json:"state,omitempty"`
 	Summary    string   `json:"summary"`
-	Remove     string   `json:"remove"`
+	Remove     string   `json:"remove,omitempty"`
 	RuntimeOff string   `json:"runtimeOff,omitempty"`
 	Note       string   `json:"note,omitempty"`
 	Dirs       []string `json:"dirs,omitempty"`
@@ -57,11 +62,20 @@ type adviseDoc struct {
 	// when the caller named it, "detected" when the wording implied it,
 	// "default" when a non-checkout path left porting as the only step that
 	// can work. Empty intent means no route — never a guess.
-	Intent       string         `json:"intent,omitempty"`
-	IntentSource string         `json:"intentSource,omitempty"`
-	Next         []adviseStep   `json:"next,omitempty"`
-	Rules        []string       `json:"rules"`
-	Presets      []advisePreset `json:"presets,omitempty"`
+	Intent       string `json:"intent,omitempty"`
+	IntentSource string `json:"intentSource,omitempty"`
+	// Profile is the tree-profile summary measured from dir: tree kind,
+	// module, per-state counts and the addable-now list. Omitted when no path
+	// was given or it could not be scanned; the per-unit rows stay in
+	// tree_profile.
+	Profile *ProfileSummary `json:"profile,omitempty"`
+	Next    []adviseStep    `json:"next,omitempty"`
+	// Rules are omitted from the compact preset-first answer; empty need and
+	// the explicit --full/full:true opt-in carry them.
+	Rules   []string       `json:"rules,omitempty"`
+	Presets []advisePreset `json:"presets,omitempty"`
+	// Closest is the zero-match recovery: the nearest presets by alias stem.
+	Closest      []advisePreset `json:"closest,omitempty"`
 	Capabilities []adviseCap    `json:"capabilities,omitempty"`
 	FirstRun     *nextSteps     `json:"firstRun,omitempty"`
 }
@@ -74,9 +88,28 @@ type adviseStep struct {
 	Why string `json:"why"`
 }
 
-// needWords tokenizes a need the same way preset matching does.
+// accentFold maps the Latin-1 accented letters Portuguese (and the other
+// loanword languages) write their keywords with onto ASCII, so a need written
+// as "notificação" tokenizes like the alias "notificacao".
+var accentFold = map[rune]rune{
+	'á': 'a', 'à': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a',
+	'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
+	'í': 'i', 'ì': 'i', 'î': 'i', 'ï': 'i',
+	'ó': 'o', 'ò': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o',
+	'ú': 'u', 'ù': 'u', 'û': 'u', 'ü': 'u',
+	'ç': 'c', 'ñ': 'n',
+}
+
+// needWords tokenizes a need the same way preset matching does: lowercased,
+// accented letters folded to ASCII, split on anything that is not a-z.
 func needWords(need string) []string {
-	return strings.FieldsFunc(strings.ToLower(need), func(r rune) bool {
+	folded := strings.Map(func(r rune) rune {
+		if f, ok := accentFold[r]; ok {
+			return f
+		}
+		return r
+	}, strings.ToLower(need))
+	return strings.FieldsFunc(folded, func(r rune) bool {
 		return r < 'a' || r > 'z'
 	})
 }
@@ -162,7 +195,7 @@ func presetCopyDirs(p advisePreset) []string {
 // answer. Kept as the entry point every existing caller and test uses, so the
 // default output is unchanged byte-for-byte by the --dir/--intent features.
 func buildAdvise(need string) adviseDoc {
-	return buildAdviseIn(need, "", "")
+	return buildAdviseIn(need, "")
 }
 
 // buildAdviseIn resolves the registry into guidance, filtering presets by
@@ -185,7 +218,17 @@ func buildAdvise(need string) adviseDoc {
 // nothing": detection from the need is the fallback, and IntentSource records
 // which of the two produced the route, so a stated intent is distinguishable
 // from an inferred one.
-func buildAdviseIn(need, dir, intent string) adviseDoc {
+func buildAdviseIn(need, dir string) adviseDoc {
+	return buildAdviseFull(need, dir, "", false)
+}
+
+// buildAdviseFull is the resolver behind Advise. full is the explicit
+// opt-in (--full / full:true): the whole rule set and the full capability
+// rows (removal path, off switch, owned dirs). Without it the template scope
+// is preset-first: a matching need answers with those presets' keep/remove
+// units only, a zero match with the closest presets plus the slim capability
+// index (id + summary). An empty need is the map's index and stays full.
+func buildAdviseFull(need, dir, intent string, full bool) adviseDoc {
 	matched := matchPresets(need)
 	// Annotate copies, never the shared registry: matchPresets returns
 	// the global slice for empty needs.
@@ -199,52 +242,88 @@ func buildAdviseIn(need, dir, intent string) adviseDoc {
 	// a command this tree would refuse).
 	tree := probeTree(dir)
 	route, source := resolveIntent(need, intent, tree)
+	// One scan, shared by every branch: the summary goes in the document and
+	// the unit → state map stamps the capability rows, so one call carries the
+	// decision tree_profile used to answer separately.
+	profile, unitStates := ProfileSummaryOfDir(dir)
+	base := adviseDoc{
+		Tree: tree, Intent: route, IntentSource: source,
+		Next: routeFor(route, tree, dir), Profile: profile,
+	}
 	// The one documented exception first: a Zig kernel gets the gate even
 	// when the need also carries a dependency constraint ("Zig, zero deps"
 	// is about the kernel, and the gate is the opinion that applies).
 	if wantsZig(need) {
-		return adviseDoc{
-			Scope: scopeExceptionToGo, Tree: tree, Rules: exceptionToGoRules,
-			Intent: route, IntentSource: source, Next: routeFor(route, tree, dir),
-		}
+		base.Scope = scopeExceptionToGo
+		base.Rules = exceptionToGoRules
+		return base
 	}
 	// The path outranks the need's wording: a tree that is not a gogogo
 	// checkout cannot install a unit, but it CAN take one — so the answer is
 	// the copy surface plus the route, never the removal mechanics.
 	if tree == treeNotCheckout {
-		return adviseDoc{
-			Scope: scopeForeignTree, Reason: reasonNotCheckout,
-			Tree: tree, Presets: matched, Rules: notCheckoutRules,
-			Intent: route, IntentSource: source, Next: routeFor(route, tree, dir),
-			Capabilities: buildCaps(),
-		}
+		base.Scope = scopeForeignTree
+		base.Reason = reasonNotCheckout
+		base.Presets = matched
+		base.Rules = notCheckoutRules
+		base.Capabilities = applyUnitStates(buildCaps(), unitStates)
+		return base
 	}
 	// A need that constrains itself to the standard library cannot use
 	// any capability (each one is or pulls a dependency), so answering with
 	// a 36-entry table buries the useful part. Answer with the Go
 	// standards pointer instead.
 	if wantsStdlibOnly(need) {
-		return adviseDoc{
-			Scope: scopeGoStdlib, Reason: reasonStdlibOnly,
-			Tree: tree, Rules: stdlibRules,
-			Intent: route, IntentSource: source, Next: routeFor(route, tree, dir),
+		base.Scope = scopeGoStdlib
+		base.Reason = reasonStdlibOnly
+		base.Rules = stdlibRules
+		return base
+	}
+	base.Scope = scopeTemplate
+	doc := templateAdvice(need, matched, base, full)
+	doc.Capabilities = applyUnitStates(doc.Capabilities, unitStates)
+	return doc
+}
+
+// applyUnitStates stamps each capability row with its measured profile state,
+// so the advise table speaks tree_profile's five-word vocabulary. No dir
+// measured means no state, never a guessed one.
+func applyUnitStates(caps []adviseCap, states map[string]string) []adviseCap {
+	for i := range caps {
+		caps[i].State = states[caps[i].ID]
+	}
+	return caps
+}
+
+// templateAdvice fills the template-scope body: the full map for an empty
+// need or the --full opt-in, the preset-only payload when presets matched, and
+// the zero-match recovery (closest presets + slim capability index) when
+// nothing did.
+func templateAdvice(need string, matched []advisePreset, doc adviseDoc, full bool) adviseDoc {
+	hasNeed := strings.TrimSpace(need) != ""
+	switch {
+	case !hasNeed || full:
+		doc.Rules = adviseRules
+		doc.Capabilities = buildCaps()
+		doc.Presets = matched
+		// A non-empty need that matched nothing is out of this tool's
+		// vocabulary (a foreign stack, a typo, a toaster), so the scaffold
+		// first-run is withheld: with zero matched presets there is no
+		// evidence a gogogo scaffold is what the caller wants.
+		if !hasNeed || len(matched) > 0 {
+			n := buildNextSteps("<dir>", nil)
+			doc.FirstRun = &n
 		}
+	case len(matched) > 0:
+		// Preset-first: the matched presets' keep/remove units, and nothing
+		// else — the 54-row table and the global rules are opt-in (--full).
+		doc.Presets = matched
+		n := buildNextSteps("<dir>", nil)
+		doc.FirstRun = &n
+	default:
+		doc.Closest = closestPresets(need)
+		doc.Capabilities = buildSlimCaps()
 	}
-	doc := adviseDoc{
-		Scope: scopeTemplate, Tree: tree, Rules: adviseRules,
-		Intent: route, IntentSource: source, Next: routeFor(route, tree, dir),
-		FirstRun: func() *nextSteps { n := buildNextSteps("<dir>", nil); return &n }(),
-	}
-	// A need that matches nothing is out of the tool's vocabulary (a foreign
-	// stack, a typo, a toaster). The full map below is still the honest
-	// answer — same as empty — but the scaffold first-run is withheld: with
-	// zero matched presets there is no evidence a gogogo scaffold is what
-	// the caller wants. Structural, no ecosystem list involved.
-	if strings.TrimSpace(need) != "" && len(matched) == 0 {
-		doc.FirstRun = nil
-	}
-	doc.Capabilities = buildCaps()
-	doc.Presets = matched
 	return doc
 }
 
@@ -256,7 +335,7 @@ func buildCaps() []adviseCap {
 	out := make([]adviseCap, 0, len(capabilities.All))
 	for _, c := range capabilities.All {
 		out = append(out, adviseCap{
-			ID: c.ID, Kind: string(c.Kind), Summary: c.Summary,
+			ID: c.ID, Kind: string(c.Kind), Droppable: c.Droppable, Summary: c.Summary,
 			RuntimeOff: c.RuntimeOff, Note: c.Note,
 			Dirs: c.Dirs, Files: c.Files,
 			Remove: adviseRemove(c),
@@ -274,10 +353,30 @@ func adviseRemove(c capabilities.Capability) string {
 	if c.Kind == capabilities.KindCore {
 		return "core — never removed"
 	}
-	if c.Kind == capabilities.KindServant {
-		return "servant — delete the package + its wiring call"
+	if c.Kind == capabilities.KindFeature {
+		return "recipe uninstall " + c.ID
 	}
-	return "recipe uninstall " + c.ID
+	if unit, ok := withoutUnitFor(c); ok {
+		return "servant — optional: --without " + unit
+	}
+	return "servant — delete the package + its wiring call"
+}
+
+// withoutUnitFor resolves the --without unit id that trims a droppable
+// capability, so advise names the exact flag value (bundle capabilities share
+// one unit: notes/collab/whiteboard -> whiteboard, room -> goakt).
+func withoutUnitFor(c capabilities.Capability) (string, bool) {
+	if !c.Droppable {
+		return "", false
+	}
+	if c.ID == unitOfflineSync {
+		return unitOfflineSync, true
+	}
+	u, ok := builtinUnitForCap(c.ID)
+	if !ok {
+		return "", false
+	}
+	return u.id, true
 }
 
 // matchPresets scores presets by keyword hits in need. Empty need returns
@@ -287,9 +386,7 @@ func matchPresets(need string) []advisePreset {
 	if strings.TrimSpace(need) == "" {
 		return advisePresets
 	}
-	words := strings.FieldsFunc(strings.ToLower(need), func(r rune) bool {
-		return r < 'a' || r > 'z'
-	})
+	words := needWords(need)
 	type scored struct {
 		p advisePreset
 		n int
@@ -337,6 +434,13 @@ func probeTree(dir string) string {
 // intent is the caller's route. Empty asks the answer to infer it from the
 // need (and says so); naming it overrides the guess.
 func Advise(need, format, dir, intent string) (string, error) {
+	return AdviseFull(need, format, dir, intent, false)
+}
+
+// AdviseFull is Advise with the explicit --full / full:true opt-in: the whole
+// capability table (removal path, off switch, owned paths) and the global
+// rules, instead of the compact preset-first answer.
+func AdviseFull(need, format, dir, intent string, full bool) (string, error) {
 	if format != planFormatText && format != planFormatJSON {
 		return "", fmt.Errorf("unknown --format %q (want text|json)", format)
 	}
@@ -344,7 +448,7 @@ func Advise(need, format, dir, intent string) (string, error) {
 		return "", fmt.Errorf("unknown --intent %q (want none|%s)",
 			intent, strings.Join(intentNames, "|"))
 	}
-	doc := buildAdviseIn(need, dir, intent)
+	doc := buildAdviseFull(need, dir, intent, full)
 	if format == planFormatJSON {
 		raw, err := json.MarshalIndent(doc, "", "  ")
 		if err != nil {
@@ -365,7 +469,7 @@ func Advise(need, format, dir, intent string) (string, error) {
 }
 
 func runAdvise(args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("advise", flag.ContinueOnError)
+	fs := flag.NewFlagSet(verbAdvise, flag.ContinueOnError)
 	need := fs.String("need", "",
 		"your use-case in a few words (empty lists every preset)")
 	format := fs.String("format", planFormatText, "output format: text|json")
@@ -375,11 +479,14 @@ func runAdvise(args []string, stdout io.Writer) error {
 	intent := fs.String("intent", "",
 		"optional route to answer for: "+strings.Join(intentNames, "|")+
 			" (omitted = infer from --need, and say so)")
+	full := fs.Bool("full", false,
+		"opt in to the full map: global rules plus every capability's "+
+			"removal path, off switch and owned dirs (default: preset-first)")
 	fs.SetOutput(stdout)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	out, err := Advise(*need, *format, *dir, *intent)
+	out, err := AdviseFull(*need, *format, *dir, *intent, *full)
 	if err != nil {
 		return err
 	}

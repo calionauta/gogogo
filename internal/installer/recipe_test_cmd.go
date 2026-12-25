@@ -39,7 +39,7 @@ func parseRecipeTestArgs(args []string) (recipeTestArgs, error) {
 	fs := flag.NewFlagSet("recipe test", flag.ContinueOnError)
 	fs.StringVar(&opt.dir, "dir", ".", "checkout to test")
 	fs.BoolVar(&opt.race, "race", true, "run with the race detector (the gate's mode)")
-	fs.BoolVar(&opt.list, "list", false, "print the derived packages instead of running them")
+	fs.BoolVar(&opt.list, verbList, false, "print the derived packages instead of running them")
 	fs.StringVar(&opt.run, "run", "", "pass -run <regexp> to the test run")
 	fs.SetOutput(io.Discard)
 

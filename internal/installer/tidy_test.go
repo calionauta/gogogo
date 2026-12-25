@@ -305,3 +305,39 @@ var m = map[string]string{
 		t.Fatalf("renamed app.go is not gofmt-clean:\n%s", raw)
 	}
 }
+
+// TestPruneUnusedLifecycleCtxDropsTheOrphanedBootBlock pins the last build
+// break a full trim left behind: once every lifecycleCtx user (dagnats,
+// jetstream, presence federation) is dropped, the declaration, its defer and
+// the comment documenting them leave together — and a file where one user
+// survives keeps all three.
+func TestPruneUnusedLifecycleCtxDropsTheOrphanedBootBlock(t *testing.T) {
+	orphan := []string{
+		"\tstack, err := server.BootChi(cfg)",
+		"",
+		"\t// lifecycleCtx bounds background boot work.",
+		"\t// It stops with the process.",
+		"\tlifecycleCtx, stopLifecycle := context.WithCancel(context.Background())",
+		"\tdefer stopLifecycle()",
+		"",
+		"\tstack.Serve(addr)",
+	}
+	got := strings.Join(pruneUnusedLifecycleCtx(orphan), "\n")
+	for _, dead := range []string{"lifecycleCtx", "stopLifecycle", "bounds background boot work"} {
+		if strings.Contains(got, dead) {
+			t.Errorf("pruned main.go still carries %q:\n%s", dead, got)
+		}
+	}
+	if !strings.Contains(got, "stack.Serve(addr)") {
+		t.Errorf("prune removed surrounding code:\n%s", got)
+	}
+
+	kept := []string{
+		"\tlifecycleCtx, stopLifecycle := context.WithCancel(context.Background())",
+		"\tdefer stopLifecycle()",
+		"\tstack.AttachJetStream(lifecycleCtx, nc, js, false)",
+	}
+	if out := pruneUnusedLifecycleCtx(kept); strings.Join(out, "\n") != strings.Join(kept, "\n") {
+		t.Errorf("a live lifecycleCtx user must keep the block:\n%s", strings.Join(out, "\n"))
+	}
+}

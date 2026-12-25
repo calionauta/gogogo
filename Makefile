@@ -486,6 +486,8 @@ check-secrets-env:
 # `go install github.com/calionauta/gogogo/cmd/gogogo-mcp@latest` works without a
 # checkout), but the tools are the surface a third party drives, so they keep a
 # scoped gate: a flag the subcommand does not define fails every call silently.
+# Measured 9.5s warm (5.6s of it the test binary), so it stays on ci-local only:
+# the fast gate runs scoped race tests already and is budgeted at ~2-30s.
 check-mcp:
 	@echo "→ check-mcp (MCP tool tests)..."
 	@go test -count=1 ./cmd/gogogo-mcp/...
@@ -657,7 +659,7 @@ check-recipes:
 	@go run ./cmd/gogogo recipe check --dir . --strict-headless >/dev/null
 	@echo "  ✓ recipes pass gogogo recipe check"
 
-ci-local: check-host-capacity reap-stale check-browser-cleanup check-generated check-shape check-recipes check-sizes datastar-lint css-check check-no-jsx check-ci-scripts check-classes daisyui-lint check-flatdeps check-product-boundary check-typed-states check-surface check-surface-methods check-domains check-secrets-env check-dagnats-pin check-skill-frontmatter install-sh-guard release-build-guard check-prompts
+ci-local: check-host-capacity reap-stale check-browser-cleanup check-generated check-shape check-recipes check-sizes datastar-lint css-check check-no-jsx check-ci-scripts check-classes daisyui-lint check-flatdeps check-product-boundary check-typed-states check-surface check-surface-methods check-domains check-secrets-env check-dagnats-pin check-skill-frontmatter install-sh-guard release-build-guard check-prompts check-docs check-mcp
 	@echo "→ lint (golangci-lint, same as CI)"
 	@if which golangci-lint >/dev/null 2>&1; then bash scripts/golangci.sh; else echo "  ❌ golangci-lint not installed (brew install golangci-lint)"; exit 1; fi
 	@echo "→ build (single build, reused by the smoke tests)"
@@ -703,7 +705,7 @@ check-no-jsx:
 # so a CSS or installer tweak would otherwise pay for the whole suite. This
 # narrows on the changed packages, falling back to all packages when a shared
 # file (go.mod, config/, db/) changed.
-ci-local-fast: check-fast-capacity reap-stale check-generated check-shape check-recipes check-locales check-sizes datastar-lint css-check check-no-jsx check-ci-scripts check-classes daisyui-lint check-flatdeps check-product-boundary check-typed-states check-surface check-surface-methods check-domains check-secrets-env check-dagnats-pin check-skill-frontmatter install-sh-guard release-build-guard check-prompts site-check
+ci-local-fast: check-fast-capacity reap-stale check-generated check-shape check-recipes check-locales check-sizes datastar-lint css-check check-no-jsx check-ci-scripts check-classes daisyui-lint check-flatdeps check-product-boundary check-typed-states check-surface check-surface-methods check-domains check-secrets-env check-dagnats-pin check-skill-frontmatter install-sh-guard release-build-guard check-prompts check-docs site-check
 # Pre-flight: check-fast-capacity refuses a wedged box (use CI instead).
 # Budget: more than $FAST_MAX_PARALLEL_PKGS (default 8) changed packages
 # runs serially (-p 1) to bound shared-host load.
@@ -1012,7 +1014,8 @@ site-check:
 
 # The prose-claim gate: no hand-written counts, dead repo paths, invented
 # `gogogo` subcommands, an unpublished page, or a Client weight row that no
-# longer matches the bytes it names. Same implementation the pre-commit
+# longer matches the bytes it names. Measured 1.4s warm, so it is on BOTH
+# ci-local and ci-local-fast. Same implementation the pre-commit
 # docs-claims job and CI run (they call `go run ./cmd/check-docs` directly).
 check-docs:
 	@node --check site/docsite.config.mjs

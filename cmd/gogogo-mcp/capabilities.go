@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -20,7 +21,8 @@ import (
 // carries the one-line `owns` its domain card states, so a client choosing a
 // unit reads the boundary instead of guessing it from the id.
 type capabilitiesArgs struct {
-	Dir string `json:"dir"`
+	Dir    string `json:"dir,omitempty"`
+	Format string `json:"format,omitempty" jsonschema:"text (compact summary: id, kind, summary, off switch, owns) or json (default, compact; full registry)"`
 }
 
 // capabilityEntry is a registry unit plus, for a feature, its card's boundary.
@@ -32,15 +34,51 @@ type capabilityEntry struct {
 func handleCapabilitiesList(
 	_ context.Context, _ *mcp.CallToolRequest, args capabilitiesArgs,
 ) (*mcp.CallToolResult, any, error) {
+	format, err := resolveFormat(args.Format)
+	if err != nil {
+		return nil, nil, err
+	}
 	units, err := capabilitiesWithBoundaries(args.Dir)
 	if err != nil {
 		return nil, nil, err
 	}
-	raw, err := json.MarshalIndent(units, "", "  ")
+	if format == formatText {
+		return textResult(capabilityText(units)), nil, nil
+	}
+	raw, err := json.Marshal(units)
 	if err != nil {
 		return nil, nil, err
 	}
 	return textResult(string(raw)), nil, nil
+}
+
+// capabilityText is the compact agent view of capabilities_list: counts per
+// class, then one line per unit (id, kind, summary, off switch, owns). The
+// full action surface stays in the JSON answer.
+func capabilityText(units []capabilityEntry) string {
+	counts := map[capabilities.Kind]int{}
+	for _, e := range units {
+		counts[e.Kind]++
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "capabilities: %d", len(units))
+	for _, k := range capabilities.Kinds {
+		if counts[k] > 0 {
+			fmt.Fprintf(&b, "  %s=%d", k, counts[k])
+		}
+	}
+	b.WriteString("\n")
+	for _, e := range units {
+		fmt.Fprintf(&b, "%s\t%s\t%s", e.ID, e.Kind, e.Summary)
+		if e.RuntimeOff != "" {
+			fmt.Fprintf(&b, "\toff=%s", e.RuntimeOff)
+		}
+		if e.Owns != "" {
+			fmt.Fprintf(&b, "\t%s", e.Owns)
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
 }
 
 // capabilitiesWithBoundaries is the one place the two answers differ: the

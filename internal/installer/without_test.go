@@ -119,6 +119,7 @@ func TestScaffoldWebRecipesNoneWithoutBuildProof(t *testing.T) {
 		"--locales", "pt-BR",
 		"--dir", dst,
 		"--format", "json",
+		"--verify", // this test keeps the generated tree's gate suite covered
 	}
 	if err := Run(t.Context(), args, strings.NewReader(""), &buf); err != nil {
 		t.Fatalf("scaffold failed: %v\noutput:\n%s", err, buf.String())

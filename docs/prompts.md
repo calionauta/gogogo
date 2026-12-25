@@ -114,6 +114,15 @@ the gate forbids.
    string in the code. Renaming a prompt without updating its reader is caught
    here.
 
+A second gate, `make check-docs`, validates the CLI verbs/flags and MCP tool
+names a prompt names against the real catalogs: the installer's dispatch switch
+and flag registrations for `gogogo` examples (code spans and indented/fenced
+code lines only — prose mentions are not commands), and
+`cmd/gogogo-mcp/catalog.go` for snake_case MCP tool names (prose included;
+prompt placeholders, panel names and genui component names are not tools).
+An invented verb, flag or tool name fails the gate instead of reaching a model
+as a command that does not exist.
+
 A deliberate exception states a reason on the line above:
 
 ```go

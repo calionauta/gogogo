@@ -14,7 +14,7 @@ var licenseUnits = []Capability{
 		Summary: "local cloud-connection settings (sync.json, 0600)",
 		Dirs:    []string{"internal/cloudcfg"},
 		Note: "Core: the desktop reads sync.json at boot when NATS_LEAFNODE_URL " +
-			"is unset; it is a credential, not app data.",
+			"is unset; it is a credential, not app data. Never offered by --without.",
 	},
 	{
 		ID:      "license",
@@ -22,7 +22,8 @@ var licenseUnits = []Capability{
 		Summary: "offline entitlement tokens (Ed25519 license/account activation)",
 		Dirs:    []string{"internal/license"},
 		Note: "Core: the distribution gate (LICENSE_MODE) verifies locally and " +
-			"never phones home; LICENSE_MODE=none leaves it out of the chain.",
+			"never phones home; LICENSE_MODE=none leaves it out of the chain. " +
+			"Never offered by --without; LICENSE_MODE=none is the runtime switch.",
 	},
 	{
 		ID:      "license-activation",

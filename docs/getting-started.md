@@ -68,12 +68,22 @@ silent), and on confirmation clones the template when the directory is
 missing, renames the product shell and consumer pair (`cmd/<product>` and
 `cmd/<product>-mcp`) while keeping `cmd/gogogo` and `cmd/gogogo-mcp` as
 developer-only tooling for the tree's Makefile and recipe proof, writes
-`AGENTS.md`, then proves it with `go mod tidy` + `go build ./cmd/web` + the
-toolchain pin test and the scaffold gates when the tree carries them, and
-prints the exact next commands
+`AGENTS.md`, then proves it with templ/sqlc, `go mod tidy`, the generated
+docs, `go build ./cmd/web` and the toolchain pin surface read from the tree's
+files without compiling the pin test (fast path; `--verify` runs the tree's own
+pin test and full gate suite when it carries it, and
+`gogogo verify --dir <proj>` finishes that suite later on an existing tree);
+the fast path prints one line saying so (`verify with --verify or make ci-local-fast`),
+and prints the exact next commands
 (`cd <name> && make dev` — a child process cannot `cd` its parent, which
 is why every scaffolder from `create-vite` to `create-t3-app` prints the
 `cd` instead of doing it).
+
+The generated `AGENTS.md` names only the units that survived the trim: a slice
+dropped by `--recipes` or a unit trimmed by `--without` is omitted from its
+upstream-first sentence, and `docs/unit-contracts.md` is the full inventory for
+the tree.
+
 Removal details: [Scope taxonomy](scope-taxonomy.md#removing-a-component).
 
 Non-interactive (CI/scripted) — preview first, then pin `--yes`:
@@ -88,6 +98,21 @@ go run ./cmd/gogogo --name my-app --owner myorg \
 Scaffold ships every capability. Recipes install on demand
 (`gogogo recipe install <dir> --dir ./my-app --yes`); servants opt out at
 runtime with their env vars (`NATS_ENABLED=false`, etc.).
+
+### Print the lean preset
+
+The lean preset is one line: a web shape, no demo slices, every optional
+servant trimmed, core kept (auth/sessions/RBAC, queue, server, database,
+shell, recipe state). It is a dry-run preview; switch `--dry-run` to `--yes`
+to apply. `gogogo --help` and `gogogo advise --need lean` print the same line:
+
+```bash
+gogogo --name my-app --owner myorg --shape web --recipes none --without dagnats,credits,sounds,search,perf,offline-sync,analytics,graph --no-tui --dry-run --format json --dir ./my-app
+```
+
+In this checkout use `go run ./cmd/gogogo` in place of `gogogo`. Add a unit
+back later with `gogogo advise` (optional `--without` ids and their removal
+paths are listed in `docs/cli.md`).
 
 `--no-tui` without `--yes` prints the plan and stops — the installer never
 deletes on an assumption. Exit codes: 0 ok/plan-only, 1 usage error,
@@ -158,7 +183,9 @@ goal (omitted, it is inferred from `--need` and the answer says which it used).
 `--dir <path>` adds one stat, and the answer follows the tree: a path that is
 not a gogogo checkout gets its own scope — the owned paths worth copying plus
 the [`export`](porting-into-an-existing-app.md) route — instead of a table you
-cannot install.
+cannot install. The `port` route starts with the exact `git clone --depth 1`
+command for the template checkout `export` copies out of; pointed at a foreign
+tree, `export` refuses with that same command.
 
 The MCP server exposes the same document as `advise_stack` — agents deciding
 what to use start there, not at `scaffold_plan`.

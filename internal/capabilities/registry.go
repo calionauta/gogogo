@@ -131,13 +131,14 @@ var baseUnits = []Capability{
 			"import internal/server or internal/installer.",
 	},
 	{
-		ID:      "crudwire",
-		Kind:    KindCore,
-		Summary: "todo CRUD wire protocol (subjects + payloads + publisher)",
-		Dirs:    []string{"internal/natswire"},
-		Note: "Core, not servant: chi handlers name these types in signatures " +
-			"even with NATS off (nil publisher), so removing it would not compile. " +
-			"The engines behind it (internal/nats) stay a servant.",
+		ID:        "crudwire",
+		Droppable: true,
+		Kind:      KindServant,
+		Summary:   "todo CRUD wire protocol (subjects + payloads + publisher)",
+		Dirs:      []string{"internal/natswire"},
+		Note: "Servant: only the todo slice and its CRUD bridge use it. " +
+			"Dropped automatically with the todo recipe, or by --without crudwire " +
+			"when nothing surviving imports internal/natswire.",
 	},
 	{
 		ID:      "hostgate",
@@ -159,6 +160,7 @@ var baseUnits = []Capability{
 	},
 	{
 		ID:         "dagnats",
+		Droppable:  true,
 		Kind:       KindServant,
 		Summary:    "durable workflows (DagNats over JetStream) + onboarding worker",
 		RuntimeOff: "DAGNATS_ENABLED=false",
@@ -211,11 +213,12 @@ var baseUnits = []Capability{
 			"config/notify_env.go",
 			"internal/notifyapi/client.go",
 		},
-		Reason: "Removal is manual and small: delete the row and those files, " +
-			"drop the mountNotify/notifyMount pair in internal/server/chi.go, the " +
-			"startNotify/stopNotify calls in cmd/web/main.go and the Notify field in " +
-			"config/types.go. All notify state lives under $DATA_DIR/notify, so the " +
-			"integration leaves no migration behind.",
+		Reason: "Not offered by --without: features/notifications handlers and " +
+			"internal/delivery/notify import internal/notifyapi, and the config " +
+			"Notify block feeds both the engine and the delivery transport. Removal " +
+			"is manual: delete those files, drop the mountNotify/notifyMount pair " +
+			"and startNotify/stopNotify calls and the Notify field. All notify state " +
+			"lives under $DATA_DIR/notify, so no migration is left behind.",
 		Note: "It is an engine, not an inbox: in_app is written by the " +
 			"notifications feature, and outbound delivery stays behind the " +
 			"delivery seam, so turning notify off still leaves a working app. " +
@@ -236,9 +239,10 @@ var baseUnits = []Capability{
 			"deletion saves source only, never deps. Runtime-off is the blessed path.",
 	},
 	{
-		ID:      "genkit",
-		Kind:    KindServant,
-		Summary: "typed AI flows (Genkit Go): orchestration + traces above internal/llm",
+		ID:        "genkit",
+		Droppable: true,
+		Kind:      KindServant,
+		Summary:   "typed AI flows (Genkit Go): orchestration + traces above internal/llm",
 		Reason: "Single consumer (review): removing the review unit plus " +
 			"`go mod tidy` drops github.com/firebase/genkit/go from the " +
 			"build. Generation reaches providers only through llm.Client, " +
@@ -246,10 +250,11 @@ var baseUnits = []Capability{
 			"without GOAI_API_KEY the flows 503 and the UI hides.",
 	},
 	{
-		ID:      "collab",
-		Kind:    KindServant,
-		Summary: "Loro CRDT transport: DocStore, sync workers, presence",
-		Dirs:    []string{"internal/collab"},
+		ID:        "collab",
+		Droppable: true,
+		Kind:      KindServant,
+		Summary:   "Loro CRDT transport: DocStore, sync workers, presence",
+		Dirs:      []string{"internal/collab"},
 		// The presence wiring's test imports the seam type from this package,
 		// so a tree without internal/collab cannot compile it. Deleted with
 		// the transport; the goakt unit deletes it too (either removal alone
@@ -282,10 +287,11 @@ var baseUnits = []Capability{
 		Reason:  "Every .templ page renders through it; deletion is manual.",
 	},
 	{
-		ID:      idGenui,
-		Kind:    KindServant,
-		Summary: "generative UI: the Chat demo renders LLM answers as Templ directives over the SSE hub",
-		Dirs:    []string{"features/genui"},
+		ID:        idGenui,
+		Droppable: true,
+		Kind:      KindServant,
+		Summary:   "generative UI: the Chat demo renders LLM answers as Templ directives over the SSE hub",
+		Dirs:      []string{"features/genui"},
 		// Owned by no dir: the todo feature's half of the panel seam
 		// (all of them would otherwise outlive the unit and trip the
 		// deadcode or import gate).
@@ -346,6 +352,7 @@ var baseUnits = []Capability{
 	},
 	{
 		ID:         "credits",
+		Droppable:  true,
 		Kind:       KindServant,
 		Summary:    "AI credits + BYOK ledger (ai-credits)",
 		RuntimeOff: "CREDITS_ENABLED=false (already the default)",
@@ -368,11 +375,12 @@ var baseUnits = []Capability{
 			"`go mod tidy` drops stripe-go too.",
 	},
 	{
-		ID:      depSounds,
-		Kind:    KindServant,
-		Summary: "UI sound feedback (cuelume, vendored)",
-		Dirs:    []string{"features/sounds", "web/resources/static/cuelume"},
-		Files:   []string{"web/resources/static/cuelume.js"},
+		ID:        depSounds,
+		Droppable: true,
+		Kind:      KindServant,
+		Summary:   "UI sound feedback (cuelume, vendored)",
+		Dirs:      []string{"features/sounds", "web/resources/static/cuelume"},
+		Files:     []string{"web/resources/static/cuelume.js"},
 		Warns: []string{
 			"data-cuelume-* attributes stay in the markup but are inert " +
 				"without cuelume.js.",
@@ -382,10 +390,11 @@ var baseUnits = []Capability{
 		Note: "Call sites are stripped automatically (this used to be manual).",
 	},
 	{
-		ID:      "search",
-		Kind:    KindServant,
-		Summary: "search layers (substring, fuzzy, BM25) behind one seam",
-		Dirs:    []string{"internal/search"},
+		ID:        "search",
+		Droppable: true,
+		Kind:      KindServant,
+		Summary:   "search layers (substring, fuzzy, BM25) behind one seam",
+		Dirs:      []string{"internal/search"},
 		// Every file that imports internal/search goes here, or removing
 		// leaves a dangling import: the consumer half of the seam, its test,
 		// the boot heal, and the composition-root wiring. The handler's search
@@ -412,6 +421,7 @@ var baseUnits = []Capability{
 	},
 	{
 		ID:         "offline-sync",
+		Droppable:  true,
 		Kind:       KindServant,
 		Summary:    "durable page outbox + app-shell cache (idempotent replay, NATS CRUD proxy)",
 		RuntimeOff: "OFFLINE_SYNC_ENABLED=false",

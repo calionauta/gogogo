@@ -280,7 +280,7 @@ func TestAdviseDirProbeChangesTheAnswer(t *testing.T) {
 	writeFile(t, notCheckout+"/cmd/svc/main.go", "package main\n\nfunc main() {}\n")
 
 	t.Run("foreign path swaps the table for the copy surface", func(t *testing.T) {
-		doc := buildAdviseIn("realtime whiteboard", notCheckout, "")
+		doc := buildAdviseIn("realtime whiteboard", notCheckout)
 		if doc.Scope != scopeForeignTree {
 			t.Fatalf("scope = %q, want %q", doc.Scope, scopeForeignTree)
 		}
@@ -322,7 +322,7 @@ func TestAdviseDirProbeChangesTheAnswer(t *testing.T) {
 	})
 
 	t.Run("no dir keeps the need-only answer", func(t *testing.T) {
-		doc := buildAdviseIn("realtime whiteboard", "", "")
+		doc := buildAdviseIn("realtime whiteboard", "")
 		if doc.Scope != scopeTemplate {
 			t.Fatalf("scope = %q, want template", doc.Scope)
 		}
@@ -336,7 +336,7 @@ func TestAdviseDirProbeChangesTheAnswer(t *testing.T) {
 
 	t.Run("the template's own tree still answers as template", func(t *testing.T) {
 		// A dir probe that finds a real checkout must NOT change the answer.
-		doc := buildAdviseIn("realtime whiteboard", templateRootDir(t), "")
+		doc := buildAdviseIn("realtime whiteboard", templateRootDir(t))
 		if doc.Scope != scopeTemplate {
 			t.Fatalf("scope = %q, want template", doc.Scope)
 		}
@@ -356,8 +356,8 @@ func TestAdviseForeignTreeIsItsOwnScope(t *testing.T) {
 	foreign := t.TempDir()
 	writeFile(t, foreign+"/go.mod", "module example.com/x\n\ngo 1.22\n")
 
-	byNeed := buildAdviseIn("Go CLI, no dependencies", "", "")
-	byPath := buildAdviseIn("realtime whiteboard", foreign, "")
+	byNeed := buildAdviseIn("Go CLI, no dependencies", "")
+	byPath := buildAdviseIn("realtime whiteboard", foreign)
 
 	if byNeed.Scope == byPath.Scope {
 		t.Fatalf("the two conditions must not share a scope, both = %q", byNeed.Scope)
@@ -436,7 +436,7 @@ func TestAdvisePublicRoomsPresetAndExportBoundary(t *testing.T) {
 	}
 	steps := portRoute()
 	if len(steps) == 0 || !strings.Contains(steps[0].Why, "migrate-app") ||
-		!strings.Contains(steps[0].Why, "10 built-in units") {
+		!strings.Contains(steps[0].Why, "13 built-in units") {
 		t.Errorf("portRoute missing export boundary + migrate-app pointer: %+v", steps)
 	}
 }

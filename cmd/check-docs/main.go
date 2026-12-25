@@ -22,6 +22,10 @@
 //     `-write` regenerates it, and any other edit to the block fails here.
 //  6. Every Client weight row adds up: the scripts it names are summed from
 //     disk, because hand-measured numbers drifted while nothing checked them.
+//  7. Every CLI verb/flag and MCP tool name in internal/prompts/files/** must
+//     exist in the installer dispatch/flag registrations or the MCP catalog:
+//     a prompt is model-facing instruction, so an invented surface sends the
+//     agent to a command that fails.
 //
 // Decision records (docs/architecture-decision.md) are exempt from rule 2:
 // they exist to record what was removed, so naming dead paths is their job.
@@ -154,10 +158,6 @@ var commandRE = regexp.MustCompile(`(?:^|[\s/])gogogo\s+([a-z][a-z-]*)`)
 // flagRE names a long flag cited inside a command span.
 var flagRE = regexp.MustCompile(`--([a-z][a-z0-9-]*)`)
 
-// subcommandRE extracts the dispatch cases from the installer entrypoint, so
-// the allowed list cannot drift when a subcommand is added or renamed.
-var subcommandRE = regexp.MustCompile(`case "([a-z][a-z-]*)":`)
-
 func main() {
 	flag.Parse()
 	if err := run(); err != nil {
@@ -222,6 +222,7 @@ func run() error {
 	problems = append(problems, checkCLIVerbs(root, subs, recipeVerbsList)...)
 	problems = append(problems, checkCLIFlags(root)...)
 	problems = append(problems, checkMCPTools(root)...)
+	problems = append(problems, checkPromptSurfaceRefs(root)...)
 	problems = append(problems, checkManifest(root)...)
 	problems = append(problems, checkReadmeIndex(root)...)
 	problems = append(problems, checkClientWeight(root)...)
@@ -399,13 +400,13 @@ func isGogogoCommand(span string) bool {
 
 // knownSubcommands reads the dispatch list from the installer entrypoint.
 func knownSubcommands(root string) ([]string, error) {
-	raw, err := os.ReadFile(filepath.Join(root, "internal", "installer", "run.go"))
+	consts, err := installerConsts(root)
 	if err != nil {
-		return nil, fmt.Errorf("read installer dispatch: %w", err)
+		return nil, err
 	}
-	var out []string
-	for _, m := range subcommandRE.FindAllStringSubmatch(string(raw), -1) {
-		out = append(out, m[1])
+	out, err := dispatchVerbs(root, "internal/installer/run.go", consts)
+	if err != nil {
+		return nil, err
 	}
 	if len(out) == 0 {
 		return nil, errors.New("no subcommands found in internal/installer/run.go — the dispatch parser broke")

@@ -12,8 +12,8 @@ row of the unit you are about to touch.
 
 ## Registry at a glance
 
-- **Units:** 54 — 18 core · 25 servant · 11 feature
-- **Manual removal:** 36 (core units are never removed)
+- **Units:** 54 — 17 core · 26 servant · 11 feature
+- **Manual removal:** 37 (core units are never removed)
 - **Source of truth:** `internal/capabilities/registry.go`; this doc is
   regenerated from it, so the counts above cannot drift.
 
@@ -38,14 +38,7 @@ cookie sessions + middleware (flat auth + shared login UI)
 local cloud-connection settings (sync.json, 0600)
 
 - **Owned:** `internal/cloudcfg`
-- **Note:** Core: the desktop reads sync.json at boot when NATS_LEAFNODE_URL is unset; it is a credential, not app data.
-
-## `crudwire` — core
-
-todo CRUD wire protocol (subjects + payloads + publisher)
-
-- **Owned:** `internal/natswire`
-- **Note:** Core, not servant: chi handlers name these types in signatures even with NATS off (nil publisher), so removing it would not compile. The engines behind it (internal/nats) stay a servant.
+- **Note:** Core: the desktop reads sync.json at boot when NATS_LEAFNODE_URL is unset; it is a credential, not app data. Never offered by --without.
 
 ## `database` — core
 
@@ -81,7 +74,7 @@ stable instance identity for cross-instance durables and event origins
 offline entitlement tokens (Ed25519 license/account activation)
 
 - **Owned:** `internal/license`
-- **Note:** Core: the distribution gate (LICENSE_MODE) verifies locally and never phones home; LICENSE_MODE=none leaves it out of the chain.
+- **Note:** Core: the distribution gate (LICENSE_MODE) verifies locally and never phones home; LICENSE_MODE=none leaves it out of the chain. Never offered by --without; LICENSE_MODE=none is the runtime switch.
 
 ## `observability` — core
 
@@ -154,10 +147,10 @@ one app shell (sidebar + module header + work area), the theme catalog, and the 
 
 analytics provider sink for the event bus (off by default)
 
-- **Owned:** `internal/analytics`, `internal/server/analytics.go`
+- **Owned:** `internal/analytics`, `internal/server/analytics.go`, `internal/server/analytics_boot_test.go`
 - **Runtime off:** `ANALYTICS_PROVIDER=none`
 - **Depends on:** events
-- **Why that class:** Removal is manual: delete the provider and internal/server/analytics.go (the beacon route and the sink wiring), then the ANALYTICS_* keys in config/events.go. It needs the events servant: without a bus there is no event to capture, which is why the dependency points that way.
+- **Why that class:** --without analytics drops internal/analytics, the beacon route (internal/server/analytics.go), its sink and page middleware wiring, and the /api/analytics policy row. It needs the events servant: without a bus there is no event to capture, which is why the dependency points that way. The ANALYTICS_* config keys stay inert.
 - **Note:** Off by default and key-gated: a provider with no key falls back to none, so a typo never sends events somewhere unexpected.
 
 ## `app` — servant
@@ -201,6 +194,13 @@ AI credits + BYOK ledger (ai-credits)
 - **Note:** If Stripe top-ups were the only stripe-go user, `go mod tidy` drops stripe-go too.
 - **Warning:** Todo AI Suggest becomes unmetered (still works with GOAI_API_KEY, no ledger).
 
+## `crudwire` — servant
+
+todo CRUD wire protocol (subjects + payloads + publisher)
+
+- **Owned:** `internal/natswire`
+- **Note:** Servant: only the todo slice and its CRUD bridge use it. Dropped automatically with the todo recipe, or by --without crudwire when nothing surviving imports internal/natswire.
+
 ## `dagnats` — servant
 
 durable workflows (DagNats over JetStream) + onboarding worker
@@ -239,7 +239,7 @@ shared native-shell boot (migrations, auth+TOTP, demo, instance-id, webview URL)
 in-process domain event bus + outbound sinks (webhook, analytics)
 
 - **Owned:** `internal/events`, `internal/server/event_sinks.go`
-- **Why that class:** Delete this unit and the bus, then its sinks and their wiring in internal/server/event_sinks.go (the constructor the root calls) plus EVENTS_*/ANALYTICS_* in config/events.go. A producer's `d.Events.Emit` becomes a nil method and stops at the seam, so no slice has to be edited to compile. security_events remains the durable audit trail either way.
+- **Why that class:** Not offered by --without: the bus type is a core contract in internal/recipe/register.Deps, internal/server/route.go and interaction.go, and features/config handlers emit through it. Manual removal deletes the bus, internal/server/event_sinks.go, those wiring lines and EVENTS_* in config/events.go. Outbound sinks are opt-in at runtime (empty EVENTS_WEBHOOK_URL / ANALYTICS_PROVIDER=none), so events stay in-process and security_events remains the durable audit trail.
 - **Note:** Best-effort delivery in this cut: a durable outbox is the next step, and this package is the seam that turns that into a sink, not a rewrite (docs/hooks-analytics.md).
 
 ## `genkit` — servant
@@ -271,10 +271,10 @@ entity actors (GoAkt: room lease + collaborative presence)
 
 panorama graph (capabilities + recipes)
 
-- **Owned:** `features/graph`, `internal/graph`, `internal/server/mount_graph.go`
+- **Owned:** `features/graph`, `internal/graph`, `internal/server/mount_graph.go`, `internal/server/mount_graph_dagnats.go`, `internal/server/mount_graph_presence.go`
 - **Routes:** `/api/graph/dagnats`, `/api/graph/panorama`, `/api/graph/ping`, `/api/graph/presence`, `/graph`
 - **Depends on:** sounds
-- **Why that class:** Delete dirs + MountFeature line; the DagNats adapter lives in mount_graph_dagnats.go and leaves with dagnats.
+- **Why that class:** --without graph drops the dirs, the mount call, both adapter files, the /graph menu entry, the controls.templ link and the graph RBAC rows. On gui/full shapes cmd/gui/views.go still imports the graph packages, so the trim refuses and names that importer; web, api, desktop and mobile shapes prune cmd/gui first.
 
 ## `i18n` — servant
 
@@ -319,7 +319,7 @@ delivery engine: workflows of email/push/chat/sms/delay/digest steps, subscriber
 - **Owned:** `internal/notifyapi`, `cmd/web/notify.go`, `internal/server/notify.go`, `config/notify_env.go`, `internal/notifyapi/client.go`
 - **Runtime off:** `NOTIFY_ENABLED=false`
 - **Depends on:** dagnats
-- **Why that class:** Removal is manual and small: delete the row and those files, drop the mountNotify/notifyMount pair in internal/server/chi.go, the startNotify/stopNotify calls in cmd/web/main.go and the Notify field in config/types.go. All notify state lives under $DATA_DIR/notify, so the integration leaves no migration behind.
+- **Why that class:** Not offered by --without: features/notifications handlers and internal/delivery/notify import internal/notifyapi, and the config Notify block feeds both the engine and the delivery transport. Removal is manual: delete those files, drop the mountNotify/notifyMount pair and startNotify/stopNotify calls and the Notify field. All notify state lives under $DATA_DIR/notify, so no migration is left behind.
 - **Note:** It is an engine, not an inbox: in_app is written by the notifications feature, and outbound delivery stays behind the delivery seam, so turning notify off still leaves a working app. /notify/console/ is fenced like the engine console; /notify/v1/ authenticates with notify's own API keys.
 
 ## `offline-sync` — servant
@@ -347,7 +347,7 @@ runtime recipe enable/disable: the one reader of recipe_state
 - **Owned:** `internal/recipestate`
 - **Store calls:** `dbgen.ListRecipeStates`
 - **Depends on:** recipe
-- **Why that class:** Removal is manual: delete the reader, internal/server/recipe_state.go (boot switch + admin toggle), the SetRecipeState query and the recipe_state table's migration becomes append-only residue (migrations are append-only). Without it every installed recipe mounts, which is the pre-switch behavior.
+- **Why that class:** Not offered by --without: features/config/handlers reads the state for the Units table and toggle, and the boot switch plus the recipe enable/disable MCP commands depend on it. Manual removal deletes the reader, internal/server/recipe_state.go, the toggle and SetRecipeState; the recipe_state migration stays as append-only residue. Without it every installed recipe mounts, the pre-switch behavior.
 - **Note:** The boot switch and the admin Units table read the same predicate, so a disabled recipe cannot be shown as enabled. Evaluated once at boot on purpose: a disabled unit must not start its workers or tickers.
 
 ## `search` — servant

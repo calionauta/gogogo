@@ -171,7 +171,7 @@ func latestTagCached(ctx context.Context, repo string) (tag, source, checkedAt s
 		if cached.Tag != "" {
 			return cached.Tag, "cache-stale", cached.CheckedAt, nil
 		}
-		return "", "none", "", err
+		return "", keepNone, "", err
 	}
 	return tag, "github", writeUpdateCache(repo, tag), nil
 }

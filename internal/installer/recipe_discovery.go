@@ -25,7 +25,7 @@ const (
 	// originCapability and originRecipe are the two provenances a descriptor
 	// can have. Named here because descriptorState compares them.
 	originCapability = "capability"
-	originRecipe     = "recipe"
+	originRecipe     = extRecipeKindName
 )
 
 type recipeDescriptor struct {

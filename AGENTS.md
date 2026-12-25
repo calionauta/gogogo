@@ -21,7 +21,7 @@ Go 1.27 | Templ v0.3.1020 | Datastar v1.0.4 + datastar-go v1.2.2 | Turso (tursog
 Read the SKILL.md by name before the first matching edit (symlinks in `.agents/skills/`); `cmd/check-skill-frontmatter` fails on unregistered links. Load via `/skill:gogogo-coding-standards`, `/skill:gogogo-ui`, `/skill:gogogo-recipe-authoring`.
 - `gogogo-coding-standards` — Go/template gates (concurrency, Datastar, perf, exception-to-go). On `.templ` it fires with `gogogo-ui`. Universal rules: vendored `stelow-workflow-coding-standards` (pinned `UPSTREAM_SHA`, never edit; `scripts/refresh-stelow.sh`).
 - `gogogo-ui` — DaisyUI vocabulary, semantic colors, `app.min.css`. Read with `docs/ui-themes.md` before any `.templ`/CSS edit. Vocabulary: vendored `daisyui` (pinned; `scripts/refresh-daisyui.sh`).
-- `gogogo-adopt` — whether gogogo fits at all, and the ask-first route (advise → plan → **ask the operator for name/owner/dir/shape/locales** → apply). A static or landing page is not a unit here (`GET /` redirects to `/login`). Read before proposing or running a scaffold.
+- `gogogo-adopt` — the single owner of the ask-before-scaffold rule: whether gogogo fits, the operator's questions, and the adoption route. Read before proposing or running a scaffold.
 - `gogogo-recipe-authoring` — recipe contract (owns/must-not-touch, slots, receipts, declared metrics/outcomes, upgrade path). Read before creating/editing a recipe.
 - `calionauta-ops-deploy-github-tailscale` — server/secrets.
 - **Tools (enforced by `make check-agent-tools`):** `ripwire` (orient), `cymbal` (`cymbal index .`), `xerj` (docs/prose, data outside repo), `sem` (diff/history). Rule: symbol/call-graph → ripwire/cymbal; history/diff → `sem`; meaning over code+prose → xerj.

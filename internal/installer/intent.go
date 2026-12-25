@@ -2,6 +2,7 @@
 package installer
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -49,14 +50,14 @@ var intentSignals = []struct {
 	// date" is the phrase, matched as a phrase.
 	{intentUpdate, []string{
 		"update", "upgrade", "behind", "stale", "outdated",
-		"migrate", "sync", "current", "up to date", "out of date",
+		verbMigrate, "sync", "current", "up to date", "out of date",
 	}},
 	// Porting is named by the TREE ("my existing app"), never by a capability
 	// name, so the signal has to be the phrase people use for a codebase that
 	// predates gogogo.
 	{intentPort, []string{targetExisting, "brownfield", "adopt", "retrofit", "already"}},
 	{intentNewFeature, []string{"feature", "slice", "endpoint"}},
-	{intentScaffold, []string{"scaffold", "greenfield", "template", "bootstrap", "start"}},
+	{intentScaffold, []string{intentScaffold, "greenfield", "template", "bootstrap", "start"}},
 }
 
 // validIntent reports whether want names a route.
@@ -213,14 +214,16 @@ func routeFor(intent, tree, dir string) []adviseStep {
 	return nil
 }
 
-// portRoute is the foreign-tree route: export handles the 10 built-in units;
+// portRoute is the foreign-tree route: export handles every built-in unit;
 // full core-stack adoption uses --intent migrate-app instead.
 func portRoute() []adviseStep {
 	return []adviseStep{
 		{
-			Run: binName + " export <unit> --dir <template> --to /tmp/port-<unit>",
-			Why: "exports one of the 10 built-in units (dagnats, goakt, whiteboard, " +
-				"config-view, credits, sounds, genui, review, search, perf) + wiring " +
+			Run: exportCloneHint() + " && " + binName + " export <unit> --dir " +
+				exportTemplateDir + " --to /tmp/port-<unit>",
+			Why: "export copies OUT of a template checkout, so clone one first (depth 1, " +
+				"seconds; skip the clone if you already have a checkout to point --dir at). " +
+				"It exports one of the " + builtinUnitCountPhrase() + " (" + strings.Join(builtinUnitIDs(), ", ") + ") + wiring " +
 				"into a scratch dir. Core infra (auth, queue, rbac, llm, ui, database) " +
 				"is not exportable standalone — use --intent migrate-app to scaffold fresh",
 		},
@@ -242,8 +245,8 @@ func migrateAppRoute(tree, dir string) []adviseStep {
 		{Why: "freeze the legacy app as a read-only parity oracle " +
 			"(record commit SHA, routes, auth rules, and realtime/job flows)"},
 		{
-			Run: binName + " --name <app> --owner <owner> --shape web --recipes none " +
-				"--without dagnats,credits,sounds,search,perf,offline-sync --no-tui --dry-run --format json --dir " + where,
+			Run: binName + " --name <app> --owner <owner> " + leanStartFlags() +
+				" --no-tui --dry-run --format json --dir " + where,
 			Why: "preview a lean web scaffold without heavy servants; " +
 				"apply with --yes after confirming name/owner/locales with the operator",
 		},
@@ -307,4 +310,18 @@ func scaffoldRoute() []adviseStep {
 				"receipt decides what is safe to delete",
 		},
 	}
+}
+
+// builtinUnitCountPhrase names the exportable unit count from the unit table
+// itself, so adding a unit cannot leave the advice quoting a stale number.
+func builtinUnitCountPhrase() string {
+	return fmt.Sprintf("%d built-in units", len(builtinUnits))
+}
+
+func builtinUnitIDs() []string {
+	out := make([]string, 0, len(builtinUnits))
+	for _, u := range builtinUnits {
+		out = append(out, u.id)
+	}
+	return out
 }

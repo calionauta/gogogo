@@ -80,7 +80,9 @@ contract (upstream component churn never touches it).
   the theme owns the palette, the markup only names the role.
 - One bundle: `/static/app.min.css`. Never a second stylesheet, never a
   `daisyui.min.css` relic, never CDN CSS in markup. After a class change run
-  `make templ && make css` so `make css-check` stays green.
+  `make templ && make css` so `make css-check` stays green. A fast scaffold
+  defers the CSS/gate suite (`checks.deferred`); `--verify` at scaffold time, or
+  `gogogo verify --dir <proj>` later, rebuilds css and closes the deferred gates.
 - Scan roots are `features/`, `web/`, `internal/` only (`src/css/input.css`).
   `site/` and `docs/` edits cannot stale the bundle — and must not be
   scanned to make them do so.
